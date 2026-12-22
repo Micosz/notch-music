@@ -537,9 +537,8 @@ struct QueueRow: View {
                     .symbolEffect(.variableColor.iterative.reversing, isActive: queue.isPlaying)
                     .font(.system(size: 11)).foregroundStyle(.pink)
                     .transition(.bloom())
-            } else {
-                Text(song.length).font(.system(size: 11).monospacedDigit()).foregroundStyle(.white.opacity(0.5))
             }
+            Text(song.length).font(.system(size: 11).monospacedDigit()).foregroundStyle(.white.opacity(0.5))
         }
         .padding(.horizontal, 8).padding(.vertical, 5)
         .background {

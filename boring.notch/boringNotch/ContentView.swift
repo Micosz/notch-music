@@ -620,8 +620,7 @@ struct ContentView: View {
         } else {
             // The queue's icons sit at the edge, so give a pointer that overshoots them time to come back.
             // One that cuts the corner beside the menu bar, from a tab to the page below, needs a little too.
-            let isQueue = coordinator.currentView == .home && vm.notchSize.height > openNotchSize.height
-            let grace = vm.notchState == .closed ? 100 : isQueue ? QueueNotchSize.grace : 300
+            let grace = vm.notchState == .closed ? 100 : vm.isShowingQueue ? QueueNotchSize.grace : 300
             hoverTask = Task {
                 try? await Task.sleep(for: .milliseconds(grace))
                 // A brightness slider may still be held outside the notch

@@ -45,8 +45,8 @@ struct BoringHeader: View {
                         OpenNotchHUD(type: $coordinator.sneakPeek.type, value: $coordinator.sneakPeek.value, icon: $coordinator.sneakPeek.icon)
                             .transition(.bloom(anchor: .trailing))
                     } else {
-                        // Without music, Home already shows a large clock
-                        if !musicManager.isPlayerIdle || coordinator.currentView != .home {
+                        // Without music, Home already shows a large clock, but the queue covers it
+                        if !musicManager.isPlayerIdle || coordinator.currentView != .home || vm.isShowingQueue {
                             ClockText(style: .time)
                                 .foregroundStyle(.white)
                                 .padding(.trailing, 4)

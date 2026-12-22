@@ -209,6 +209,9 @@ class BoringViewModel: NSObject, ObservableObject {
         if isMouseHovering(in: oldSize) && !isMouseHovering() { shrunkFrom = oldSize }
     }
 
+    /// The queue pages belong to Home, and only they make it taller.
+    var isShowingQueue: Bool { coordinator.currentView == .home && notchSize.height > openNotchSize.height }
+
     /// Whether the notch shrank away from the pointer, which has stayed where the notch was.
     var isPointerLeftBehind: Bool { shrunkFrom.map { isMouseHovering(in: $0) } ?? false }
 
