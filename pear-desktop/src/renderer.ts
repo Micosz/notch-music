@@ -282,30 +282,39 @@ async function onApiLoaded() {
   });
 
   window.ipcRenderer.on(
-    'peard:search',
-    async (_, query: string, params?: string, continuation?: string) => {
+    'peard:fetch',
+    async (_, id: number, path: '/search' | '/browse', data: object) => {
       const app = document.querySelector<MusicPlayerAppElement>('ytmusic-app');
       const searchBox =
         document.querySelector<SearchBoxElement>('ytmusic-search-box');
 
-      if (!app || !searchBox) return;
+      let result: unknown = null;
+      try {
+        result = await app?.networkManager.fetch(path, {
+          ...data,
+          ...(path === '/search' && {
+            suggestStats: searchBox?.getSearchboxStats(),
+          }),
+        });
+      } catch (error) {
+        console.error(error);
+      }
 
-      const result = await app.networkManager.fetch<
-        unknown,
-        {
-          query: string;
-          params?: string;
-          continuation?: string;
-          suggestStats?: unknown;
-        }
-      >('/search', {
-        query,
-        params,
-        continuation,
-        suggestStats: searchBox.getSearchboxStats(),
-      });
+      // Always answer, or the caller would wait forever
+      window.ipcRenderer.send(`peard:fetch-results-${id}`, result ?? null);
+    },
+  );
 
-      window.ipcRenderer.send('peard:search-results', result);
+  window.ipcRenderer.on(
+    'peard:watch',
+    (_, videoId?: string, playlistId?: string, params?: string) => {
+      document
+        .querySelector<MusicPlayerAppElement>('ytmusic-app')
+        ?.handleNavigationEndpoint(
+          videoId
+            ? { watchEndpoint: { videoId, playlistId, params } }
+            : { watchPlaylistEndpoint: { playlistId, params } },
+        );
     },
   );
 

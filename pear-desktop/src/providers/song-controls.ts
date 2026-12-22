@@ -36,7 +36,17 @@ const parseStringFromArgsType = (args: ArgsType<string>) => {
   }
 };
 
+let lastFetchId = 0;
+
 export const getSongControls = (win: BrowserWindow) => {
+  // Each request has its own answer channel, so overlapping ones cannot swap results
+  const fetchFromPage = (path: '/search' | '/browse', data: object) =>
+    new Promise<unknown>((resolve) => {
+      const id = ++lastFetchId;
+      ipcMain.once(`peard:fetch-results-${id}`, (_, result) => resolve(result));
+      win.webContents.send('peard:fetch', id, path, data);
+    });
+
   return {
     // Playback
     previous: () => win.webContents.send('peard:previous-video'),
@@ -140,11 +150,10 @@ export const getSongControls = (win: BrowserWindow) => {
     clearQueue: () => win.webContents.send('peard:clear-queue'),
 
     search: (query: string, params?: string, continuation?: string) =>
-      new Promise((resolve) => {
-        ipcMain.once('peard:search-results', (_, result) => {
-          resolve(result as string);
-        });
-        win.webContents.send('peard:search', query, params, continuation);
-      }),
+      fetchFromPage('/search', { query, params, continuation }),
+    browse: (browseId: string, params?: string) =>
+      fetchFromPage('/browse', { browseId, params }),
+    watch: (videoId?: string, playlistId?: string, params?: string) =>
+      win.webContents.send('peard:watch', videoId, playlistId, params),
   };
 };

@@ -11,6 +11,7 @@ import {
 import { API_VERSION } from '../api-version';
 import {
   AddSongToQueueSchema,
+  BrowseSchema,
   GoBackSchema,
   GoForwardScheme,
   MoveSongInQueueSchema,
@@ -22,6 +23,7 @@ import {
   SetVolumeSchema,
   SongInfoSchema,
   SwitchRepeatSchema,
+  WatchSchema,
   type ResponseSongInfo,
 } from '../scheme';
 
@@ -565,6 +567,56 @@ const routes = {
       },
     },
   }),
+  browse: createRoute({
+    method: 'post',
+    path: `/api/${API_VERSION}/browse`,
+    summary: 'get a page such as home or an artist',
+    description: 'get a page such as home or an artist',
+    request: {
+      body: {
+        description: 'get a page such as home or an artist',
+        content: {
+          'application/json': {
+            schema: BrowseSchema,
+          },
+        },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Success',
+        content: {
+          'application/json': {
+            schema: z.object({}),
+          },
+        },
+      },
+      502: {
+        description: 'The page could not be loaded',
+      },
+    },
+  }),
+  watch: createRoute({
+    method: 'post',
+    path: `/api/${API_VERSION}/watch`,
+    summary: 'play a song or playlist',
+    description: 'play a song or playlist',
+    request: {
+      body: {
+        description: 'play a song or playlist',
+        content: {
+          'application/json': {
+            schema: WatchSchema,
+          },
+        },
+      },
+    },
+    responses: {
+      204: {
+        description: 'Success',
+      },
+    },
+  }),
 };
 
 type PromiseOrValue<T> = T | Promise<T>;
@@ -866,5 +918,24 @@ export const register = (
 
     ctx.status(200);
     return ctx.json(response as object);
+  });
+  app.openapi(routes.browse, async (ctx) => {
+    const { browseId, params } = ctx.req.valid('json');
+    const response = await controller.browse(browseId, params);
+
+    if (!response) {
+      ctx.status(502);
+      return ctx.body(null);
+    }
+
+    ctx.status(200);
+    return ctx.json(response as object);
+  });
+  app.openapi(routes.watch, (ctx) => {
+    const { videoId, playlistId, params } = ctx.req.valid('json');
+    controller.watch(videoId, playlistId, params);
+
+    ctx.status(204);
+    return ctx.body(null);
   });
 };
