@@ -2,7 +2,6 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
-using System.Windows.Media.Imaging;
 
 namespace NotchMusic;
 
@@ -86,39 +85,5 @@ public static class Motion
         // An effect costs as long as it is there, even at zero, and makes text soft
         clear.Completed += (_, _) => { if (ReferenceEquals(target.Effect, blur)) target.Effect = null; };
         blur.BeginAnimation(BlurEffect.RadiusProperty, clear);
-    }
-
-    /// The three strongest hues of a cover, strongest first. Repeats when there are fewer, white when there are none.
-    public static Color[] Colors(BitmapSource? cover)
-    {
-        const int side = 24;
-        var white = Enumerable.Repeat(System.Windows.Media.Colors.White, 3).ToArray();
-        if (cover == null) return white;
-        var small = new FormatConvertedBitmap(
-            new TransformedBitmap(cover, new ScaleTransform((double)side / cover.PixelWidth, (double)side / cover.PixelHeight)),
-            PixelFormats.Bgr32, null, 0);
-        var pixels = new byte[small.PixelWidth * 4 * small.PixelHeight];
-        small.CopyPixels(pixels, small.PixelWidth * 4, 0);
-
-        var weights = new double[12];
-        for (var i = 0; i < pixels.Length; i += 4)
-        {
-            var color = System.Drawing.Color.FromArgb(pixels[i + 2], pixels[i + 1], pixels[i]);
-            double high = Math.Max(color.R, Math.Max(color.G, color.B)), low = Math.Min(color.R, Math.Min(color.G, color.B));
-            // Colorful and bright pixels count most, gray ones hardly at all
-            if (high > 0) weights[(int)(color.GetHue() / 30) % 12] += Math.Pow((high - low) / high, 2) * high / 255;
-        }
-        var total = weights.Sum();
-        if (total < pixels.Length / 4 * 0.005) return white;
-        var hues = Enumerable.Range(0, 12).Where(h => weights[h] > total * 0.08).OrderByDescending(h => weights[h]).ToList();
-        return [.. Enumerable.Range(0, 3).Select(i => FromHue((hues[i % hues.Count] + 0.5) / 12))];
-    }
-
-    private static Color FromHue(double hue)
-    {
-        // Saturation 0.75 at full brightness
-        byte Part(double shift) =>
-            (byte)(255 * (0.25 + 0.75 * Math.Clamp(Math.Abs((hue + shift) % 1 * 6 - 3) - 1, 0, 1)));
-        return Color.FromRgb(Part(0), Part(2.0 / 3), Part(1.0 / 3));
     }
 }

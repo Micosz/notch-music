@@ -51,7 +51,7 @@ bash ~/Library/Caches/notch-music/dist/notch-music/install.sh
 
 ## Windows (รุ่นทดลอง)
 
-โฟลเดอร์ `windows` คือ notch สำหรับ Windows 11 เขียนใหม่ด้วย C# (WPF) โดยใช้ดีไซน์ของฝั่ง Mac ตอนนี้มีแคปซูลกลางขอบบนจอ เพลงที่เล่นอยู่ และคิวเพลง ส่วนค้นหา แถบแอป ความสว่าง และฝากไฟล์ยังไม่มี
+โฟลเดอร์ `windows` คือ notch สำหรับ Windows 11 เขียนใหม่ด้วย C# (WPF) โดยใช้ดีไซน์ของฝั่ง Mac ตอนนี้มีแคปซูลกลางขอบบนจอ เพลงที่เล่นอยู่ คิวเพลง ค้นหา ฟังอีกครั้ง และหน้าศิลปิน ส่วนแถบแอป ความสว่าง และฝากไฟล์ยังไม่มี
 
 ต้องมี [.NET SDK 10](https://dotnet.microsoft.com/download) ขึ้นไป รันจากโฟลเดอร์ของ repo
 
@@ -60,7 +60,8 @@ dotnet run --project windows -c Release
 ```
 
 - เพลงที่เล่นอยู่มาจาก Windows เอง ใช้ได้กับทุกแอปโดยไม่ต้องตั้งค่า
-- คิวต้องใช้แอป YouTube Music ([pear-desktop](https://github.com/pear-devs/pear-desktop/releases) ตัวปกติก็ได้) เปิด **Plugins → API Server** ตั้ง Hostname เป็น `127.0.0.1` และ Port เป็น `26538` แล้วกด **เชื่อมต่อ** ใน notch
+- คิวและค้นหาใช้แอป YouTube Music ([pear-desktop](https://github.com/pear-devs/pear-desktop/releases)) ตัวปกติได้ แต่ฟังอีกครั้งกับหน้าศิลปินต้องใช้ตัวใน repo นี้ build ได้จากโฟลเดอร์ `pear-desktop` (ต้องมี Node.js 22 ขึ้นไป) ด้วย `npx pnpm@12 install`, `npx pnpm@12 build` แล้ว `npx pnpm@12 exec electron-builder --win dir:x64 -p never` แอปจะอยู่ที่ `pear-desktop\pack\win-unpacked`
+- ตั้งค่าใน YouTube Music: เปิด **Plugins → API Server** ตั้ง Hostname เป็น `127.0.0.1` และ Port เป็น `26538` แล้วกด **เชื่อมต่อ** ใน notch
 - ขึ้นทุกจอที่ต่ออยู่ และขยายโชว์ชื่อเพลงชั่วครู่เมื่อเปลี่ยนเพลง
 - แคปซูลซ่อนเองเมื่อมีแอปเต็มจอ ปิดแอปได้โดยคลิกขวาที่แคปซูล
 

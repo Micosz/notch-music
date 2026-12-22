@@ -24,8 +24,11 @@ public class QueueClient
     };
     private string? _token;
 
-    private static readonly string Marker = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NotchMusic", "connected");
+    public static readonly string Folder = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NotchMusic");
+    private static readonly string Marker = Path.Combine(Folder, "connected");
+    /// YouTube Music's own player mixes up the answers of searches that overlap.
+    private readonly SemaphoreSlim _oneSearch = new(1);
 
     /// Set after the first success, so opening the notch never shows the approval prompt by surprise.
     public bool WasConnected { get; private set; } = File.Exists(Marker);
@@ -53,6 +56,55 @@ public class QueueClient
         // Picking a song while paused should start it
         await Send(HttpMethod.Post, "/play");
     }
+
+    public Task AddNext(string videoId) =>
+        Send(HttpMethod.Post, "/queue", new { videoId, insertPosition = "INSERT_AFTER_CURRENT_VIDEO" });
+
+    // /browse and /watch exist only in the player of this repository
+
+    public Task Watch(string? videoId, string? playlistId, string? @params) =>
+        Send(HttpMethod.Post, "/watch", Body(("videoId", videoId), ("playlistId", playlistId), ("params", @params)));
+
+    public Task<List<Pick>> ListenAgain() => Fetch("/browse", Pages.ListenAgain, ("browseId", "FEmusic_home"));
+
+    public async Task<(Artist? Artist, List<Song> Songs)> Search(string query)
+    {
+        await _oneSearch.WaitAsync();
+        try
+        {
+            // The filter is YouTube Music's own "Songs" chip
+            var songs = await Fetch("/search", Pages.Songs, ("query", query), ("params", "EgWKAQIIAWoKEAkQBRAKEAMQBA=="));
+            return (await Fetch("/search", Pages.TopArtist, ("query", query)), songs);
+        }
+        finally { _oneSearch.Release(); }
+    }
+
+    public async Task<List<Song>> PopularSongs(string artistId)
+    {
+        var (songs, more, @params) = await Fetch("/browse", Pages.Popular, ("browseId", artistId));
+        if (more == null) return songs;
+        try
+        {
+            var all = await Fetch("/browse", Pages.Songs, ("browseId", more), ("params", @params));
+            return all.Count > 0 ? all : songs;
+        }
+        catch (HttpRequestException e) { Debug.WriteLine(e); return songs; } // The first few are better than none
+    }
+
+    /// Pages are large, so they are read away from the UI thread.
+    private async Task<T> Fetch<T>(string path, Func<JsonElement, T> read, params (string, string?)[] body)
+    {
+        var json = await Send(HttpMethod.Post, path, Body(body));
+        return await Task.Run(() =>
+        {
+            using var page = JsonDocument.Parse(json);
+            return read(page.RootElement);
+        });
+    }
+
+    /// Without the empty ones, which the player refuses.
+    private static Dictionary<string, string> Body(params (string Name, string? Value)[] parts) =>
+        parts.Where(p => p.Value != null).ToDictionary(p => p.Name, p => p.Value!);
 
     private async Task<string> Send(HttpMethod method, string path, object? body = null)
     {
@@ -96,7 +148,7 @@ public class QueueClient
         try
         {
             if (!connected) { File.Delete(Marker); return; }
-            Directory.CreateDirectory(Path.GetDirectoryName(Marker)!);
+            Directory.CreateDirectory(Folder);
             File.WriteAllText(Marker, "");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

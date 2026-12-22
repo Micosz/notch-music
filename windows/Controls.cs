@@ -27,6 +27,8 @@ public class Bars : StackPanel
             });
     }
 
+    public Brush Fill { set { foreach (var bar in Children.OfType<Rectangle>()) bar.Fill = value; } }
+
     /// Only while they can be seen: every frame of a clear window costs the processor.
     public bool Moves
     {

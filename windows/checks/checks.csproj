@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Song.cs" />
+    <Compile Include="../Pages.cs" />
   </ItemGroup>
 </Project>

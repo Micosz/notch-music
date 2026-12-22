@@ -23,6 +23,8 @@ internal static class Native
     [DllImport("user32.dll")] private static extern int GetWindowLongW(nint window, int index);
     [DllImport("user32.dll")] private static extern int SetWindowLongW(nint window, int index, int value);
     [DllImport("user32.dll")] private static extern bool EnumDisplayMonitors(nint device, nint clip, OnMonitor action, nint data);
+    [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(nint window);
     [DllImport("user32.dll")] private static extern bool EnumWindows(OnWindow action, nint data);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(nint window);
     [DllImport("user32.dll")] private static extern uint GetDpiForWindow(nint window);
@@ -36,6 +38,24 @@ internal static class Native
     /// Keeps the notch out of Alt+Tab, and the keyboard in the app the user is typing in.
     public static void StayInBackground(nint window) =>
         SetWindowLongW(window, GwlExStyle, GetWindowLongW(window, GwlExStyle) | WsExToolWindow | WsExNoActivate);
+
+    private static nint _typedBefore;
+
+    /// Windows may refuse this for a mere hover. A click in the box then does it, as the window no longer declines it.
+    public static void TakeKeyboard(nint window)
+    {
+        var front = GetForegroundWindow();
+        if (front != window) _typedBefore = front;
+        SetWindowLongW(window, GwlExStyle, GetWindowLongW(window, GwlExStyle) & ~WsExNoActivate);
+        SetForegroundWindow(window);
+    }
+
+    /// Back to the app the user was typing in, unless they already went elsewhere.
+    public static void GiveKeyboardBack(nint window)
+    {
+        SetWindowLongW(window, GwlExStyle, GetWindowLongW(window, GwlExStyle) | WsExNoActivate);
+        if (GetForegroundWindow() == window && _typedBefore != 0) SetForegroundWindow(_typedBefore);
+    }
 
     public static List<nint> Monitors()
     {
