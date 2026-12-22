@@ -6,7 +6,6 @@ cd "$(dirname "$0")"
 root=$PWD
 out="$root/dist/notch-music"
 
-git submodule update --init
 rm -rf dist
 mkdir -p build "$out/licenses"
 
@@ -45,7 +44,7 @@ cp install.sh README.md "$out/"
 cp boring.notch/LICENSE "$out/licenses/boring.notch-LICENSE"
 cp boring.notch/THIRD_PARTY_LICENSES "$out/licenses/boring.notch-THIRD_PARTY_LICENSES"
 cp pear-desktop/license "$out/licenses/pear-desktop-LICENSE"
-git submodule status > "$out/licenses/source-commits.txt"
+echo "https://github.com/Micosz/notch-music/tree/$(git rev-parse HEAD)" > "$out/licenses/source.txt"
 
 ditto -c -k --keepParent "$out" dist/notch-music-arm64.zip
 shasum -a 256 dist/notch-music-arm64.zip

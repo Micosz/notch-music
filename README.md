@@ -4,10 +4,12 @@ YouTube Music ใน notch ของ Mac: ดูคิวเพลง ค้น�
 
 โหลดครั้งเดียวได้สองแอปที่ทำงานคู่กัน:
 
-| แอป | มาจาก | ที่แก้เพิ่ม |
+| โฟลเดอร์ | แอป | มาจาก |
 |---|---|---|
-| Boring Notch | [TheBoredTeam/boring.notch](https://github.com/TheBoredTeam/boring.notch) | [Micosz/boring.notch](https://github.com/Micosz/boring.notch/tree/my-build) |
-| YouTube Music | [pear-devs/pear-desktop](https://github.com/pear-devs/pear-desktop) | [Micosz/pear-desktop](https://github.com/Micosz/pear-desktop/tree/notch-api) |
+| `boring.notch` | Boring Notch (Swift) | [TheBoredTeam/boring.notch](https://github.com/TheBoredTeam/boring.notch) |
+| `pear-desktop` | YouTube Music (TypeScript) | [pear-devs/pear-desktop](https://github.com/pear-devs/pear-desktop) |
+
+โค้ดทั้งสองแอปอยู่ใน repo นี้ครบ รวมส่วนที่แก้เพิ่มแล้ว
 
 *English: two modified open source apps that put the YouTube Music queue, search and artist pages in the Mac notch. Download the zip from Releases, unzip, and run `bash install.sh`. Unofficial, and not made by Google or either original project.*
 
@@ -30,20 +32,30 @@ YouTube Music ใน notch ของ Mac: ดูคิวเพลง ค้น�
 
 อย่าอัปเดตจากในแอป เพราะจะได้ตัวต้นฉบับมาทับ ให้โหลดรุ่นใหม่จากหน้า Releases แทน
 
-## build เอง
+## แก้โค้ดและ build เอง
 
 ต้องมี Xcode และ Node.js 22 ขึ้นไป
 
 ```bash
-git clone --recurse-submodules https://github.com/Micosz/notch-music.git
+git clone https://github.com/Micosz/notch-music.git
 cd notch-music
 ./build.sh
+bash dist/notch-music/install.sh
 ```
 
-ผลลัพธ์อยู่ที่ `dist/`
+คำสั่งสุดท้ายติดตั้งแอปที่เพิ่ง build แทนตัวเดิมในเครื่อง
 
-ถ้าอยากใช้โค้ดล่าสุดของสอง fork ให้รัน `git submodule update --remote` ก่อน build
+## ดึงอัปเดตจากต้นทาง
+
+commit งานของตัวเองให้เรียบร้อยก่อน แล้วรันทีละตัว จากนั้น build ใหม่
+
+```bash
+git subtree pull --squash --prefix=boring.notch https://github.com/TheBoredTeam/boring.notch.git main
+git subtree pull --squash --prefix=pear-desktop https://github.com/pear-devs/pear-desktop.git <tag ของรุ่นใหม่ เช่น v3.13.0>
+```
+
+ต้องใส่ `--squash` ทุกครั้ง และดึงจากต้นทางโดยตรง ไม่ใช่จาก fork ไม่งั้นส่วนที่แก้เพิ่มอาจหายหรือชนกัน
 
 ## ใบอนุญาต
 
-Boring Notch เป็น GPL-3.0 และ pear-desktop เป็น MIT ใบอนุญาตเต็มอยู่ใน repo ของแต่ละตัว และในโฟลเดอร์ `licenses` ของไฟล์ zip
+Boring Notch เป็น GPL-3.0 และ pear-desktop เป็น MIT ใบอนุญาตเต็มอยู่ในโฟลเดอร์ของแต่ละตัว และในโฟลเดอร์ `licenses` ของไฟล์ zip
