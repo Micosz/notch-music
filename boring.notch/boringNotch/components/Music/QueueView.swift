@@ -155,6 +155,7 @@ struct QueueHomeView<Content: View>: View {
     /// Home's own content; receives whether the queue is taking the space on the right.
     @ViewBuilder let content: (Bool) -> Content
 
+    @EnvironmentObject private var vm: BoringViewModel
     @ObservedObject private var queue = YouTubeMusicQueue.shared
     @AppStorage(YouTubeMusicQueue.connectedKey) private var isConnected = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -167,8 +168,9 @@ struct QueueHomeView<Content: View>: View {
 
     var body: some View {
         let isRunning = YouTubeMusicQueue.isAppRunning
+        let showsPage = isExpanded && isRunning && hasSongs
         ZStack {
-            if isExpanded && isRunning && hasSongs {
+            if showsPage {
                 QueuePage(namespace: covers) { setExpanded(false, after: 100) }.transition(.opacity)
             } else {
                 HStack(alignment: .top, spacing: 15) {
@@ -182,11 +184,16 @@ struct QueueHomeView<Content: View>: View {
         .contentShape(Rectangle())
         .onHover { if !$0 { setExpanded(false, after: 150) } }
         .animation(.smooth, value: hasSongs)
+        .onChange(of: showsPage) { _, isShown in
+            withAnimation(animation) { vm.resize(to: isShown ? QueueNotchSize.list : openNotchSize) }
+        }
+        .onDisappear { vm.resize(to: openNotchSize) }
         .task(id: attempt) {
             if isRunning && (isConnected || attempt > 0) { await queue.poll() }
         }
     }
 
+    private var animation: Animation { reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.45, dampingFraction: 0.82) }
     private var isFailed: Bool { if case .failed = queue.status { true } else { false } }
     private var showsSide: Bool { hasSongs || isFailed || (!isConnected && attempt == 0) }
 
@@ -208,7 +215,7 @@ struct QueueHomeView<Content: View>: View {
         hoverTask = Task {
             try? await Task.sleep(for: .milliseconds(milliseconds))
             guard !Task.isCancelled else { return }
-            withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.45, dampingFraction: 0.82)) {
+            withAnimation(animation) {
                 isExpanded = expanded
             }
         }
@@ -268,14 +275,14 @@ private struct QueuePage: View {
     @State private var isStarting = false
 
     var body: some View {
-        HStack(spacing: 0) {
+        // Everything beside the pages stays at the top, so nothing moves away from the pointer when the height changes
+        HStack(alignment: .top, spacing: 0) {
             nowPlaying
                 .frame(width: 150)
-                .frame(maxHeight: .infinity)
                 .padding(.trailing, 16)
                 .contentShape(Rectangle())
                 .onHover { if $0 { onLeaveList() } }
-            HStack(spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
                 page
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .transition(.opacity.combined(with: .offset(x: 14)))
@@ -330,18 +337,22 @@ private struct QueuePage: View {
                 }
             }
         }
-        .frame(maxHeight: .infinity)
+        .padding(.top, 4)
     }
 
     private func show(_ item: QueueTab) {
         withAnimation(.spring(response: 0.42, dampingFraction: 0.84)) {
             artist = nil
             tab = item
+            vm.resize(to: item == .again ? QueueNotchSize.covers : QueueNotchSize.list)
         }
     }
 
     private func open(_ newArtist: YouTubeMusicArtist) {
-        withAnimation(.spring(response: 0.42, dampingFraction: 0.84)) { artist = newArtist }
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.84)) {
+            artist = newArtist
+            vm.resize(to: QueueNotchSize.list)
+        }
     }
 
     private func start(videoID: String?, playlistID: String?, params: String? = nil) {
@@ -356,7 +367,7 @@ private struct QueuePage: View {
     private var nowPlaying: some View {
         let song = queue.songs.first { $0.id == queue.currentID }
         return VStack(spacing: 6) {
-            QueueCover(url: song?.artworkURL, size: 88, id: song?.id ?? -1, namespace: namespace)
+            QueueCover(url: song?.artworkURL, size: 112, id: song?.id ?? -1, namespace: namespace)
             Text(song?.title ?? "")
                 .font(.system(size: 12, weight: .semibold)).lineLimit(1).foregroundStyle(.white)
                 .help(song?.title ?? "")

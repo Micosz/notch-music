@@ -69,6 +69,7 @@ struct ListenAgainPage: View {
 }
 
 private struct PickCard: View {
+    private static let size: CGFloat = 132
     let pick: YouTubeMusicPick
     let action: () -> Void
     @State private var isHovering = false
@@ -76,8 +77,8 @@ private struct PickCard: View {
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 2) {
-                QueueCover(url: pick.artworkURL, size: 92)
-                    .clipShape(RoundedRectangle(cornerRadius: pick.artistID == nil ? 0 : 46))
+                QueueCover(url: pick.artworkURL, size: Self.size)
+                    .clipShape(RoundedRectangle(cornerRadius: pick.artistID == nil ? 0 : Self.size / 2))
                     .overlay {
                         if isHovering {
                             Image(systemName: pick.artistID == nil ? "play.fill" : "chevron.right")
@@ -89,7 +90,7 @@ private struct PickCard: View {
                 Text(pick.subtitle).font(.system(size: 10)).foregroundStyle(.white.opacity(0.6))
             }
             .lineLimit(1)
-            .frame(width: 92, alignment: .leading)
+            .frame(width: Self.size, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

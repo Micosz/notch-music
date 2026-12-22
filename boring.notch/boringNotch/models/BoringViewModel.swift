@@ -198,6 +198,12 @@ class BoringViewModel: NSObject, ObservableObject {
         MusicManager.shared.forceUpdate()
     }
 
+    /// Resizes the open notch. Ignored once it closes, which sets its own size.
+    func resize(to size: CGSize) {
+        guard notchState == .open else { return }
+        notchSize = size
+    }
+
     func close() {
         // Do not close while a share picker or sharing service is active
         if SharingStateManager.shared.preventNotchClose {
