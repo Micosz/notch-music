@@ -383,6 +383,9 @@ struct ContentView: View {
                     case .brightness:
                         BrightnessView()
                             .transition(.drift(x: 70))
+                    case .dock:
+                        DockView()
+                            .transition(.drift(x: 70))
                     }
                 }
                 .transition(.bloom(anchor: .top).animation(.smooth(duration: 0.4)))
