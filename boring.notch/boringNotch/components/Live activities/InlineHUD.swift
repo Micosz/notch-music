@@ -23,29 +23,29 @@ struct InlineHUD: View {
                         case .volume:
                             if icon.isEmpty {
                                 Image(systemName: SpeakerSymbol(value))
-                                    .contentTransition(.interpolate)
+                                    .contentTransition(.symbolEffect(.replace))
                                     .symbolVariant(value > 0 ? .none : .slash)
                                     .frame(width: 20, height: 15, alignment: .leading)
                             } else {
                                 Image(systemName: icon)
-                                    .contentTransition(.interpolate)
+                                    .contentTransition(.symbolEffect(.replace))
                                     .opacity(value.isZero ? 0.6 : 1)
                                     .scaleEffect(value.isZero ? 0.85 : 1)
                                     .frame(width: 20, height: 15, alignment: .leading)
                             }
                         case .brightness:
                             Image(systemName: BrightnessSymbol(value))
-                                .contentTransition(.interpolate)
+                                .contentTransition(.symbolEffect(.replace))
                                 .frame(width: 20, height: 15, alignment: .center)
                         case .backlight:
                             Image(systemName: value > 0.5 ? "light.max" : "light.min")
-                                .contentTransition(.interpolate)
+                                .contentTransition(.symbolEffect(.replace))
                                 .frame(width: 20, height: 15, alignment: .center)
                         case .mic:
                             Image(systemName: "mic")
                                 .symbolRenderingMode(.hierarchical)
                                 .symbolVariant(value > 0 ? .none : .slash)
-                                .contentTransition(.interpolate)
+                                .contentTransition(.symbolEffect(.replace))
                                 .frame(width: 20, height: 15, alignment: .center)
                         default:
                             EmptyView()
@@ -75,7 +75,7 @@ struct InlineHUD: View {
                         .allowsTightening(true)
                         .multilineTextAlignment(.trailing)
                         .frame(maxWidth: .infinity, alignment: .trailing)
-                        .contentTransition(.interpolate)
+                        .contentTransition(.symbolEffect(.replace))
                 } else {
                         HStack {
                         DraggableProgressBar(value: $value, onChange: { v in
@@ -95,6 +95,8 @@ struct InlineHUD: View {
                                 .multilineTextAlignment(.trailing)
                         } else if Defaults[.showClosedNotchHUDPercentage] {
                             Text("\(Int(value * 100))%")
+                                .contentTransition(.numericText(value: value))
+                                .animation(.smooth(duration: 0.25), value: value)
                                 .font(.caption)
                                 .fontWeight(.medium)
                                 .foregroundStyle(.gray)

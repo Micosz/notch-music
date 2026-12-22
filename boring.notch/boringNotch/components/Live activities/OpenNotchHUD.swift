@@ -23,21 +23,21 @@ struct OpenNotchHUD: View {
                 case .volume:
                     if icon.isEmpty {
                         Image(systemName: SpeakerSymbol(value))
-                            .contentTransition(.interpolate)
+                            .contentTransition(.symbolEffect(.replace))
                     } else {
                         Image(systemName: icon)
-                            .contentTransition(.interpolate)
+                            .contentTransition(.symbolEffect(.replace))
                     }
                 case .brightness:
                     Image(systemName: "sun.max.fill")
                         .contentTransition(.symbolEffect)
                 case .backlight:
                     Image(systemName: value > 0.5 ? "light.max" : "light.min")
-                        .contentTransition(.interpolate)
+                        .contentTransition(.symbolEffect(.replace))
                 case .mic:
                     Image(systemName: "mic")
                         .symbolVariant(value > 0 ? .none : .slash)
-                        .contentTransition(.interpolate)
+                        .contentTransition(.symbolEffect(.replace))
                 default:
                     EmptyView()
                 }
@@ -62,6 +62,8 @@ struct OpenNotchHUD: View {
             // Percentage Text
             if type != .mic && showPercentage {
                 Text("\(Int(value * 100))%")
+                    .contentTransition(.numericText(value: value))
+                    .animation(.smooth(duration: 0.25), value: value)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.gray)
                     .monospacedDigit()

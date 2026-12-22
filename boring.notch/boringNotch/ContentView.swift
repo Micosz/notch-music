@@ -108,8 +108,19 @@ struct ContentView: View {
                         : cornerRadiusInsets.closed.bottom
                     )
                     .padding([.horizontal, .bottom], vm.notchState == .open ? 12 : 0)
-                    .background(.black)
+                    .background {
+                        ZStack {
+                            Color.black
+                            Aurora(cover: musicManager.albumArt, isShown: vm.notchState == .open && musicManager.isPlaying)
+                        }
+                    }
                     .clipShape(currentNotchShape)
+                    .overlay {
+                        EdgeLight(
+                            shape: currentNotchShape,
+                            color: musicManager.isPlaying ? Color(nsColor: musicManager.avgColor.vivid) : .white,
+                            isOpen: vm.notchState == .open)
+                    }
                     .overlay(alignment: .top) {
                         Rectangle()
                             .fill(.black)
@@ -126,9 +137,11 @@ struct ContentView: View {
                     )
                 
                 mainLayout
+                    // Leans out to meet the pointer before it opens
+                    .scaleEffect(isHovering && vm.notchState == .closed ? 1.05 : 1, anchor: .top)
                     .frame(width: vm.notchState == .open ? vm.notchSize.width : nil, height: vm.notchState == .open ? vm.notchSize.height : nil)
                     .conditionalModifier(true) { view in
-                        let openAnimation = Animation.spring(response: 0.42, dampingFraction: 0.8, blendDuration: 0)
+                        let openAnimation = Animation.spring(response: 0.46, dampingFraction: 0.7, blendDuration: 0)
                         let closeAnimation = Animation.spring(response: 0.45, dampingFraction: 1.0, blendDuration: 0)
                         
                         return view
@@ -297,14 +310,16 @@ struct ContentView: View {
                         .frame(height: vm.effectiveClosedNotchHeight, alignment: .center)
                       } else if coordinator.sneakPeek.show && Defaults[.inlineHUD] && (coordinator.sneakPeek.type != .music) && (coordinator.sneakPeek.type != .battery) && vm.notchState == .closed {
                           InlineHUD(type: $coordinator.sneakPeek.type, value: $coordinator.sneakPeek.value, icon: $coordinator.sneakPeek.icon, hoverAnimation: $isHovering, gestureProgress: $gestureProgress)
-                              .transition(.opacity)
+                              .transition(.bloom(anchor: .top))
                       } else if (!coordinator.expandingView.show || coordinator.expandingView.type == .music) && vm.notchState == .closed && (musicManager.isPlaying || !musicManager.isPlayerIdle) && coordinator.musicLiveActivityEnabled && !vm.hideOnClosed {
                           MusicLiveActivity()
                               .frame(alignment: .center)
+                              .transition(.blurReplace)
                       } else if !coordinator.expandingView.show && vm.notchState == .closed && (!musicManager.isPlaying && musicManager.isPlayerIdle) && Defaults[.showNotHumanFace] && !vm.hideOnClosed  {
                           BoringFaceAnimation()
                       } else if !coordinator.expandingView.show && vm.notchState == .closed && !vm.hideOnClosed {
                           ClockLiveActivity()
+                              .transition(.blurReplace)
                        } else if vm.notchState == .open {
                            BoringHeader()
                                .frame(height: max(24, vm.effectiveClosedNotchHeight))
@@ -356,19 +371,18 @@ struct ContentView: View {
               }
               .zIndex(2)
             if vm.notchState == .open {
-                VStack {
+                // On top of each other, so the pages pass without pushing one another
+                ZStack(alignment: .top) {
                     switch coordinator.currentView {
                     case .home:
                         NotchHomeView(albumArtNamespace: albumArtNamespace)
+                            .transition(.drift(x: -70))
                     case .shelf:
                         ShelfView()
+                            .transition(.drift(x: 70))
                     }
                 }
-                .transition(
-                    .scale(scale: 0.8, anchor: .top)
-                    .combined(with: .opacity)
-                    .animation(.smooth(duration: 0.35))
-                )
+                .transition(.bloom(anchor: .top).animation(.smooth(duration: 0.4)))
                 .zIndex(1)
                 .allowsHitTesting(vm.notchState == .open)
                 .opacity(gestureProgress != 0 ? 1.0 - min(abs(gestureProgress) * 0.1, 0.3) : 1.0)
@@ -430,6 +444,7 @@ struct ContentView: View {
                         width: max(0, vm.effectiveClosedNotchHeight - 12),
                         height: max(0, vm.effectiveClosedNotchHeight - 12)
                     )
+                    .swings(on: musicManager.albumArt)
 
                 HStack {
                     if useMusicVisualizer {
@@ -505,6 +520,8 @@ struct ContentView: View {
                         : vm.closedNotchSize.width
                             + -cornerRadiusInsets.closed.top
                 )
+                // Or the artist's name slides over the time as the notch narrows again
+                .clipped()
 
             ClockText(style: .time)
                 .font(.system(size: 13, weight: .semibold, design: .rounded))
@@ -571,8 +588,10 @@ struct ContentView: View {
                 }
             }
         } else {
+            // The queue's icons sit at the edge, so give a pointer that overshoots them time to come back
+            let grace = vm.notchState == .open && vm.notchSize.width > openNotchSize.width ? 400 : 100
             hoverTask = Task {
-                try? await Task.sleep(for: .milliseconds(100))
+                try? await Task.sleep(for: .milliseconds(grace))
                 guard !Task.isCancelled else { return }
                 
                 await MainActor.run {

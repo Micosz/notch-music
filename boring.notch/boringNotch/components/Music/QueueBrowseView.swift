@@ -26,14 +26,17 @@ private struct LoadingView<Value, Content: View>: View {
     let state: Loading<Value>
     @ViewBuilder let content: (Value) -> Content
 
+    private var isLoading: Bool { if case .loading = state { true } else { false } }
+
     var body: some View {
         Group {
             switch state {
-            case .loading: ProgressView().controlSize(.small)
-            case .failed(let message): Text(message).font(.system(size: 12)).foregroundStyle(.white.opacity(0.65))
-            case .loaded(let value): content(value)
+            case .loading: WaveLoader().transition(.bloom())
+            case .failed(let message): Text(message).font(.system(size: 12)).foregroundStyle(.white.opacity(0.65)).transition(.bloom())
+            case .loaded(let value): content(value).transition(.opacity)
             }
         }
+        .animation(.smooth, value: isLoading)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
@@ -51,10 +54,12 @@ struct ListenAgainPage: View {
         LoadingView(state: state) { picks in
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 12) {
-                    ForEach(picks) { pick in
+                    ForEach(Array(picks.enumerated()), id: \.element.id) { index, pick in
                         PickCard(pick: pick) {
                             if let id = pick.artistID { onArtist(YouTubeMusicArtist(id: id, name: pick.title)) } else { onPlay(pick) }
                         }
+                        .arrives(index)
+                        .sinksAtScrollEdges()
                     }
                 }
             }
@@ -80,11 +85,12 @@ private struct PickCard: View {
                 QueueCover(url: pick.artworkURL, size: Self.size)
                     .clipShape(RoundedRectangle(cornerRadius: pick.artistID == nil ? 0 : Self.size / 2))
                     .overlay {
-                        if isHovering {
-                            Image(systemName: pick.artistID == nil ? "play.fill" : "chevron.right")
-                                .font(.system(size: 24)).foregroundStyle(.white).shadow(radius: 4)
-                        }
+                        Image(systemName: pick.artistID == nil ? "play.fill" : "chevron.right")
+                            .font(.system(size: 24)).foregroundStyle(.white).shadow(radius: 4)
+                            .scaleEffect(isHovering ? 1 : 0.4)
+                            .opacity(isHovering ? 1 : 0)
                     }
+                    .tilts(cornerRadius: pick.artistID == nil ? Self.size * 0.16 : Self.size / 2)
                     .padding(.bottom, 3)
                 Text(pick.title).font(.system(size: 12, weight: .medium)).foregroundStyle(.white)
                 Text(pick.subtitle).font(.system(size: 10)).foregroundStyle(.white.opacity(0.6))
@@ -93,8 +99,8 @@ private struct PickCard: View {
             .frame(width: Self.size, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .onHover { isHovering = $0 }
+        .buttonStyle(PressStyle())
+        .onHover { hovering in withAnimation(Motion.pop) { isHovering = hovering } }
         .help(pick.title)
     }
 }
@@ -166,20 +172,28 @@ struct SearchPage: View {
 
     private var field: some View {
         HStack(spacing: 7) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.white.opacity(0.6))
+            Image(systemName: "magnifyingglass").foregroundStyle(.white.opacity(isFocused ? 1 : 0.6))
+                .symbolEffect(.bounce, value: memory.trimmed)
             TextField("ค้นหาเพลงหรือศิลปิน", text: $memory.query)
                 .textFieldStyle(.plain).foregroundStyle(.white)
                 .focused($isFocused)
                 .onSubmit { memory.remember() }
             if !memory.query.isEmpty {
                 Button("ล้างคำค้นหา", systemImage: "xmark.circle.fill") { memory.query = "" }
-                    .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.white.opacity(0.5))
+                    .labelStyle(.iconOnly).buttonStyle(PressStyle()).foregroundStyle(.white.opacity(0.5))
+                    .transition(.bloom())
             }
         }
         .font(.system(size: 12))
         .padding(.horizontal, 10)
         .frame(height: 28)
         .background(RoundedRectangle(cornerRadius: 9).fill(.white.opacity(0.12)))
+        .overlay {
+            RoundedRectangle(cornerRadius: 9).strokeBorder(.white.opacity(isFocused ? 0.35 : 0))
+                .shadow(color: .white.opacity(isFocused ? 0.5 : 0), radius: 5)
+        }
+        .animation(Motion.glide, value: isFocused)
+        .animation(Motion.pop, value: memory.query.isEmpty)
     }
 
     private var recents: some View {
@@ -192,7 +206,7 @@ struct SearchPage: View {
                 }
                 .font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).padding(.horizontal, 8)
             }
-            ForEach(memory.recents, id: \.self) { query in
+            ForEach(Array(memory.recents.enumerated()), id: \.element) { index, query in
                 Button { memory.query = query } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "clock.arrow.circlepath").foregroundStyle(.white.opacity(0.5))
@@ -201,7 +215,8 @@ struct SearchPage: View {
                     }
                     .font(.system(size: 12)).padding(.horizontal, 8).frame(height: 24).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
+                .arrives(index)
             }
         }
     }
@@ -214,8 +229,8 @@ struct SearchPage: View {
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(spacing: 2) {
                     if let artist = result.artist { artistRow(artist) }
-                    ForEach(result.songs) { song in
-                        QueueRow(song: song, isCurrent: song.videoID == queue.currentVideoID, onArtist: onArtist) {
+                    ForEach(Array(result.songs.enumerated()), id: \.element.id) { index, song in
+                        QueueRow(song: song, isCurrent: song.videoID == queue.currentVideoID, order: index + 1, onArtist: onArtist) {
                             memory.remember()
                             Task { await queue.playKeepingQueue(song) }
                         }
@@ -242,7 +257,8 @@ struct SearchPage: View {
             }
             .padding(.horizontal, 8).padding(.vertical, 5).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
+        .arrives()
     }
 }
 
@@ -278,7 +294,7 @@ struct ArtistPage: View {
                 Button(action: onBack) {
                     Image(systemName: "chevron.left").frame(width: 24, height: 24).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).accessibilityLabel("ย้อนกลับ")
+                .buttonStyle(PressStyle()).accessibilityLabel("ย้อนกลับ")
                 Text(artist.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                 Text("เพลงยอดนิยม").font(.system(size: 11)).opacity(0.6)
                 Spacer()
@@ -290,8 +306,8 @@ struct ArtistPage: View {
                 } else {
                     ScrollView(.vertical, showsIndicators: false) {
                         LazyVStack(spacing: 2) {
-                            ForEach(songs) { song in
-                                QueueRow(song: song, isCurrent: song.videoID == queue.currentVideoID) { onPlay(song) }
+                            ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
+                                QueueRow(song: song, isCurrent: song.videoID == queue.currentVideoID, order: index) { onPlay(song) }
                             }
                         }
                     }

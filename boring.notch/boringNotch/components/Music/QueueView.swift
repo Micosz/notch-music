@@ -166,6 +166,8 @@ struct QueueHomeView<Content: View>: View {
     @Namespace private var covers
     @State private var attempt = 0
     @State private var isExpanded = false
+    /// The covers rise once per opening. Coming back from the queue they fly instead.
+    @State private var hasArrived = false
     @State private var hoverTask: Task<Void, Never>?
 
     private var hasSongs: Bool { queue.status == .ready && !queue.songs.isEmpty }
@@ -185,8 +187,10 @@ struct QueueHomeView<Content: View>: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Up to the notch's edge, so the pointer can run past the icons on the right
+        .padding(.trailing, showsPage ? -QueuePage.edge : 0)
         .contentShape(Rectangle())
-        .onHover { if !$0 { setExpanded(false, after: 150) } }
+        .onHover { if !$0 { setExpanded(false, after: 450) } }
         .animation(.smooth, value: hasSongs)
         .onChange(of: showsPage) { _, isShown in
             withAnimation(animation) { vm.resize(to: isShown ? QueueNotchSize.list : openNotchSize) }
@@ -197,7 +201,7 @@ struct QueueHomeView<Content: View>: View {
         }
     }
 
-    private var animation: Animation { reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.45, dampingFraction: 0.82) }
+    private var animation: Animation { reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.48, dampingFraction: 0.74) }
     private var isFailed: Bool { if case .failed = queue.status { true } else { false } }
     private var showsSide: Bool { hasSongs || isFailed || (!isConnected && attempt == 0) }
 
@@ -206,7 +210,7 @@ struct QueueHomeView<Content: View>: View {
         if case .failed(let title, let hint) = queue.status {
             message(title, hint, button: "ลองใหม่")
         } else if hasSongs {
-            QueueCoverGrid(namespace: covers) { setExpanded(true, after: 0) }
+            QueueCoverGrid(namespace: covers, arrives: !hasArrived) { setExpanded(true, after: 0) }
                 // A short wait, so just passing over the covers does not open the queue
                 .onHover { if $0 { setExpanded(true, after: 120) } else if !isExpanded { hoverTask?.cancel() } }
         } else if showsSide {
@@ -221,6 +225,7 @@ struct QueueHomeView<Content: View>: View {
             guard !Task.isCancelled else { return }
             withAnimation(animation) {
                 isExpanded = expanded
+                if expanded { hasArrived = true }
             }
         }
     }
@@ -243,6 +248,7 @@ private struct QueueCoverGrid: View {
     private static let count = 6
 
     let namespace: Namespace.ID
+    let arrives: Bool
     let action: () -> Void
     @ObservedObject private var queue = YouTubeMusicQueue.shared
 
@@ -251,23 +257,27 @@ private struct QueueCoverGrid: View {
         let songs = queue.songs.dropFirst(max(0, min(current, queue.songs.count - Self.count))).prefix(Self.count)
         Button(action: action) {
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(52), spacing: 8), count: 3), alignment: .leading, spacing: 8) {
-                ForEach(songs) { song in
+                ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
                     QueueCover(url: song.artworkURL, size: 52, id: song.id, namespace: namespace)
                         .opacity(song.id == queue.currentID ? 1 : 0.7)
+                        .arrives(index + 3, isEnabled: arrives)
                 }
             }
             .frame(width: Self.width)
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .animation(.smooth, value: queue.currentID)
+        .buttonStyle(PressStyle())
+        .animation(Motion.glide, value: queue.currentID)
         .accessibilityLabel("เปิดคิวเพลง")
     }
 }
 
 /// The current song next to the queue, the "listen again" shelf, search or an artist.
 private struct QueuePage: View {
+    /// The empty part of the open notch to the right of its content.
+    static let edge = cornerRadiusInsets.opened.top + 12
+
     let namespace: Namespace.ID
     /// The pointer moved off the list, onto the current song.
     let onLeaveList: () -> Void
@@ -277,6 +287,9 @@ private struct QueuePage: View {
     @State private var artist: YouTubeMusicArtist?
     @State private var hoverTask: Task<Void, Never>?
     @State private var isStarting = false
+    @State private var hoveredTab: QueueTab?
+    @State private var goesForward = true
+    @Namespace private var highlight
 
     var body: some View {
         // Everything beside the pages stays at the top, so nothing moves away from the pointer when the height changes
@@ -286,10 +299,15 @@ private struct QueuePage: View {
                 .padding(.trailing, 16)
                 .contentShape(Rectangle())
                 .onHover { if $0 { onLeaveList() } }
-            HStack(alignment: .top, spacing: 8) {
-                page
+            HStack(alignment: .top, spacing: 0) {
+                // On top of each other, so the pages pass without pushing one another
+                ZStack {
+                    page
+                        .id(artist?.id ?? tab.label)
+                        .transition(.asymmetric(
+                            insertion: .drift(y: goesForward ? 44 : -44), removal: .drift(y: goesForward ? -44 : 44)))
+                }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .transition(.opacity.combined(with: .offset(x: 14)))
                     .opacity(isStarting ? 0.4 : 1)
                     .allowsHitTesting(!isStarting)
                 rail
@@ -316,21 +334,34 @@ private struct QueuePage: View {
     }
 
     private var rail: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 0) {
             ForEach(QueueTab.allCases, id: \.self) { item in
                 let isSelected = item == tab && artist == nil
                 Button { show(item) } label: {
                     Image(systemName: item.icon)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(.white.opacity(isSelected ? 1 : 0.5))
-                        .frame(width: 30, height: 34)
-                        .background(RoundedRectangle(cornerRadius: 9).fill(.white.opacity(isSelected ? 0.16 : 0)))
+                        .font(.system(size: 15, weight: .medium))
+                        .symbolEffect(.bounce, value: isSelected)
+                        .scaleEffect(hoveredTab == item ? 1.2 : 1)
+                        .foregroundStyle(.white.opacity(isSelected ? 1 : hoveredTab == item ? 0.8 : 0.5))
+                        .frame(width: 36, height: 38)
+                        .background {
+                            if isSelected {
+                                RoundedRectangle(cornerRadius: 9).fill(.white.opacity(0.16))
+                                    .matchedGeometryEffect(id: "tab", in: highlight)
+                            }
+                        }
+                        // Much more to aim at than the icon shows, without gaps in between
+                        .padding(.leading, 14)
+                        .padding(.trailing, Self.edge)
+                        .frame(height: 54)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .help(item.label)
                 .accessibilityLabel(item.label)
+                .arrives(2 + (QueueTab.allCases.firstIndex(of: item) ?? 0) * 2)
                 .onHover { isHovering in
+                    withAnimation(Motion.pop) { hoveredTab = isHovering ? item : nil }
                     hoverTask?.cancel()
                     guard isHovering else { return }
                     // A short wait, so crossing the icons does not switch pages or take the keyboard
@@ -341,11 +372,12 @@ private struct QueuePage: View {
                 }
             }
         }
-        .padding(.top, 4)
     }
 
     private func show(_ item: QueueTab) {
-        withAnimation(.spring(response: 0.42, dampingFraction: 0.84)) {
+        let order = QueueTab.allCases
+        goesForward = artist == nil && (order.firstIndex(of: item) ?? 0) >= (order.firstIndex(of: tab) ?? 0)
+        withAnimation(Motion.glide) {
             artist = nil
             tab = item
             vm.resize(to: item == .again ? QueueNotchSize.covers : QueueNotchSize.list)
@@ -353,7 +385,8 @@ private struct QueuePage: View {
     }
 
     private func open(_ newArtist: YouTubeMusicArtist) {
-        withAnimation(.spring(response: 0.42, dampingFraction: 0.84)) {
+        goesForward = true
+        withAnimation(Motion.glide) {
             artist = newArtist
             vm.resize(to: QueueNotchSize.list)
         }
@@ -372,10 +405,17 @@ private struct QueuePage: View {
         let song = queue.songs.first { $0.id == queue.currentID }
         return VStack(spacing: 6) {
             QueueCover(url: song?.artworkURL, size: 112, id: song?.id ?? -1, namespace: namespace)
-            Text(song?.title ?? "")
-                .font(.system(size: 12, weight: .semibold)).lineLimit(1).foregroundStyle(.white)
-                .help(song?.title ?? "")
+                .tilts(cornerRadius: 112 * 0.16)
+            ZStack {
+                Text(song?.title ?? "")
+                    .font(.system(size: 12, weight: .semibold)).lineLimit(1).foregroundStyle(.white)
+                    .help(song?.title ?? "")
+                    .id(song?.id)
+                    .transition(.asymmetric(insertion: .drift(x: 24), removal: .drift(x: -24)))
+            }
+            .arrives(3)
         }
+        .animation(Motion.glide, value: song?.id)
     }
 }
 
@@ -405,8 +445,10 @@ private struct QueueList: View {
     @ObservedObject private var queue = YouTubeMusicQueue.shared
     /// Starts at the current song. Later song changes leave it alone, so they never pull the list away from the user.
     @State private var scrolledID = YouTubeMusicQueue.shared.currentID
+    @Namespace private var highlight
 
     var body: some View {
+        let first = scrolledID ?? queue.currentID ?? 0
         ScrollView(.vertical, showsIndicators: false) {
             LazyVStack(spacing: 2) {
                 ForEach(queue.songs) { song in
@@ -415,11 +457,14 @@ private struct QueueList: View {
                         isCurrent: song.id == queue.currentID,
                         isPlayed: song.id < (queue.currentID ?? 0),
                         namespace: namespace,
+                        highlight: highlight,
+                        order: abs(song.id - first),
                         onArtist: onArtist
                     ) { Task { await queue.play(song) } }
                 }
             }
             .scrollTargetLayout()
+            .animation(Motion.glide, value: queue.currentID)
         }
         .scrollPosition(id: $scrolledID, anchor: .center)
     }
@@ -430,31 +475,51 @@ struct QueueRow: View {
     let isCurrent: Bool
     var isPlayed = false
     var namespace: Namespace.ID?
+    /// Lets the light behind the current song glide to the next one.
+    var highlight: Namespace.ID?
+    var order = 0
     /// Nil on the artist's own page, which shows play counts instead of the name.
     var onArtist: ((YouTubeMusicArtist) -> Void)?
     let action: () -> Void
     @ObservedObject private var queue = YouTubeMusicQueue.shared
     @State private var isHovering = false
     @State private var isHoveringArtist = false
+    @Namespace private var unmatched
 
     var body: some View {
         HStack(spacing: 10) {
             QueueCover(url: song.artworkURL, size: 28, id: song.id, namespace: isCurrent ? nil : namespace)
+                .scaleEffect(isHovering ? 1.12 : 1)
+                // In the queue the cover flies in from the grid by itself
+                .arrives(order, isEnabled: namespace == nil)
             VStack(alignment: .leading, spacing: 1) {
                 Text(song.title).font(.system(size: 12, weight: isCurrent ? .semibold : .medium)).foregroundStyle(.white)
                 subtitle.font(.system(size: 11))
             }
             .lineLimit(1)
+            .offset(x: isHovering ? 3 : 0)
+            .arrives(order)
             Spacer(minLength: 4)
             if isCurrent {
-                Image(systemName: queue.isPlaying ? "speaker.wave.2.fill" : "pause.fill")
+                Image(systemName: queue.isPlaying ? "speaker.wave.3.fill" : "pause.fill")
+                    .contentTransition(.symbolEffect(.replace))
+                    .symbolEffect(.variableColor.iterative.reversing, isActive: queue.isPlaying)
                     .font(.system(size: 11)).foregroundStyle(.pink)
+                    .transition(.bloom())
             } else {
                 Text(song.length).font(.system(size: 11).monospacedDigit()).foregroundStyle(.white.opacity(0.5))
             }
         }
         .padding(.horizontal, 8).padding(.vertical, 5)
-        .background(RoundedRectangle(cornerRadius: 9).fill(.white.opacity(isCurrent ? 0.16 : isHovering ? 0.08 : 0)))
+        .background {
+            RoundedRectangle(cornerRadius: 9).fill(.white.opacity(isHovering && !isCurrent ? 0.08 : 0))
+            if isCurrent {
+                RoundedRectangle(cornerRadius: 9)
+                    .fill(LinearGradient(colors: [.pink.opacity(0.32), .white.opacity(0.12)], startPoint: .leading, endPoint: .trailing))
+                    .matchedGeometryEffect(id: "current", in: highlight ?? unmatched)
+            }
+        }
+        .animation(Motion.pop, value: isHovering)
         .contentShape(Rectangle())
         // Not a Button: the artist inside is one, and nested buttons do not both get clicks
         .onTapGesture(perform: action)
@@ -462,6 +527,7 @@ struct QueueRow: View {
         .opacity(isPlayed && !isHovering ? 0.45 : 1)
         .onHover { isHovering = $0 }
         .help(song.title)
+        .sinksAtScrollEdges()
     }
 
     @ViewBuilder
@@ -494,7 +560,7 @@ struct QueueCover: View {
         Color.white.opacity(0.1)
             .overlay {
                 if let image = url.flatMap({ Self.cache.object(forKey: $0 as NSURL) }) ?? loaded {
-                    Image(nsImage: image).resizable().scaledToFill()
+                    Image(nsImage: image).resizable().scaledToFill().transition(.opacity)
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: size * 0.16))
@@ -506,7 +572,7 @@ struct QueueCover: View {
                       let data = try? await ImageService.shared.fetchImageData(from: url),
                       let image = NSImage(data: data) else { return }
                 Self.cache.setObject(image, forKey: url as NSURL)
-                loaded = image
+                withAnimation(.smooth) { loaded = image }
             }
     }
 }

@@ -19,6 +19,7 @@ struct ShelfView: View {
         HStack(spacing: 12) {
             FileShareView()
                 .aspectRatio(1, contentMode: .fit)
+                .arrives()
                 .environmentObject(vm)
             panel
                 .onDrop(of: [.fileURL, .url, .utf8PlainText, .plainText, .data], isTargeted: $vm.dragDetectorTargeting) { providers in
@@ -59,13 +60,7 @@ struct ShelfView: View {
     }
 
     var panel: some View {
-        RoundedRectangle(cornerRadius: 16)
-            .stroke(
-                vm.dragDetectorTargeting
-                    ? Color.accentColor.opacity(0.9)
-                    : Color.white.opacity(0.1),
-                style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [10])
-            )
+        DropBorder(cornerRadius: 16, isTargeted: vm.dragDetectorTargeting)
             .overlay {
                 content
                     .padding()
@@ -86,6 +81,8 @@ struct ShelfView: View {
                         .symbolRenderingMode(.hierarchical)
                         .foregroundStyle(.white, .gray)
                         .imageScale(.large)
+                        .symbolEffect(.bounce, value: vm.dragDetectorTargeting)
+                        .scaleEffect(vm.dragDetectorTargeting ? 1.35 : 1)
                     
                     Text("Drop files here")
                         .foregroundStyle(.gray)
@@ -95,9 +92,11 @@ struct ShelfView: View {
             } else {
                 ScrollView(.horizontal) {
                     HStack(spacing: spacing) {
-                        ForEach(tvm.items) { item in
+                        ForEach(Array(tvm.items.enumerated()), id: \.element.id) { index, item in
                             ShelfItemView(item: item)
                                 .environmentObject(quickLookService)
+                                .arrives(index + 1)
+                                .transition(.bloom())
                         }
                     }
                 }

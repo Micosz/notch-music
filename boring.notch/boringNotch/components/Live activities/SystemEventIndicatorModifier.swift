@@ -29,12 +29,12 @@ struct SystemEventIndicatorModifier: View {
                 case .volume:
                     if icon.isEmpty {
                         Image(systemName: SpeakerSymbol(value))
-                            .contentTransition(.interpolate)
+                            .contentTransition(.symbolEffect(.replace))
                             .symbolVariant(value > 0 ? .none : .slash)
                             .frame(width: 20, height: 15, alignment: .leading)
                     } else {
                         Image(systemName: icon)
-                            .contentTransition(.interpolate)
+                            .contentTransition(.symbolEffect(.replace))
                             .opacity(value.isZero ? 0.6 : 1)
                             .scaleEffect(value.isZero ? 0.85 : 1)
                             .frame(width: 20, height: 15, alignment: .leading)
@@ -46,13 +46,13 @@ struct SystemEventIndicatorModifier: View {
                         .foregroundStyle(.white)
                 case .backlight:
                     Image(systemName: value > 0.5 ? "light.max" : "light.min")
-                        .contentTransition(.interpolate)
+                        .contentTransition(.symbolEffect(.replace))
                         .frame(width: 20, height: 15)
                         .foregroundStyle(.white)
                 case .mic:
                     Image(systemName: "mic")
                         .symbolVariant(value > 0 ? .none : .slash)
-                        .contentTransition(.interpolate)
+                        .contentTransition(.symbolEffect(.replace))
                         .frame(width: 20, height: 15)
                         .foregroundStyle(.white)
                 default:
@@ -62,6 +62,8 @@ struct SystemEventIndicatorModifier: View {
                 DraggableProgressBar(value: $value)
                 if Defaults[.showClosedNotchHUDPercentage] {
                     Text("\(Int(value * 100))%")
+                        .contentTransition(.numericText(value: value))
+                        .animation(.smooth(duration: 0.25), value: value)
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.white)
                         .monospacedDigit()

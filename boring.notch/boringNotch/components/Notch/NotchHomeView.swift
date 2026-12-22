@@ -19,7 +19,7 @@ struct MusicPlayerView: View {
     var body: some View {
         HStack {
             AlbumArtView(vm: vm, albumArtNamespace: albumArtNamespace).padding(.all, 5)
-            MusicControlsView().drawingGroup().compositingGroup()
+            MusicControlsView().drawingGroup().compositingGroup().arrives(2)
         }
     }
 }
@@ -28,6 +28,8 @@ struct AlbumArtView: View {
     @ObservedObject var musicManager = MusicManager.shared
     @ObservedObject var vm: BoringViewModel
     let albumArtNamespace: Namespace.ID
+    @State private var isLingering = false
+    @State private var lingerTask: Task<Void, Never>?
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
@@ -35,7 +37,20 @@ struct AlbumArtView: View {
                 albumArtBackground
             }
             albumArtButton
+                // Resting on the cover for five seconds brings it closer
+                .scaleEffect(isLingering ? 1.15 : 1)
+                .shadow(color: .black.opacity(isLingering ? 0.6 : 0), radius: 12, y: 4)
+                .onHover { isHovering in
+                    lingerTask?.cancel()
+                    lingerTask = Task {
+                        if isHovering { try? await Task.sleep(for: .seconds(5)) }
+                        guard !Task.isCancelled else { return }
+                        withAnimation(.spring(response: 0.7, dampingFraction: 0.72)) { isLingering = isHovering }
+                    }
+                }
+                .onDisappear { lingerTask?.cancel() }
         }
+        .zIndex(1)
     }
 
     private var albumArtBackground: some View {
@@ -65,8 +80,11 @@ struct AlbumArtView: View {
                     appIconOverlay
                 }
             }
-            .buttonStyle(PlainButtonStyle())
+            .buttonStyle(PressStyle())
+            .swings(on: musicManager.albumArt)
+            .tilts(cornerRadius: MusicPlayerImageSizes.cornerRadiusInset.opened)
             .scaleEffect(musicManager.isPlaying ? 1 : 0.85)
+            .animation(Motion.pop, value: musicManager.isPlaying)
             
             albumArtDarkOverlay
         }
@@ -141,19 +159,29 @@ struct MusicControlsView: View {
 
     private func songInfo(width: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            MarqueeText(
-                $musicManager.songTitle, font: .headline, nsFont: .headline, textColor: .white,
-                frameWidth: width)
-            MarqueeText(
-                $musicManager.artistName,
-                font: .headline,
-                nsFont: .headline,
-                textColor: Defaults[.playerColorTinting]
-                    ? Color(nsColor: musicManager.avgColor)
-                        .ensureMinimumBrightness(factor: 0.6) : .gray,
-                frameWidth: width
-            )
-            .fontWeight(.medium)
+            // Constants, so the title that slides out still shows the song before
+            ZStack(alignment: .topLeading) {
+                VStack(alignment: .leading, spacing: 0) {
+                    MarqueeText(
+                        .constant(musicManager.songTitle), font: .headline, nsFont: .headline, textColor: .white,
+                        frameWidth: width)
+                    MarqueeText(
+                        .constant(musicManager.artistName),
+                        font: .headline,
+                        nsFont: .headline,
+                        textColor: Defaults[.playerColorTinting]
+                            ? Color(nsColor: musicManager.avgColor)
+                                .ensureMinimumBrightness(factor: 0.6) : .gray,
+                        frameWidth: width
+                    )
+                    .fontWeight(.medium)
+                }
+                .id(musicManager.songTitle)
+                .transition(.asymmetric(insertion: .drift(x: 36), removal: .drift(x: -36)))
+            }
+            // Two headlines, held open while the titles change places
+            .frame(height: 34, alignment: .top)
+            .animation(Motion.glide, value: musicManager.songTitle)
             if Defaults[.enableLyrics] {
                 TimelineView(.animation(minimumInterval: 0.25)) { timeline in
                     let currentElapsed: Double = {
@@ -191,7 +219,7 @@ struct MusicControlsView: View {
     }
 
     private var musicSlider: some View {
-        TimelineView(.animation(minimumInterval: musicManager.playbackRate > 0 ? 0.1 : nil)) { timeline in
+        TimelineView(.animation(minimumInterval: musicManager.playbackRate > 0 ? 0.25 : nil)) { timeline in
             MusicSliderView(
                 sliderValue: $sliderValue,
                 duration: $musicManager.songDuration,
@@ -350,9 +378,11 @@ struct VolumeControlView: View {
             Button(action: { setExpanded(true, after: 0) }) {
                 Image(systemName: volumeIcon)
                     .font(.system(size: 14, weight: .medium))
+                    .contentTransition(.symbolEffect(.replace))
                     .foregroundColor(musicManager.volumeControlSupported ? .white : .gray)
+                    .scaleEffect(isExpanded ? 1.15 : 1)
             }
-            .buttonStyle(PlainButtonStyle())
+            .buttonStyle(PressStyle())
             .disabled(!musicManager.volumeControlSupported)
             .frame(width: 24, height: 30)
 
@@ -389,7 +419,7 @@ struct VolumeControlView: View {
         }
         .onReceive(musicManager.$volume) { volume in
             if !dragging {
-                volumeSliderValue = volume
+                withAnimation(.smooth) { volumeSliderValue = volume }
             }
         }
         .onReceive(musicManager.$volumeControlSupported) { supported in
@@ -413,7 +443,7 @@ struct VolumeControlView: View {
         hoverTask = Task {
             try? await Task.sleep(for: .milliseconds(milliseconds))
             guard !Task.isCancelled, !expanded || musicManager.volumeControlSupported else { return }
-            withAnimation(.smooth(duration: 0.3)) { isExpanded = expanded }
+            withAnimation(Motion.glide) { isExpanded = expanded }
         }
     }
 
@@ -458,10 +488,14 @@ struct NotchHomeView: View {
 
     private func mainContent(showCalendar: Bool) -> some View {
         HStack(alignment: .top, spacing: (shouldShowCamera && showCalendar) ? 10 : 15) {
-            if musicManager.isPlaying || !musicManager.isPlayerIdle {
-                MusicPlayerView(albumArtNamespace: albumArtNamespace)
-            } else {
-                ClockHomeView()
+            ZStack {
+                if musicManager.isPlaying || !musicManager.isPlayerIdle {
+                    MusicPlayerView(albumArtNamespace: albumArtNamespace)
+                        .transition(.bloom())
+                } else {
+                    ClockHomeView()
+                        .transition(.bloom())
+                }
             }
 
             if showCalendar {
@@ -517,6 +551,7 @@ struct MusicSliderView: View {
 
             HStack {
                 Text(timeString(from: sliderValue))
+                    .monospacedDigit()
                 Spacer()
                 Text(timeString(from: duration))
             }
@@ -555,11 +590,12 @@ struct CustomSlider: View {
     @Binding var lastDragged: Date
     var onValueChange: ((Double) -> Void)?
     var onDragChange: ((Double) -> Void)?
+    @State private var isHovering = false
 
     var body: some View {
         GeometryReader { geometry in
             let width = geometry.size.width
-            let height = CGFloat(dragging ? 9 : 5)
+            let height = CGFloat(dragging ? 9 : isHovering ? 7 : 5)
             let rangeSpan = range.upperBound - range.lowerBound
 
             let progress = rangeSpan == .zero ? 0 : (value - range.lowerBound) / rangeSpan
@@ -571,12 +607,23 @@ struct CustomSlider: View {
                     .frame(height: height)
 
                 Rectangle()
-                    .fill(color)
+                    .fill(LinearGradient(colors: [color.opacity(0.65), color], startPoint: .leading, endPoint: .trailing))
                     .frame(width: filledTrackWidth, height: height)
             }
             .cornerRadius(height / 2)
             .frame(height: 10)
+            .overlay(alignment: .leading) {
+                Circle()
+                    .fill(.white)
+                    .frame(width: 13, height: 13)
+                    .shadow(color: color.opacity(0.9), radius: dragging ? 8 : 4)
+                    .scaleEffect(dragging ? 1.15 : isHovering ? 1 : 0)
+                    .opacity(dragging || isHovering ? 1 : 0)
+                    .offset(x: min(max(filledTrackWidth - 6.5, 0), max(width - 13, 0)))
+            }
             .contentShape(Rectangle())
+            .onHover { isHovering = $0 }
+            .animation(Motion.pop, value: isHovering)
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { gesture in

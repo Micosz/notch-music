@@ -14,11 +14,13 @@ struct BoringHeader: View {
     @ObservedObject var coordinator = BoringViewCoordinator.shared
     @ObservedObject var musicManager = MusicManager.shared
     @StateObject var tvm = ShelfStateViewModel.shared
+    @State private var isHoveringSettings = false
     var body: some View {
         HStack(spacing: 0) {
             HStack {
                 if (!tvm.isEmpty || coordinator.alwaysShowTabs) && Defaults[.boringShelf] {
                     TabSelectionView()
+                        .arrives(isEnabled: vm.notchState == .open)
                 } else if vm.notchState == .open {
                     EmptyView()
                 }
@@ -41,13 +43,14 @@ struct BoringHeader: View {
                 if vm.notchState == .open {
                     if isHUDType(coordinator.sneakPeek.type) && coordinator.sneakPeek.show && Defaults[.showOpenNotchHUD] {
                         OpenNotchHUD(type: $coordinator.sneakPeek.type, value: $coordinator.sneakPeek.value, icon: $coordinator.sneakPeek.icon)
-                            .transition(.scale(scale: 0.8).combined(with: .opacity))
+                            .transition(.bloom(anchor: .trailing))
                     } else {
                         // Without music, Home already shows a large clock
                         if !musicManager.isPlayerIdle || coordinator.currentView != .home {
                             ClockText(style: .time)
                                 .foregroundStyle(.white)
                                 .padding(.trailing, 4)
+                                .arrives(1)
                         }
                         if Defaults[.showMirror] {
                             Button(action: {
@@ -77,12 +80,15 @@ struct BoringHeader: View {
                                     .frame(width: 30, height: 30)
                                     .overlay {
                                         Image(systemName: "gear")
+                                            .rotationEffect(.degrees(isHoveringSettings ? 90 : 0))
                                             .foregroundColor(.white)
                                             .padding()
                                             .imageScale(.medium)
                                     }
                             }
-                            .buttonStyle(PlainButtonStyle())
+                            .buttonStyle(PressStyle())
+                            .onHover { hovering in withAnimation(Motion.glide) { isHoveringSettings = hovering } }
+                            .arrives(2)
                         }
                         if Defaults[.showBatteryIndicator] {
                             BoringBatteryView(
@@ -95,6 +101,7 @@ struct BoringHeader: View {
                                 timeToFullCharge: batteryModel.timeToFullCharge,
                                 isForNotification: false
                             )
+                            .arrives(3)
                         }
                     }
                 }
