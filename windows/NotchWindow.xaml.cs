@@ -351,7 +351,7 @@ public partial class NotchWindow : Window
         if (_page == Page.Queue) Show(Page.Home);
         if (e is NotAllowedException) Say("ยังไม่ได้รับอนุญาต", "กดลองใหม่ แล้วเลือกอนุญาตในหน้าต่างของ YouTube Music", "ลองใหม่");
         else if (e is TaskCanceledException) Say("YouTube Music ไม่ตอบ", "กดอนุญาตในหน้าต่างที่ขึ้นมา แล้วกดลองใหม่", "ลองใหม่");
-        else Say("เชื่อมต่อคิวไม่ได้", "เปิด Plugins → API Server ในแอป YouTube Music", "ลองใหม่");
+        else Say("เชื่อมต่อคิวไม่ได้", "เปิด Plugins → API Server ใน YouTube Music และตั้ง Port เป็น 26538", "ลองใหม่");
     }
 
     private void Say(string title, string hint, string? button)
