@@ -589,7 +589,7 @@ struct ContentView: View {
             }
         } else {
             // The queue's icons sit at the edge, so give a pointer that overshoots them time to come back
-            let grace = vm.notchState == .open && vm.notchSize.width > openNotchSize.width ? 400 : 100
+            let grace = vm.notchState == .open && vm.notchSize.width > openNotchSize.width ? QueueNotchSize.grace : 100
             hoverTask = Task {
                 try? await Task.sleep(for: .milliseconds(grace))
                 guard !Task.isCancelled else { return }

@@ -18,6 +18,15 @@ let openNotchSize: CGSize = .init(width: 640, height: 190)
 enum QueueNotchSize {
     static let list = CGSize(width: 780, height: 310)
     static let covers = CGSize(width: 780, height: 236)
+
+    /// Milliseconds a fast pointer has to come back after it shot out of the queue.
+    static let grace = 900
+
+    /// Whether the pointer is just past the right edge, where a fast move for the icons there ends up.
+    static func isOvershoot(_ pointer: CGPoint, on screen: CGRect) -> Bool {
+        let edge = screen.midX + list.width / 2
+        return (edge - 2...edge + 260).contains(pointer.x) && pointer.y > screen.maxY - list.height
+    }
 }
 /// Fits the largest notch. The part around the notch is clear and lets clicks through.
 let windowSize: CGSize = .init(width: QueueNotchSize.list.width, height: QueueNotchSize.list.height + shadowPadding)

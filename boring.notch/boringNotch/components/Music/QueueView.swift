@@ -168,6 +168,7 @@ struct QueueHomeView<Content: View>: View {
     @State private var isExpanded = false
     /// The covers rise once per opening. Coming back from the queue they fly instead.
     @State private var hasArrived = false
+    @State private var isInside = false
     @State private var hoverTask: Task<Void, Never>?
 
     private var hasSongs: Bool { queue.status == .ready && !queue.songs.isEmpty }
@@ -190,7 +191,10 @@ struct QueueHomeView<Content: View>: View {
         // Up to the notch's edge, so the pointer can run past the icons on the right
         .padding(.trailing, showsPage ? -QueuePage.edge : 0)
         .contentShape(Rectangle())
-        .onHover { if !$0 { setExpanded(false, after: 450) } }
+        .onHover {
+            isInside = $0
+            if !$0 { setExpanded(false, after: QueueNotchSize.grace, unless: { isInside }) }
+        }
         .animation(.smooth, value: hasSongs)
         .onChange(of: showsPage) { _, isShown in
             withAnimation(animation) { vm.resize(to: isShown ? QueueNotchSize.list : openNotchSize) }
@@ -218,11 +222,11 @@ struct QueueHomeView<Content: View>: View {
         }
     }
 
-    private func setExpanded(_ expanded: Bool, after milliseconds: Int) {
+    private func setExpanded(_ expanded: Bool, after milliseconds: Int, unless isUnwanted: @escaping () -> Bool = { false }) {
         hoverTask?.cancel()
         hoverTask = Task {
             try? await Task.sleep(for: .milliseconds(milliseconds))
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, !isUnwanted() else { return }
             withAnimation(animation) {
                 isExpanded = expanded
                 if expanded { hasArrived = true }
@@ -310,6 +314,8 @@ private struct QueuePage: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .opacity(isStarting ? 0.4 : 1)
                     .allowsHitTesting(!isStarting)
+                    // Back from past the edge without crossing the icons again
+                    .onHover { if $0, hoveredTab != nil { withAnimation(Motion.pop) { hoveredTab = nil } } }
                 rail
             }
             // Scrolling here must not count as the swipe that closes the notch
@@ -361,9 +367,15 @@ private struct QueuePage: View {
                 .accessibilityLabel(item.label)
                 .arrives(2 + (QueueTab.allCases.firstIndex(of: item) ?? 0) * 2)
                 .onHover { isHovering in
+                    // Shot past the edge: still this icon, until the pointer comes back or the notch closes
+                    let pointer = NSEvent.mouseLocation
+                    if !isHovering, let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }),
+                       QueueNotchSize.isOvershoot(pointer, on: screen.frame) { return }
+                    // The next icon may report the pointer before this one lets go of it
+                    guard isHovering || hoveredTab == item else { return }
                     withAnimation(Motion.pop) { hoveredTab = isHovering ? item : nil }
                     hoverTask?.cancel()
-                    guard isHovering else { return }
+                    guard isHovering, item != tab || artist != nil else { return }
                     // A short wait, so crossing the icons does not switch pages or take the keyboard
                     hoverTask = Task {
                         try? await Task.sleep(for: .milliseconds(200))
