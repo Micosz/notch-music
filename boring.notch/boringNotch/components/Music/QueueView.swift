@@ -169,6 +169,7 @@ struct QueueHomeView<Content: View>: View {
     /// The covers rise once per opening. Coming back from the queue they fly instead.
     @State private var hasArrived = false
     @State private var isInside = false
+    @State private var isOnList = false
     @State private var hoverTask: Task<Void, Never>?
 
     private var hasSongs: Bool { queue.status == .ready && !queue.songs.isEmpty }
@@ -178,7 +179,7 @@ struct QueueHomeView<Content: View>: View {
         let showsPage = isExpanded && isRunning && hasSongs
         ZStack {
             if showsPage {
-                QueuePage(namespace: covers) { setExpanded(false, after: 100) }.transition(.opacity)
+                QueuePage(namespace: covers) { isOnList = $0; if !$0 { leaveList() } }.transition(.opacity)
             } else {
                 HStack(alignment: .top, spacing: 15) {
                     content(isRunning && showsSide)
@@ -193,7 +194,7 @@ struct QueueHomeView<Content: View>: View {
         .contentShape(Rectangle())
         .onHover {
             isInside = $0
-            if !$0 { setExpanded(false, after: QueueNotchSize.grace, unless: { isInside }) }
+            if !$0 { leaveList() }
         }
         .animation(.smooth, value: hasSongs)
         .onChange(of: showsPage) { _, isShown in
@@ -222,11 +223,22 @@ struct QueueHomeView<Content: View>: View {
         }
     }
 
-    private func setExpanded(_ expanded: Bool, after milliseconds: Int, unless isUnwanted: @escaping () -> Bool = { false }) {
+    /// Back to Home once the pointer is off the list. Outside the page it gets longer, as a fast one may have overshot.
+    private func leaveList() {
+        hoverTask?.cancel()
+        hoverTask = Task {
+            try? await Task.sleep(for: .milliseconds(250))
+            if !isInside { try? await Task.sleep(for: .milliseconds(QueueNotchSize.grace - 250)) }
+            guard !Task.isCancelled, !isOnList else { return }
+            withAnimation(animation) { isExpanded = false }
+        }
+    }
+
+    private func setExpanded(_ expanded: Bool, after milliseconds: Int) {
         hoverTask?.cancel()
         hoverTask = Task {
             try? await Task.sleep(for: .milliseconds(milliseconds))
-            guard !Task.isCancelled, !isUnwanted() else { return }
+            guard !Task.isCancelled else { return }
             withAnimation(animation) {
                 isExpanded = expanded
                 if expanded { hasArrived = true }
@@ -283,8 +295,8 @@ private struct QueuePage: View {
     static let edge = cornerRadiusInsets.opened.top + 12
 
     let namespace: Namespace.ID
-    /// The pointer moved off the list, onto the current song.
-    let onLeaveList: () -> Void
+    /// Whether the pointer is on the list or its icons.
+    let onHoverList: (Bool) -> Void
     @EnvironmentObject var vm: BoringViewModel
     @ObservedObject private var queue = YouTubeMusicQueue.shared
     @State private var tab: QueueTab = .queue
@@ -301,8 +313,9 @@ private struct QueuePage: View {
             nowPlaying
                 .frame(width: 150)
                 .padding(.trailing, 16)
+                .frame(maxHeight: .infinity, alignment: .top)
                 .contentShape(Rectangle())
-                .onHover { if $0 { onLeaveList() } }
+                .onHover { if $0 { onHoverList(false) } }
             HStack(alignment: .top, spacing: 0) {
                 // On top of each other, so the pages pass without pushing one another
                 ZStack {
@@ -319,7 +332,11 @@ private struct QueuePage: View {
                 rail
             }
             // Scrolling here must not count as the swipe that closes the notch
-            .onHover { vm.isHoveringQueue = $0 }
+            .contentShape(Rectangle())
+            .onHover {
+                vm.isHoveringQueue = $0
+                onHoverList($0)
+            }
             .onDisappear { vm.isHoveringQueue = false }
         }
     }
