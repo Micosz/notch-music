@@ -197,7 +197,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         
         let screenFrame = screen.frame
         let notchHeight = openNotchSize.height
-        let notchWidth = openNotchSize.width
+        let notchWidth = notchHeadWidth
         
         // Create notch region at the top-center of the screen where an open notch would occupy
         let notchRegion = CGRect(

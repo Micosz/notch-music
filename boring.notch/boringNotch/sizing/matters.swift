@@ -13,11 +13,13 @@ let downloadSneakSize: CGSize = .init(width: 65, height: 1)
 let batterySneakSize: CGSize = .init(width: 160, height: 1)
 
 let shadowPadding: CGFloat = 20
-let openNotchSize: CGSize = .init(width: 640, height: 190)
-/// The open notch grows to one of these while the queue pages are shown. One width, so it only changes height between pages.
+/// The part of the open notch in the menu bar's row. Pages reach out further below it, so the menus stay free.
+let notchHeadWidth: CGFloat = 640
+let openNotchSize: CGSize = .init(width: 780, height: 190)
+/// The open notch grows to one of these while the queue pages are shown. As wide as Home, so it only changes height.
 enum QueueNotchSize {
-    static let list = CGSize(width: 780, height: 310)
-    static let covers = CGSize(width: 780, height: 236)
+    static let list = CGSize(width: openNotchSize.width, height: 310)
+    static let covers = CGSize(width: openNotchSize.width, height: 236)
 
     /// Milliseconds a fast pointer has to come back after it shot out of the queue.
     static let grace = 900

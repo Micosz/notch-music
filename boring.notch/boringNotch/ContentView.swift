@@ -62,9 +62,9 @@ struct ContentView: View {
 
     private var screen: NSScreen? { vm.screenUUID.flatMap(NSScreen.screen(withUUID:)) ?? NSScreen.main }
 
-    /// How far the apps page reaches out on each side, below the menu bar.
+    /// How far the open notch reaches out on each side, below the menu bar.
     private var wing: CGFloat {
-        vm.notchState == .open && coordinator.currentView == .dock ? max(0, (vm.notchSize.width - openNotchSize.width) / 2) : 0
+        vm.notchState == .open ? max(0, (vm.notchSize.width - notchHeadWidth) / 2) : 0
     }
 
     private var wingTop: CGFloat {
@@ -246,9 +246,9 @@ struct ContentView: View {
             anchor: .top
         )
         .animation(.smooth, value: gestureProgress)
-        // The window is larger than Home's notch; files must not be caught any further out than that
+        // The window is larger than the notch; files must not be caught any further out than its head
         .background(alignment: .top) {
-            dragDetector.frame(width: openNotchSize.width, height: openNotchSize.height + shadowPadding)
+            dragDetector.frame(width: notchHeadWidth, height: openNotchSize.height + shadowPadding)
         }
         .preferredColorScheme(.dark)
         .environmentObject(vm)
@@ -619,9 +619,9 @@ struct ContentView: View {
             }
         } else {
             // The queue's icons sit at the edge, so give a pointer that overshoots them time to come back.
-            // On the apps page, one that cuts the corner beside the menu bar needs a little too.
-            let isWide = vm.notchState == .open && vm.notchSize.width > openNotchSize.width
-            let grace = !isWide ? 100 : coordinator.currentView == .dock ? 300 : QueueNotchSize.grace
+            // One that cuts the corner beside the menu bar, from a tab to the page below, needs a little too.
+            let isQueue = coordinator.currentView == .home && vm.notchSize.height > openNotchSize.height
+            let grace = vm.notchState == .closed ? 100 : isQueue ? QueueNotchSize.grace : 300
             hoverTask = Task {
                 try? await Task.sleep(for: .milliseconds(grace))
                 // A brightness slider may still be held outside the notch
