@@ -37,6 +37,8 @@ class BoringViewModel: NSObject, ObservableObject {
 
     @Published var notchSize: CGSize = getClosedNotchSize()
     @Published var closedNotchSize: CGSize = getClosedNotchSize()
+    /// The larger size the open notch shrank from, leaving the pointer outside without it having moved away.
+    private var shrunkFrom: CGSize?
     
     let webcamManager = WebcamManager.shared
     @Published var isCameraExpanded: Bool = false
@@ -177,14 +179,15 @@ class BoringViewModel: NSObject, ObservableObject {
         }
     }
     
-    func isMouseHovering(position: NSPoint = NSEvent.mouseLocation) -> Bool {
+    func isMouseHovering(position: NSPoint = NSEvent.mouseLocation, in size: CGSize? = nil) -> Bool {
+        let size = size ?? notchSize
         let screenFrame = getScreenFrame(screenUUID)
         if let frame = screenFrame {
             
-            let baseY = frame.maxY - notchSize.height
-            let baseX = frame.midX - notchSize.width / 2
+            let baseY = frame.maxY - size.height
+            let baseX = frame.midX - size.width / 2
             
-            return position.y >= baseY && position.x >= baseX && position.x <= baseX + notchSize.width
+            return position.y >= baseY && position.x >= baseX && position.x <= baseX + size.width
         }
         
         return false
@@ -201,7 +204,17 @@ class BoringViewModel: NSObject, ObservableObject {
     /// Resizes the open notch. Ignored once it closes, which sets its own size.
     func resize(to size: CGSize) {
         guard notchState == .open else { return }
+        let oldSize = notchSize
         notchSize = size
+        if isMouseHovering(in: oldSize) && !isMouseHovering() { shrunkFrom = oldSize }
+    }
+
+    /// Whether the notch shrank away from the pointer, which has stayed where the notch was.
+    var isPointerLeftBehind: Bool { shrunkFrom.map { isMouseHovering(in: $0) } ?? false }
+
+    /// The pointer is back on the notch, so the next time it leaves it means it.
+    func pointerEntered() {
+        if isMouseHovering() { shrunkFrom = nil }
     }
 
     func close() {
@@ -212,6 +225,7 @@ class BoringViewModel: NSObject, ObservableObject {
         self.notchSize = getClosedNotchSize(screenUUID: self.screenUUID)
         self.closedNotchSize = self.notchSize
         self.notchState = .closed
+        self.shrunkFrom = nil
         self.isBatteryPopoverActive = false
         self.coordinator.sneakPeek.show = false
         self.edgeAutoOpenActive = false

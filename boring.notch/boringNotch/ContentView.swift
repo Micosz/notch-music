@@ -566,6 +566,7 @@ struct ContentView: View {
         hoverTask?.cancel()
         
         if hovering {
+            vm.pointerEntered()
             withAnimation(animationSpring) {
                 isHovering = true
             }
@@ -598,6 +599,10 @@ struct ContentView: View {
                 // A brightness slider may still be held outside the notch
                 while coordinator.currentView == .brightness, NSEvent.pressedMouseButtons & 1 != 0, !Task.isCancelled {
                     try? await Task.sleep(for: .milliseconds(100))
+                }
+                // The queue shrank back to Home under the pointer: stay open until it moves off or clicks something else
+                while vm.isPointerLeftBehind, NSEvent.pressedMouseButtons == 0, !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(50))
                 }
                 guard !Task.isCancelled else { return }
                 
