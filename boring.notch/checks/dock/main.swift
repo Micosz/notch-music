@@ -17,6 +17,8 @@ precondition(apps[1].url.lastPathComponent == "Finder.app", "a moved app is foun
 let folders = DockApp.pinned(in: [tile("file:///Applications/", nil)])
 precondition(folders.map(\.url.path) == ["/Applications"], "folders have no identifier")
 
+precondition([1, 16, 17].map { FolderGrid.rows(for: $0, in: 1178) } == [1, 1, 2])
+
 precondition(DockWave.shift(at: 0) == 0, "the spot under the pointer stays")
 let places = stride(from: -200.0, through: 200, by: 1).map { $0 + DockWave.shift(at: $0) }
 precondition(zip(places, places.dropFirst()).allSatisfy { $0 < $1 }, "icons never swap places")

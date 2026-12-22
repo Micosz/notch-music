@@ -28,8 +28,23 @@ enum QueueNotchSize {
         return (edge - 2...edge + 260).contains(pointer.x) && pointer.y > screen.maxY - list.height
     }
 }
+/// The apps page: a long bar right under the menu bar, as wide as its apps need. An open folder makes it taller.
+enum DockNotchSize {
+    static let widest: CGFloat = 1240
+    static let barHeight: CGFloat = 176
+
+    static func fitting(_ count: Int, isFolder: Bool, on screenWidth: CGFloat) -> CGSize {
+        let sides = 2 * (cornerRadiusInsets.opened.bottom + 12)
+        let icons = CGFloat(count) * (isFolder ? FolderGrid.cell.width : DockWave.slot) + (isFolder ? 0 : 2 * DockWave.push)
+        let width = max(openNotchSize.width, min(icons + sides, widest, screenWidth - 24))
+        guard isFolder else { return CGSize(width: width, height: barHeight) }
+        // The rows, the menu bar's height and the space around them. More rows than fit are scrolled to.
+        let rows = CGFloat(FolderGrid.rows(for: count, in: width - sides))
+        return CGSize(width: width, height: min(max(barHeight, rows * FolderGrid.cell.height + 54), QueueNotchSize.list.height))
+    }
+}
 /// Fits the largest notch. The part around the notch is clear and lets clicks through.
-let windowSize: CGSize = .init(width: QueueNotchSize.list.width, height: QueueNotchSize.list.height + shadowPadding)
+let windowSize: CGSize = .init(width: DockNotchSize.widest, height: QueueNotchSize.list.height + shadowPadding)
 let cornerRadiusInsets: (opened: (top: CGFloat, bottom: CGFloat), closed: (top: CGFloat, bottom: CGFloat)) = (opened: (top: 19, bottom: 24), closed: (top: 6, bottom: 14))
 
 enum MusicPlayerImageSizes {

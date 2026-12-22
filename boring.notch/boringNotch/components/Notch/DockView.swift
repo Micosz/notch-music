@@ -30,11 +30,23 @@ struct DockApp: Identifiable {
     }
 }
 
+/// The cells an open folder is laid out in.
+enum FolderGrid {
+    static let cell = CGSize(width: 72, height: 64)
+
+    static func rows(for count: Int, in width: Double) -> Int {
+        let columns = max(1, Int(width / cell.width))
+        return (count + columns - 1) / columns
+    }
+}
+
 /// Icons grow near the pointer and push the others aside. The spot under the pointer itself never moves,
 /// so the icon being pointed at does not slide away.
 enum DockWave {
-    static let growth = 0.5
-    static let reach = 110.0
+    /// Room for one icon. Smaller when there are too many for the screen.
+    static let slot = 76.0
+    static let growth = 0.4
+    static let reach = 150.0
     /// The furthest an icon is pushed.
     static let push = growth * reach / 2
 
@@ -60,14 +72,72 @@ struct DockView: View {
         let open: () -> Void
     }
 
+    /// Told how many icons there are and whether they are a folder's, to make room for them.
+    let onCount: (_ count: Int, _ isFolder: Bool) -> Void
+    /// The folders opened one inside the other. Empty shows the Dock.
+    @State private var folders: [URL] = []
     @State private var tiles: [Tile] = []
     @State private var pointer: Double?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        Group {
+            if folders.isEmpty { bar.transition(.drift(x: -70)) } else { folder.transition(.drift(x: 70)) }
+        }
+        .onAppear(perform: reload)
+        .onReceive(changes(NSWorkspace.didLaunchApplicationNotification)) { _ in reload() }
+        .onReceive(changes(NSWorkspace.didTerminateApplicationNotification)) { _ in reload() }
+    }
+
+    private var folder: some View {
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: FolderGrid.cell.width), spacing: 0)], spacing: 0) {
+                cell("กลับ", action: { show(folders.dropLast()) }) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 10))
+                }
+                ForEach(tiles) { tile in
+                    cell(tile.name, isRunning: tile.isRunning, action: tile.open) {
+                        Image(nsImage: tile.icon).resizable().scaledToFit()
+                    }
+                }
+            }
+        }
+        .scrollIndicators(.never)
+        .scrollBounceBehavior(.basedOnSize)
+    }
+
+    private func cell(
+        _ name: String, isRunning: Bool = false, action: @escaping () -> Void, @ViewBuilder icon: () -> some View
+    ) -> some View {
+        Button(action: action) {
+            VStack(spacing: 2) {
+                icon().frame(width: 42, height: 42)
+                HStack(spacing: 3) {
+                    if isRunning { Circle().fill(.white.opacity(0.8)).frame(width: 4, height: 4) }
+                    Text(name).lineLimit(1)
+                }
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(.white)
+            }
+            .padding(.horizontal, 3)
+            .frame(maxWidth: .infinity)
+            .frame(height: FolderGrid.cell.height)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(FolderCellStyle())
+        .help(name)
+        .accessibilityLabel(name)
+        .accessibilityValue(isRunning ? "เปิดอยู่" : "")
+    }
+
+    private var bar: some View {
         GeometryReader { geometry in
             // Like the Dock, the icons shrink when there are many
-            let slot = min(56, (geometry.size.width - 2 * DockWave.push) / Double(max(tiles.count, 1)))
+            let slot = min(DockWave.slot, (geometry.size.width - 2 * DockWave.push) / Double(max(tiles.count, 1)))
             let start = (geometry.size.width - slot * Double(tiles.count)) / 2
             HStack(spacing: 0) {
                 ForEach(Array(tiles.enumerated()), id: \.element.id) { index, tile in
@@ -79,6 +149,8 @@ struct DockView: View {
                         .arrives(index)
                 }
             }
+            // Lower than the middle, for the name above
+            .padding(.top, 14)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
             .onContinuousHover { phase in
@@ -87,9 +159,6 @@ struct DockView: View {
                 }
             }
         }
-        .onAppear(perform: reload)
-        .onReceive(changes(NSWorkspace.didLaunchApplicationNotification)) { _ in reload() }
-        .onReceive(changes(NSWorkspace.didTerminateApplicationNotification)) { _ in reload() }
     }
 
     private func button(_ tile: Tile, slot: Double, scale: Double, isPointedAt: Bool) -> some View {
@@ -98,9 +167,9 @@ struct DockView: View {
                 .resizable()
                 .scaledToFit()
                 .frame(width: slot * 0.9, height: slot * 0.9)
-                .scaleEffect(scale, anchor: .bottom)
+                .scaleEffect(scale)
                 .frame(width: slot, height: slot)
-                .contentShape(Rectangle().scale(scale, anchor: .bottom))
+                .contentShape(Rectangle().scale(scale))
         }
         .buttonStyle(PressStyle())
         .accessibilityLabel(tile.name)
@@ -110,7 +179,7 @@ struct DockView: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.white)
                 .fixedSize()
-                .offset(y: -18 - slot * (scale - 1))
+                .offset(y: -16 - slot * (scale - 1) / 2)
                 .opacity(isPointedAt ? 1 : 0)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
@@ -119,7 +188,7 @@ struct DockView: View {
             Circle()
                 .fill(.white.opacity(0.8))
                 .frame(width: 4, height: 4)
-                .offset(y: 8)
+                .offset(y: 6 + slot * (scale - 1) / 2)
                 .opacity(tile.isRunning ? 1 : 0)
         }
         .overlay(alignment: .leading) {
@@ -133,7 +202,37 @@ struct DockView: View {
         NSWorkspace.shared.notificationCenter.publisher(for: name).receive(on: DispatchQueue.main)
     }
 
+    private func show(_ path: [URL]) {
+        withAnimation(Motion.glide) {
+            pointer = nil
+            folders = path
+            reload()
+        }
+    }
+
     private func reload() {
+        guard let folder = folders.last else { return showDock() }
+        // Finder can say why a folder does not open
+        guard let items = try? FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey], options: .skipsHiddenFiles) else {
+            NSWorkspace.shared.open(folder)
+            return show(folders.dropLast())
+        }
+        let running = Set(NSWorkspace.shared.runningApplications.compactMap { $0.bundleURL?.resolvingSymlinksInPath().path })
+        tiles = items.map { url in
+            let item = DockApp(url: url, bundleID: nil)
+            let kind = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+            let isFolder = kind?.isDirectory == true && kind?.isPackage != true
+            return Tile(id: url, name: item.name, icon: item.icon, isRunning: running.contains(url.resolvingSymlinksInPath().path)) {
+                if isFolder { show(folders + [url]) } else { NSWorkspace.shared.open(url) }
+            }
+        }
+        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        // One more for the way back
+        onCount(tiles.count + 1, true)
+    }
+
+    private func showDock() {
         let dock = "com.apple.dock" as CFString
         CFPreferencesAppSynchronize(dock)
         // Without these settings, the running apps are still shown
@@ -156,9 +255,8 @@ struct DockView: View {
                 NSWorkspace.shared.openApplication(at: app.url, configuration: NSWorkspace.OpenConfiguration())
             }
         }
-        // Folders such as Applications open in Finder
         tiles += saved("persistent-others").filter { seen.insert($0.url).inserted }.map { folder in
-            Tile(id: folder.url, name: folder.name, icon: folder.icon) { NSWorkspace.shared.open(folder.url) }
+            Tile(id: folder.url, name: folder.name, icon: folder.icon) { show([folder.url]) }
         }
         let trash = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash")
         tiles.append(Tile(id: trash, name: "ถังขยะ", icon: NSImage(named: NSImage.trashEmptyName) ?? NSImage()) {
@@ -166,5 +264,18 @@ struct DockView: View {
         })
         let firstOther = tiles.firstIndex { tile in !kept.contains { $0.url == tile.id } } ?? tiles.count - 1
         tiles[firstOther].startsGroup = true
+        onCount(tiles.count, false)
+    }
+}
+
+private struct FolderCellStyle: ButtonStyle {
+    @State private var isHovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(.white.opacity(isHovering ? 0.14 : 0), in: RoundedRectangle(cornerRadius: 10))
+            .scaleEffect(configuration.isPressed ? 0.9 : 1)
+            .animation(Motion.pop, value: configuration.isPressed)
+            .onHover { isHovering = $0 }
     }
 }

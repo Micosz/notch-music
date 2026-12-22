@@ -54,8 +54,21 @@ struct ContentView: View {
             topCornerRadius: topCornerRadius,
             bottomCornerRadius: ((vm.notchState == .open) && Defaults[.cornerRadiusScaling])
                 ? cornerRadiusInsets.opened.bottom
-                : cornerRadiusInsets.closed.bottom
+                : cornerRadiusInsets.closed.bottom,
+            wing: wing,
+            wingTop: wingTop
         )
+    }
+
+    private var screen: NSScreen? { vm.screenUUID.flatMap(NSScreen.screen(withUUID:)) ?? NSScreen.main }
+
+    /// How far the apps page reaches out on each side, below the menu bar.
+    private var wing: CGFloat {
+        vm.notchState == .open && coordinator.currentView == .dock ? max(0, (vm.notchSize.width - openNotchSize.width) / 2) : 0
+    }
+
+    private var wingTop: CGFloat {
+        max(24, vm.effectiveClosedNotchHeight, screen.map { $0.frame.maxY - $0.visibleFrame.maxY } ?? 0)
     }
 
     private var computedChinWidth: CGFloat {
@@ -125,7 +138,7 @@ struct ContentView: View {
                         Rectangle()
                             .fill(.black)
                             .frame(height: 1)
-                            .padding(.horizontal, topCornerRadius)
+                            .padding(.horizontal, topCornerRadius + wing)
                     }
                     .shadow(
                         color: ((vm.notchState == .open || isHovering) && Defaults[.enableShadow])
@@ -148,7 +161,8 @@ struct ContentView: View {
                             .animation(vm.notchState == .open ? openAnimation : closeAnimation, value: vm.notchState)
                             .animation(.smooth, value: gestureProgress)
                     }
-                    .contentShape(Rectangle())
+                    // Without the space beside the menu bar, or its menus would open behind the notch
+                    .contentShape(NotchShape(topCornerRadius: 0, bottomCornerRadius: 0, wing: wing, wingTop: wingTop))
                     .onHover { hovering in
                         handleHover(hovering)
                     }
@@ -238,6 +252,9 @@ struct ContentView: View {
         }
         .preferredColorScheme(.dark)
         .environmentObject(vm)
+        .onChange(of: coordinator.currentView) { oldView, _ in
+            if oldView == .dock { withAnimation(Motion.glide) { vm.resize(to: openNotchSize) } }
+        }
         .onChange(of: vm.anyDropZoneTargeting) { _, isTargeted in
             anyDropDebounceTask?.cancel()
 
@@ -323,6 +340,7 @@ struct ContentView: View {
                        } else if vm.notchState == .open {
                            BoringHeader()
                                .frame(height: max(24, vm.effectiveClosedNotchHeight))
+                               .padding(.horizontal, wing)
                                .opacity(gestureProgress != 0 ? 1.0 - min(abs(gestureProgress) * 0.1, 0.3) : 1.0)
                        } else {
                            Rectangle().fill(.clear).frame(width: vm.closedNotchSize.width - 20, height: vm.effectiveClosedNotchHeight)
@@ -384,7 +402,12 @@ struct ContentView: View {
                         BrightnessView()
                             .transition(.drift(x: 70))
                     case .dock:
-                        DockView()
+                        DockView { count, isFolder in
+                            withAnimation(Motion.glide) {
+                                vm.resize(to: DockNotchSize.fitting(
+                                    count, isFolder: isFolder, on: screen?.frame.width ?? openNotchSize.width))
+                            }
+                        }
                             .transition(.drift(x: 70))
                     }
                 }
@@ -595,8 +618,10 @@ struct ContentView: View {
                 }
             }
         } else {
-            // The queue's icons sit at the edge, so give a pointer that overshoots them time to come back
-            let grace = vm.notchState == .open && vm.notchSize.width > openNotchSize.width ? QueueNotchSize.grace : 100
+            // The queue's icons sit at the edge, so give a pointer that overshoots them time to come back.
+            // On the apps page, one that cuts the corner beside the menu bar needs a little too.
+            let isWide = vm.notchState == .open && vm.notchSize.width > openNotchSize.width
+            let grace = !isWide ? 100 : coordinator.currentView == .dock ? 300 : QueueNotchSize.grace
             hoverTask = Task {
                 try? await Task.sleep(for: .milliseconds(grace))
                 // A brightness slider may still be held outside the notch
@@ -649,6 +674,8 @@ struct ContentView: View {
 
     private func handleUpGesture(translation: CGFloat, phase: NSEvent.Phase) {
         guard vm.notchState == .open && !vm.isHoveringCalendar && !vm.isHoveringQueue else { return }
+        // Scrolls an open folder instead
+        guard coordinator.currentView != .dock || vm.notchSize.height <= DockNotchSize.barHeight else { return }
 
         withAnimation(animationSpring) {
             gestureProgress = (translation / Defaults[.gestureSensitivity]) * -20

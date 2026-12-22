@@ -11,48 +11,67 @@ import SwiftUI
 struct NotchShape: Shape {
     private var topCornerRadius: CGFloat
     private var bottomCornerRadius: CGFloat
+    /// How far the notch reaches out on each side below `wingTop`, so it leaves the menu bar free.
+    private var wing: CGFloat
+    private let wingTop: CGFloat
 
     init(
         topCornerRadius: CGFloat? = nil,
-        bottomCornerRadius: CGFloat? = nil
+        bottomCornerRadius: CGFloat? = nil,
+        wing: CGFloat = 0,
+        wingTop: CGFloat = 0
     ) {
         self.topCornerRadius = topCornerRadius ?? 6
         self.bottomCornerRadius = bottomCornerRadius ?? 14
+        self.wing = wing
+        self.wingTop = wingTop
     }
 
-    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat> {
         get {
-            .init(
-                topCornerRadius,
-                bottomCornerRadius
-            )
+            .init(.init(topCornerRadius, bottomCornerRadius), wing)
         }
         set {
-            topCornerRadius = newValue.first
-            bottomCornerRadius = newValue.second
+            topCornerRadius = newValue.first.first
+            bottomCornerRadius = newValue.first.second
+            wing = newValue.second
         }
     }
 
     func path(in rect: CGRect) -> Path {
         var path = Path()
+        // A spring may overshoot below zero
+        let wing = max(0, wing)
+        let shoulder = rect.minY + wingTop
+        let inner = min(8, wing / 2, max(0, wingTop - topCornerRadius))
+        let outer = min(bottomCornerRadius, wing / 2)
 
         path.move(
             to: CGPoint(
-                x: rect.minX,
+                x: rect.minX + wing,
                 y: rect.minY
             )
         )
 
         path.addQuadCurve(
             to: CGPoint(
-                x: rect.minX + topCornerRadius,
+                x: rect.minX + wing + topCornerRadius,
                 y: rect.minY + topCornerRadius
             ),
             control: CGPoint(
-                x: rect.minX + topCornerRadius,
+                x: rect.minX + wing + topCornerRadius,
                 y: rect.minY
             )
         )
+
+        if wing > 0 {
+            let head = rect.minX + wing + topCornerRadius
+            let side = rect.minX + topCornerRadius
+            path.addLine(to: CGPoint(x: head, y: shoulder - inner))
+            path.addQuadCurve(to: CGPoint(x: head - inner, y: shoulder), control: CGPoint(x: head, y: shoulder))
+            path.addLine(to: CGPoint(x: side + outer, y: shoulder))
+            path.addQuadCurve(to: CGPoint(x: side, y: shoulder + outer), control: CGPoint(x: side, y: shoulder))
+        }
 
         path.addLine(
             to: CGPoint(
@@ -90,27 +109,36 @@ struct NotchShape: Shape {
             )
         )
 
+        if wing > 0 {
+            let head = rect.maxX - wing - topCornerRadius
+            let side = rect.maxX - topCornerRadius
+            path.addLine(to: CGPoint(x: side, y: shoulder + outer))
+            path.addQuadCurve(to: CGPoint(x: side - outer, y: shoulder), control: CGPoint(x: side, y: shoulder))
+            path.addLine(to: CGPoint(x: head + inner, y: shoulder))
+            path.addQuadCurve(to: CGPoint(x: head, y: shoulder - inner), control: CGPoint(x: head, y: shoulder))
+        }
+
         path.addLine(
             to: CGPoint(
-                x: rect.maxX - topCornerRadius,
+                x: rect.maxX - wing - topCornerRadius,
                 y: rect.minY + topCornerRadius
             )
         )
 
         path.addQuadCurve(
             to: CGPoint(
-                x: rect.maxX,
+                x: rect.maxX - wing,
                 y: rect.minY
             ),
             control: CGPoint(
-                x: rect.maxX - topCornerRadius,
+                x: rect.maxX - wing - topCornerRadius,
                 y: rect.minY
             )
         )
 
         path.addLine(
             to: CGPoint(
-                x: rect.minX,
+                x: rect.minX + wing,
                 y: rect.minY
             )
         )

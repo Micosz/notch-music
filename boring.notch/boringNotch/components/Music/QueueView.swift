@@ -200,7 +200,8 @@ struct QueueHomeView<Content: View>: View {
         .onChange(of: showsPage) { _, isShown in
             withAnimation(animation) { vm.resize(to: isShown ? QueueNotchSize.list : openNotchSize) }
         }
-        .onDisappear { vm.resize(to: openNotchSize) }
+        // Comes after the next page has appeared, and the apps page has set its own size by then
+        .onDisappear { if BoringViewCoordinator.shared.currentView != .dock { vm.resize(to: openNotchSize) } }
         .task(id: attempt) {
             if isRunning && (isConnected || attempt > 0) { await queue.poll() }
         }
