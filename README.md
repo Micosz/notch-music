@@ -40,10 +40,14 @@ YouTube Music ใน notch ของ Mac: ดูคิวเพลง ค้น�
 git clone https://github.com/Micosz/notch-music.git
 cd notch-music
 ./build.sh
-bash dist/notch-music/install.sh
+bash ~/Library/Caches/notch-music/dist/notch-music/install.sh
 ```
 
 คำสั่งสุดท้ายติดตั้งแอปที่เพิ่ง build แทนตัวเดิมในเครื่อง
+
+ไฟล์ที่ได้จากการ build ทั้งหมดอยู่ที่ `~/Library/Caches/notch-music` ไม่ได้อยู่ใน repo จึงวาง repo ไว้ใน Google Drive ได้ และลบโฟลเดอร์นั้นเมื่อไหร่ก็ได้ถ้าอยากได้พื้นที่คืน
+
+`MediaRemoteAdapter.framework` เก็บเป็น zip เพราะ Google Drive ทำ symlink ข้างในพัง Xcode จะแตกไฟล์ให้เองตอน build
 
 ## ดึงอัปเดตจากต้นทาง
 
@@ -53,6 +57,8 @@ commit งานของตัวเองให้เรียบร้อย�
 git subtree pull --squash --prefix=boring.notch https://github.com/TheBoredTeam/boring.notch.git main
 git subtree pull --squash --prefix=pear-desktop https://github.com/pear-devs/pear-desktop.git <tag ของรุ่นใหม่ เช่น v3.13.0>
 ```
+
+ถ้าต้นทางแก้ `MediaRemoteAdapter.framework` git จะแจ้ง conflict ให้บีบตัวใหม่เป็น zip แทนตัวเดิม แล้วลบโฟลเดอร์ framework ออก
 
 ต้องใส่ `--squash` ทุกครั้ง และดึงจากต้นทางโดยตรง ไม่ใช่จาก fork ไม่งั้นส่วนที่แก้เพิ่มอาจหายหรือชนกัน
 
