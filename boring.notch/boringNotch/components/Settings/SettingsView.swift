@@ -1207,7 +1207,6 @@ struct Appearance: View {
                     "Use music visualizer spectrogram",
                     isOn: $useMusicVisualizer.animation()
                 )
-                .disabled(true)
                 if !useMusicVisualizer {
                     if customVisualizers.count > 0 {
                         Picker(
@@ -1234,7 +1233,6 @@ struct Appearance: View {
             } header: {
                 HStack {
                     Text("Custom music live activity animation")
-                    customBadge(text: "Coming soon")
                 }
             }
 
@@ -1353,6 +1351,7 @@ struct Appearance: View {
                                 if !customVisualizers.contains(visualizer) {
                                     customVisualizers.append(visualizer)
                                 }
+                                if Defaults[.selectedVisualizer] == nil { Defaults[.selectedVisualizer] = visualizer }
 
                                 isPresented.toggle()
                             } label: {

@@ -19,6 +19,11 @@ struct LottieView: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView {
         let animationView = LottieAnimationView()
         animationView.translatesAutoresizingMaskIntoConstraints = false
+        // Lottie's intrinsic size (the comp size) must not push the container bigger than the notch slot
+        animationView.setContentCompressionResistancePriority(.init(1), for: .horizontal)
+        animationView.setContentCompressionResistancePriority(.init(1), for: .vertical)
+        animationView.setContentHuggingPriority(.init(1), for: .horizontal)
+        animationView.setContentHuggingPriority(.init(1), for: .vertical)
         let container = NSView()
         container.addSubview(animationView)
         NSLayoutConstraint.activate([
