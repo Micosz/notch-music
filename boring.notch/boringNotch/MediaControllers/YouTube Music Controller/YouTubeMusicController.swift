@@ -90,6 +90,13 @@ final class YouTubeMusicController: MediaControllerProtocol {
         await sendCommand(endpoint: "/seek-to", method: "POST", body: payload)
     }
 
+    /// YouTube Music takes the position of its volume slider, but reports the loudness it made of it:
+    /// 50 comes back as 20. This turns that back into the slider's position.
+    /// shortcut: curve measured from the player, right to about 2%; measure again if the slider starts to jump
+    private static func sliderLevel(for loudness: Double) -> Double {
+        log(1 + 15 * loudness / 100) / log(16)
+    }
+
     func setVolume(_ level: Double) async {
         let clampedLevel = max(0.0, min(1.0, level))
         let volumePercentage = Int(clampedLevel * 100)
@@ -118,6 +125,11 @@ final class YouTubeMusicController: MediaControllerProtocol {
             let token = try await authManager.authenticate()
             let response = try await httpClient.getPlaybackInfo(token: token)
             await updatePlaybackState(with: response)
+            // The song info has no volume, and the player only announces changes to it
+            if let volume = try? await httpClient.getVolumeState(token: token) {
+                let level = volume.isMuted ? 0 : Self.sliderLevel(for: volume.state)
+                if level != playbackState.volume { playbackState.volume = level }
+            }
             // Fetch like state if supported
             do {
                 let likeResp = try await httpClient.getLikeState(token: token)
@@ -300,9 +312,9 @@ final class YouTubeMusicController: MediaControllerProtocol {
             if data["muted"] as? Bool == true {
                 copy.volume = 0
             } else if let volume = data["volume"] as? Double {
-                copy.volume = volume / 100.0
+                copy.volume = Self.sliderLevel(for: volume)
             } else if let volume = data["volume"] as? Int {
-                copy.volume = Double(volume) / 100.0
+                copy.volume = Self.sliderLevel(for: Double(volume))
             }
             copy.lastUpdated = Date()
             if copy != playbackState { playbackState = copy }
@@ -438,7 +450,7 @@ final class YouTubeMusicController: MediaControllerProtocol {
         }
 
         if let volume = response.volume {
-            newState.volume = volume / 100.0
+            newState.volume = Self.sliderLevel(for: volume)
         }
 
         if newState != playbackState {

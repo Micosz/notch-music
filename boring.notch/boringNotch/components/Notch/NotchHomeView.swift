@@ -116,6 +116,7 @@ struct MusicControlsView: View {
     @State private var sliderValue: Double = 0
     @State private var dragging: Bool = false
     @State private var lastDragged: Date = .distantPast
+    @State private var isVolumeExpanded = false
     @Default(.musicControlSlots) private var slotConfig
     @Default(.musicControlSlotLimit) private var slotLimit
 
@@ -213,12 +214,15 @@ struct MusicControlsView: View {
     private var slotToolbar: some View {
         let slots = activeSlots
         return HStack(spacing: 6) {
-            ForEach(Array(slots.enumerated()), id: \.offset) { index, slot in
+            // The volume line takes the whole row, so the other buttons step aside for it
+            ForEach(Array(slots.enumerated()).filter { !isVolumeExpanded || $0.element == .volume }, id: \.offset) { index, slot in
                 slotView(for: slot)
                     .frame(alignment: .center)
+                    .transition(.opacity)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .center)
+        // As tall as the play button, so the row keeps its height without it
+        .frame(maxWidth: .infinity, minHeight: 40, alignment: .center)
     }
 
     private var activeSlots: [MusicControlButton] {
@@ -261,7 +265,10 @@ struct MusicControlsView: View {
                 MusicManager.shared.toggleRepeat()
             }
         case .volume:
-            VolumeControlView()
+            // As flexible as the empty slot on the other side, so play stays near the middle
+            VolumeControlView(isExpanded: $isVolumeExpanded)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .opacity(musicManager.volumeControlSupported ? 1 : 0)
         case .favorite:
             FavoriteControlButton()
         case .goBackward:
@@ -327,32 +334,29 @@ private extension Array where Element == MusicControlButton {
 
 // MARK: - Volume Control View
 
+/// A speaker that stretches into a volume line while the pointer is on it.
 struct VolumeControlView: View {
+    @Binding var isExpanded: Bool
     @ObservedObject var musicManager = MusicManager.shared
     @State private var volumeSliderValue: Double = 0.5
     @State private var dragging: Bool = false
-    @State private var showVolumeSlider: Bool = false
+    @State private var isHovering = false
+    @State private var hoverTask: Task<Void, Never>?
     @State private var lastVolumeUpdateTime: Date = Date.distantPast
     private let volumeUpdateThrottle: TimeInterval = 0.1
     
     var body: some View {
-        HStack(spacing: 4) {
-            Button(action: {
-                if musicManager.volumeControlSupported {
-                    withAnimation(.easeInOut(duration: 0.12)) {
-                        showVolumeSlider.toggle()
-                    }
-                }
-            }) {
+        HStack(spacing: 8) {
+            Button(action: { setExpanded(true, after: 0) }) {
                 Image(systemName: volumeIcon)
                     .font(.system(size: 14, weight: .medium))
                     .foregroundColor(musicManager.volumeControlSupported ? .white : .gray)
             }
             .buttonStyle(PlainButtonStyle())
             .disabled(!musicManager.volumeControlSupported)
-            .frame(width: 24)
+            .frame(width: 24, height: 30)
 
-            if showVolumeSlider && musicManager.volumeControlSupported {
+            if isExpanded && musicManager.volumeControlSupported {
                 CustomSlider(
                     value: $volumeSliderValue,
                     range: 0.0...1.0,
@@ -370,11 +374,19 @@ struct VolumeControlView: View {
                         }
                     }
                 )
-                .frame(width: 48, height: 8)
-                .transition(.scale.combined(with: .opacity))
+                .frame(height: 10)
+                .transition(.scale(scale: 0, anchor: .leading).combined(with: .opacity))
             }
         }
-        .clipped()
+        .contentShape(Rectangle())
+        .onHover { hovering in
+            isHovering = hovering
+            // A short wait, so just passing over the speaker does not hide the play button
+            if hovering { setExpanded(true, after: 120) } else if !dragging { setExpanded(false, after: 200) }
+        }
+        .onChange(of: dragging) { _, isDragging in
+            if !isDragging && !isHovering { setExpanded(false, after: 200) }
+        }
         .onReceive(musicManager.$volume) { volume in
             if !dragging {
                 volumeSliderValue = volume
@@ -382,12 +394,10 @@ struct VolumeControlView: View {
         }
         .onReceive(musicManager.$volumeControlSupported) { supported in
             if !supported {
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    showVolumeSlider = false
-                }
+                setExpanded(false, after: 0)
             }
         }
-        .onChange(of: showVolumeSlider) { _, isShowing in
+        .onChange(of: isExpanded) { _, isShowing in
             if isShowing {
                 // Sync volume from app when slider appears
                 Task {
@@ -395,12 +405,18 @@ struct VolumeControlView: View {
                 }
             }
         }
-        .onDisappear {
-            // volumeUpdateTask?.cancel() // No longer needed
+        .onDisappear { hoverTask?.cancel() }
+    }
+
+    private func setExpanded(_ expanded: Bool, after milliseconds: Int) {
+        hoverTask?.cancel()
+        hoverTask = Task {
+            try? await Task.sleep(for: .milliseconds(milliseconds))
+            guard !Task.isCancelled, !expanded || musicManager.volumeControlSupported else { return }
+            withAnimation(.smooth(duration: 0.3)) { isExpanded = expanded }
         }
     }
-    
-    
+
     private var volumeIcon: String {
         if !musicManager.volumeControlSupported {
             return "speaker.slash"
@@ -423,6 +439,7 @@ struct NotchHomeView: View {
     @ObservedObject var webcamManager = WebcamManager.shared
     @ObservedObject var batteryModel = BatteryStatusViewModel.shared
     @ObservedObject var coordinator = BoringViewCoordinator.shared
+    @ObservedObject var musicManager = MusicManager.shared
     let albumArtNamespace: Namespace.ID
 
     var body: some View {
@@ -441,7 +458,11 @@ struct NotchHomeView: View {
 
     private func mainContent(showCalendar: Bool) -> some View {
         HStack(alignment: .top, spacing: (shouldShowCamera && showCalendar) ? 10 : 15) {
-            MusicPlayerView(albumArtNamespace: albumArtNamespace)
+            if musicManager.isPlaying || !musicManager.isPlayerIdle {
+                MusicPlayerView(albumArtNamespace: albumArtNamespace)
+            } else {
+                ClockHomeView()
+            }
 
             if showCalendar {
                 CalendarView()

@@ -191,6 +191,8 @@ class MusicManager: ObservableObject {
                 if isSwitching {
                     self.activeController = controller
                     self.canFavoriteTrack = controller.supportsFavorite
+                    // Both can report the same app, so waiting for the app to change would miss this
+                    self.volumeControlSupported = controller.supportsVolumeControl
                 }
                 // While the system is shown, its own observer passes on its updates
                 if showsYouTube || isSwitching {

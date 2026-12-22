@@ -70,6 +70,16 @@ final class YouTubeMusicHTTPClient: ObservableObject {
         return try Self.decoder.decode(LikeStateResponse.self, from: data)
     }
 
+    struct VolumeStateResponse: Decodable, Sendable {
+        let state: Double
+        let isMuted: Bool
+    }
+
+    func getVolumeState(token: String) async throws -> VolumeStateResponse {
+        let data = try await sendCommand(endpoint: "/volume", method: "GET", token: token)
+        return try Self.decoder.decode(VolumeStateResponse.self, from: data)
+    }
+
     func toggleLike(token: String) async throws -> Data {
         return try await sendCommand(endpoint: "/like", method: "POST", token: token)
     }
