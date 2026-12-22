@@ -309,12 +309,12 @@ private struct QueuePage: View {
     @Namespace private var highlight
 
     var body: some View {
-        // Everything beside the pages stays at the top, so nothing moves away from the pointer when the height changes
+        // The icons stay at the top, so they do not move away from the pointer when the height changes
         HStack(alignment: .top, spacing: 0) {
             nowPlaying
                 .frame(width: 150)
                 .padding(.trailing, 16)
-                .frame(maxHeight: .infinity, alignment: .top)
+                .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
                 .onHover { if $0 { onHoverList(false) } }
             HStack(alignment: .top, spacing: 0) {
@@ -433,9 +433,10 @@ private struct QueuePage: View {
 
     private var nowPlaying: some View {
         let song = queue.songs.first { $0.id == queue.currentID }
-        return VStack(spacing: 6) {
-            QueueCover(url: song?.artworkURL, size: 112, id: song?.id ?? -1, namespace: namespace)
-                .tilts(cornerRadius: 112 * 0.16)
+        let size: CGFloat = 140
+        return VStack(spacing: 10) {
+            QueueCover(url: song?.artworkURL, size: size, id: song?.id ?? -1, namespace: namespace)
+                .tilts(cornerRadius: size * 0.16)
             ZStack {
                 Text(song?.title ?? "")
                     .font(.system(size: 12, weight: .semibold)).lineLimit(1).foregroundStyle(.white)
