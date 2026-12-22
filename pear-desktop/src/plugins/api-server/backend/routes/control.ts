@@ -929,7 +929,7 @@ export const register = (
     }
 
     ctx.status(200);
-    return ctx.json(response as object);
+    return ctx.json(response);
   });
   app.openapi(routes.watch, (ctx) => {
     const { videoId, playlistId, params } = ctx.req.valid('json');
