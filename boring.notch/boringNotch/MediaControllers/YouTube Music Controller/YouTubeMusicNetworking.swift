@@ -52,6 +52,13 @@ final class YouTubeMusicHTTPClient: ObservableObject {
         return try Self.decoder.decode(PlaybackResponse.self, from: data)
     }
 
+    // MARK: - Queue
+    func getQueue(token: String) async throws -> [YouTubeMusicQueueItem] {
+        let data = try await sendCommand(endpoint: "/queue", method: "GET", token: token)
+        // 204: the player has no queue yet
+        return data.isEmpty ? [] : try Self.decoder.decode(QueueResponse.self, from: data).songs
+    }
+
     // MARK: - Like / Favourites
     struct LikeStateResponse: Decodable, Sendable {
         let state: String?

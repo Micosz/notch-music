@@ -40,6 +40,71 @@ struct PlaybackResponse: Decodable, Sendable {
     let volume: Double?
 }
 
+// MARK: - Queue
+struct YouTubeMusicQueueItem: Identifiable, Equatable, Sendable {
+    /// Position in the player's own queue, which is what `PATCH /queue` expects.
+    let id: Int
+    let title: String
+    let artist: String
+    let length: String
+    let artworkURL: URL?
+    let isCurrent: Bool
+}
+
+struct QueueResponse: Decodable, Sendable {
+    private struct Runs: Decodable {
+        struct Run: Decodable { let text: String }
+        let runs: [Run]?
+        var text: String { (runs ?? []).map(\.text).joined() }
+    }
+
+    private struct Renderer: Decodable {
+        struct Thumbnails: Decodable {
+            struct Thumbnail: Decodable {
+                let url: String
+                let width: Int?
+            }
+            let thumbnails: [Thumbnail]?
+        }
+        let title: Runs?
+        let shortBylineText: Runs?
+        let lengthText: Runs?
+        let thumbnail: Thumbnails?
+        let selected: Bool?
+    }
+
+    private struct Item: Decodable {
+        struct Video: Decodable { let playlistPanelVideoRenderer: Renderer? }
+        struct Wrapper: Decodable { let primaryRenderer: Video? }
+        let playlistPanelVideoRenderer: Renderer?
+        let playlistPanelVideoWrapperRenderer: Wrapper?
+    }
+
+    private enum CodingKeys: String, CodingKey { case items }
+
+    let songs: [YouTubeMusicQueueItem]
+
+    init(from decoder: Decoder) throws {
+        let items = try decoder.container(keyedBy: CodingKeys.self).decodeIfPresent([Item].self, forKey: .items) ?? []
+        // Number the items before dropping unreadable ones, so indexes still match the player's queue
+        songs = items.enumerated().compactMap { index, item in
+            guard let song = item.playlistPanelVideoRenderer
+                ?? item.playlistPanelVideoWrapperRenderer?.primaryRenderer?.playlistPanelVideoRenderer
+            else { return nil }
+            let covers = song.thumbnail?.thumbnails ?? []
+            let cover = covers.first { ($0.width ?? 0) >= 140 } ?? covers.last
+            return YouTubeMusicQueueItem(
+                id: index,
+                title: song.title?.text ?? "",
+                artist: song.shortBylineText?.text ?? "",
+                length: song.lengthText?.text ?? "",
+                artworkURL: cover.flatMap { URL(string: $0.url) },
+                isCurrent: song.selected ?? false
+            )
+        }
+    }
+}
+
 // MARK: - WebSocket Message Types
 enum WebSocketMessageType: String, Sendable {
     case playerInfo = "PLAYER_INFO"
