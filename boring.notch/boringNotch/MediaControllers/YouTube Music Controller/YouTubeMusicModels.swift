@@ -41,21 +41,35 @@ struct PlaybackResponse: Decodable, Sendable {
 }
 
 // MARK: - Queue
-struct YouTubeMusicQueueItem: Identifiable, Equatable, Sendable {
-    /// Position in the player's own queue, which is what `PATCH /queue` expects.
+struct YouTubeMusicSong: Identifiable, Equatable, Sendable {
+    /// Position in its list. For the queue this is the player's own index, which `PATCH /queue` expects.
     let id: Int
+    let videoID: String?
+    /// The list the song was shown in, so playing it continues with that list.
+    var playlistID: String?
     let title: String
     let artist: String
+    let artistID: String?
     let length: String
+    /// Only in search results and artist pages, already worded by YouTube Music.
+    var plays: String?
     let artworkURL: URL?
-    let isCurrent: Bool
+    var isCurrent = false
 }
 
 struct QueueResponse: Decodable, Sendable {
     private struct Runs: Decodable {
-        struct Run: Decodable { let text: String }
+        struct Run: Decodable {
+            struct Endpoint: Decodable {
+                struct Browse: Decodable { let browseId: String? }
+                let browseEndpoint: Browse?
+            }
+            let text: String
+            let navigationEndpoint: Endpoint?
+        }
         let runs: [Run]?
         var text: String { (runs ?? []).map(\.text).joined() }
+        var artistID: String? { runs?.lazy.compactMap { $0.navigationEndpoint?.browseEndpoint?.browseId }.first { $0.hasPrefix("UC") } }
     }
 
     private struct Renderer: Decodable {
@@ -66,8 +80,10 @@ struct QueueResponse: Decodable, Sendable {
             }
             let thumbnails: [Thumbnail]?
         }
+        let videoId: String?
         let title: Runs?
         let shortBylineText: Runs?
+        let longBylineText: Runs?
         let lengthText: Runs?
         let thumbnail: Thumbnails?
         let selected: Bool?
@@ -82,7 +98,7 @@ struct QueueResponse: Decodable, Sendable {
 
     private enum CodingKeys: String, CodingKey { case items }
 
-    let songs: [YouTubeMusicQueueItem]
+    let songs: [YouTubeMusicSong]
 
     init(from decoder: Decoder) throws {
         let items = try decoder.container(keyedBy: CodingKeys.self).decodeIfPresent([Item].self, forKey: .items) ?? []
@@ -93,10 +109,12 @@ struct QueueResponse: Decodable, Sendable {
             else { return nil }
             let covers = song.thumbnail?.thumbnails ?? []
             let cover = covers.first { ($0.width ?? 0) >= 140 } ?? covers.last
-            return YouTubeMusicQueueItem(
+            return YouTubeMusicSong(
                 id: index,
+                videoID: song.videoId,
                 title: song.title?.text ?? "",
                 artist: song.shortBylineText?.text ?? "",
+                artistID: song.longBylineText?.artistID,
                 length: song.lengthText?.text ?? "",
                 artworkURL: cover.flatMap { URL(string: $0.url) },
                 isCurrent: song.selected ?? false

@@ -109,6 +109,30 @@ class BoringNotchSkyLightWindow: NSPanel {
     
     private var observers: Set<AnyCancellable> = []
     
-    override var canBecomeKey: Bool { false }
+    /// The notch takes the keyboard only while something in it needs typing.
+    private var acceptsTyping = false
+    override var canBecomeKey: Bool { acceptsTyping }
+
+    func startTyping() {
+        acceptsTyping = true
+        makeKey()
+    }
+
+    func stopTyping() {
+        acceptsTyping = false
+        guard isKeyWindow else { return }
+        // A key window gives the keyboard back to the active app only when it is ordered out.
+        // An invisible panel does that, so the notch itself does not blink.
+        let handover = HandoverPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        handover.isReleasedWhenClosed = false
+        handover.alphaValue = 0
+        handover.makeKeyAndOrderFront(nil)
+        handover.orderOut(nil)
+    }
+
+    private final class HandoverPanel: NSPanel {
+        override var canBecomeKey: Bool { true }
+    }
+
     override var canBecomeMain: Bool { false }
 }

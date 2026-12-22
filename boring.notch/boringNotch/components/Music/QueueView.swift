@@ -17,7 +17,7 @@ final class YouTubeMusicQueue: ObservableObject {
     }
 
     @Published private(set) var status: Status = .loading
-    @Published private(set) var songs: [YouTubeMusicQueueItem] = []
+    @Published private(set) var songs: [YouTubeMusicSong] = []
     @Published private(set) var currentID: Int?
     @Published private(set) var isPlaying = false
 
@@ -25,6 +25,8 @@ final class YouTubeMusicQueue: ObservableObject {
     private lazy var authManager = YouTubeMusicAuthManager(httpClient: httpClient)
     /// Bumped by every command so an answer requested before it is not shown after it.
     private var revision = 0
+    /// The player empties its queue for a moment while it loads another one.
+    private var isStarting = false
 
     static var isAppRunning: Bool {
         NSWorkspace.shared.runningApplications.contains {
@@ -44,14 +46,54 @@ final class YouTubeMusicQueue: ObservableObject {
         } while !Task.isCancelled && status == .ready
     }
 
-    func play(_ song: YouTubeMusicQueueItem) async {
+    func play(_ song: YouTubeMusicSong) async {
         currentID = song.id
         await send("/queue", method: "PATCH", body: ["index": song.id])
         // Picking a song while paused should start it
         if !isPlaying { await send("/play") }
     }
 
-    private func send(_ endpoint: String, method: String = "POST", body: [String: Int]? = nil) async {
+    /// Replaces the queue, like pressing play on it in YouTube Music. Returns once the new queue is here.
+    func start(videoID: String?, playlistID: String?, params: String? = nil) async {
+        isStarting = true
+        defer { isStarting = false }
+        let before = songs
+        var body: [String: String] = [:]
+        body["videoId"] = videoID
+        body["playlistId"] = playlistID
+        body["params"] = params
+        await send("/watch", body: body)
+        await refresh { self.songs != before }
+    }
+
+    /// Plays a song now and keeps the rest of the queue after it.
+    func playKeepingQueue(_ song: YouTubeMusicSong) async {
+        guard let videoID = song.videoID, videoID != currentVideoID else { return }
+        guard currentID != nil else { return await start(videoID: videoID, playlistID: nil) }
+        let count = songs.count
+        await send("/queue", body: ["videoId": videoID, "insertPosition": "INSERT_AFTER_CURRENT_VIDEO"])
+        await refresh { self.songs.count > count }
+        guard songs.count > count, let current = songs.firstIndex(where: { $0.id == currentID }),
+              songs.indices.contains(current + 1) else { return }
+        await play(songs[current + 1])
+    }
+
+    var currentVideoID: String? { songs.first { $0.id == currentID }?.videoID }
+
+    /// Runs a request with the saved approval. Pages use it to load themselves.
+    func load<T>(_ request: (YouTubeMusicHTTPClient, String) async throws -> T) async throws -> T {
+        try await withToken { try await request(self.httpClient, $0) }
+    }
+
+    /// The player answers before it has changed its queue, so look again for a few seconds.
+    private func refresh(until isDone: () -> Bool) async {
+        for _ in 0..<10 where !isDone() && status == .ready {
+            try? await Task.sleep(for: .milliseconds(400))
+            await refresh()
+        }
+    }
+
+    private func send(_ endpoint: String, method: String = "POST", body: (any Codable & Sendable)? = nil) async {
         revision += 1
         do {
             _ = try await withToken { try await self.httpClient.sendCommand(endpoint: endpoint, method: method, body: body, token: $0) }
@@ -72,7 +114,7 @@ final class YouTubeMusicQueue: ObservableObject {
                 let song = try? await self.httpClient.getPlaybackInfo(token: token)
                 return (songs, song.map { !$0.isPaused } ?? false)
             }
-            guard startedAt == revision, !Task.isCancelled else { return }
+            guard startedAt == revision, !Task.isCancelled, !(isStarting && newSongs.isEmpty) else { return }
             if songs != newSongs { songs = newSongs }
             currentID = newSongs.first(where: \.isCurrent)?.id
             isPlaying = playing
@@ -199,7 +241,7 @@ private struct QueueCoverGrid: View {
         Button(action: action) {
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(52), spacing: 8), count: 3), alignment: .leading, spacing: 8) {
                 ForEach(songs) { song in
-                    QueueCover(song: song, size: 52, namespace: namespace)
+                    QueueCover(url: song.artworkURL, size: 52, id: song.id, namespace: namespace)
                         .opacity(song.id == queue.currentID ? 1 : 0.7)
                 }
             }
@@ -213,15 +255,17 @@ private struct QueueCoverGrid: View {
     }
 }
 
-/// The current song next to the full list.
+/// The current song next to the queue, the "listen again" shelf, search or an artist.
 private struct QueuePage: View {
     let namespace: Namespace.ID
     /// The pointer moved off the list, onto the current song.
     let onLeaveList: () -> Void
     @EnvironmentObject var vm: BoringViewModel
     @ObservedObject private var queue = YouTubeMusicQueue.shared
-    /// Starts at the current song. Later song changes leave it alone, so they never pull the list away from the user.
-    @State private var scrolledID = YouTubeMusicQueue.shared.currentID
+    @State private var tab: QueueTab = .queue
+    @State private var artist: YouTubeMusicArtist?
+    @State private var hoverTask: Task<Void, Never>?
+    @State private var isStarting = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -231,21 +275,123 @@ private struct QueuePage: View {
                 .padding(.trailing, 16)
                 .contentShape(Rectangle())
                 .onHover { if $0 { onLeaveList() } }
-            list
+            HStack(spacing: 8) {
+                page
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(.opacity.combined(with: .offset(x: 14)))
+                    .opacity(isStarting ? 0.4 : 1)
+                    .allowsHitTesting(!isStarting)
+                rail
+            }
+            // Scrolling here must not count as the swipe that closes the notch
+            .onHover { vm.isHoveringQueue = $0 }
+            .onDisappear { vm.isHoveringQueue = false }
+        }
+    }
+
+    @ViewBuilder
+    private var page: some View {
+        if let artist {
+            ArtistPage(artist: artist, onBack: { show(tab) }) { song in
+                start(videoID: song.videoID, playlistID: song.playlistID)
+            }
+        } else {
+            switch tab {
+            case .queue: QueueList(namespace: namespace, onArtist: open)
+            case .again: ListenAgainPage(onArtist: open) { start(videoID: $0.videoID, playlistID: $0.playlistID, params: $0.params) }
+            case .search: SearchPage(onArtist: open)
+            }
+        }
+    }
+
+    private var rail: some View {
+        VStack(spacing: 6) {
+            ForEach(QueueTab.allCases, id: \.self) { item in
+                let isSelected = item == tab && artist == nil
+                Button { show(item) } label: {
+                    Image(systemName: item.icon)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.white.opacity(isSelected ? 1 : 0.5))
+                        .frame(width: 30, height: 34)
+                        .background(RoundedRectangle(cornerRadius: 9).fill(.white.opacity(isSelected ? 0.16 : 0)))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(item.label)
+                .accessibilityLabel(item.label)
+                .onHover { isHovering in
+                    hoverTask?.cancel()
+                    guard isHovering else { return }
+                    // A short wait, so crossing the icons does not switch pages or take the keyboard
+                    hoverTask = Task {
+                        try? await Task.sleep(for: .milliseconds(200))
+                        if !Task.isCancelled { show(item) }
+                    }
+                }
+            }
+        }
+        .frame(maxHeight: .infinity)
+    }
+
+    private func show(_ item: QueueTab) {
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.84)) {
+            artist = nil
+            tab = item
+        }
+    }
+
+    private func open(_ newArtist: YouTubeMusicArtist) {
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.84)) { artist = newArtist }
+    }
+
+    private func start(videoID: String?, playlistID: String?, params: String? = nil) {
+        isStarting = true
+        Task {
+            await queue.start(videoID: videoID, playlistID: playlistID, params: params)
+            isStarting = false
+            show(.queue)
         }
     }
 
     private var nowPlaying: some View {
         let song = queue.songs.first { $0.id == queue.currentID }
         return VStack(spacing: 6) {
-            QueueCover(song: song, size: 88, namespace: namespace)
+            QueueCover(url: song?.artworkURL, size: 88, id: song?.id ?? -1, namespace: namespace)
             Text(song?.title ?? "")
                 .font(.system(size: 12, weight: .semibold)).lineLimit(1).foregroundStyle(.white)
                 .help(song?.title ?? "")
         }
     }
+}
 
-    private var list: some View {
+private enum QueueTab: CaseIterable {
+    case queue, again, search
+
+    var icon: String {
+        switch self {
+        case .queue: "music.note.list"
+        case .again: "arrow.counterclockwise"
+        case .search: "magnifyingglass"
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .queue: "คิว"
+        case .again: "ฟังอีกครั้ง"
+        case .search: "ค้นหา"
+        }
+    }
+}
+
+private struct QueueList: View {
+    let namespace: Namespace.ID
+    let onArtist: (YouTubeMusicArtist) -> Void
+    @ObservedObject private var queue = YouTubeMusicQueue.shared
+    /// Starts at the current song. Later song changes leave it alone, so they never pull the list away from the user.
+    @State private var scrolledID = YouTubeMusicQueue.shared.currentID
+
+    var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
             LazyVStack(spacing: 2) {
                 ForEach(queue.songs) { song in
@@ -253,62 +399,76 @@ private struct QueuePage: View {
                         song: song,
                         isCurrent: song.id == queue.currentID,
                         isPlayed: song.id < (queue.currentID ?? 0),
-                        isPlaying: queue.isPlaying,
-                        namespace: namespace
+                        namespace: namespace,
+                        onArtist: onArtist
                     ) { Task { await queue.play(song) } }
                 }
             }
             .scrollTargetLayout()
         }
         .scrollPosition(id: $scrolledID, anchor: .center)
-        // Scrolling the list must not count as the swipe that closes the notch
-        .onHover { vm.isHoveringQueue = $0 }
-        .onDisappear { vm.isHoveringQueue = false }
     }
 }
 
-private struct QueueRow: View {
-    let song: YouTubeMusicQueueItem
+struct QueueRow: View {
+    let song: YouTubeMusicSong
     let isCurrent: Bool
-    let isPlayed: Bool
-    let isPlaying: Bool
-    let namespace: Namespace.ID
+    var isPlayed = false
+    var namespace: Namespace.ID?
+    /// Nil on the artist's own page, which shows play counts instead of the name.
+    var onArtist: ((YouTubeMusicArtist) -> Void)?
     let action: () -> Void
+    @ObservedObject private var queue = YouTubeMusicQueue.shared
     @State private var isHovering = false
+    @State private var isHoveringArtist = false
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                QueueCover(song: song, size: 28, namespace: isCurrent ? nil : namespace)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(song.title).font(.system(size: 12, weight: isCurrent ? .semibold : .medium)).foregroundStyle(.white)
-                    Text(song.artist).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6))
-                }
-                .lineLimit(1)
-                Spacer(minLength: 4)
-                if isCurrent {
-                    Image(systemName: isPlaying ? "speaker.wave.2.fill" : "pause.fill")
-                        .font(.system(size: 11)).foregroundStyle(.pink)
-                } else {
-                    Text(song.length).font(.system(size: 11).monospacedDigit()).foregroundStyle(.white.opacity(0.5))
-                }
+        HStack(spacing: 10) {
+            QueueCover(url: song.artworkURL, size: 28, id: song.id, namespace: isCurrent ? nil : namespace)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(song.title).font(.system(size: 12, weight: isCurrent ? .semibold : .medium)).foregroundStyle(.white)
+                subtitle.font(.system(size: 11))
             }
-            .padding(.horizontal, 8).padding(.vertical, 5)
-            .background(RoundedRectangle(cornerRadius: 9).fill(.white.opacity(isCurrent ? 0.16 : isHovering ? 0.08 : 0)))
-            .contentShape(Rectangle())
+            .lineLimit(1)
+            Spacer(minLength: 4)
+            if isCurrent {
+                Image(systemName: queue.isPlaying ? "speaker.wave.2.fill" : "pause.fill")
+                    .font(.system(size: 11)).foregroundStyle(.pink)
+            } else {
+                Text(song.length).font(.system(size: 11).monospacedDigit()).foregroundStyle(.white.opacity(0.5))
+            }
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 8).padding(.vertical, 5)
+        .background(RoundedRectangle(cornerRadius: 9).fill(.white.opacity(isCurrent ? 0.16 : isHovering ? 0.08 : 0)))
+        .contentShape(Rectangle())
+        // Not a Button: the artist inside is one, and nested buttons do not both get clicks
+        .onTapGesture(perform: action)
+        .accessibilityAction(named: "เล่น", action)
         .opacity(isPlayed && !isHovering ? 0.45 : 1)
         .onHover { isHovering = $0 }
         .help(song.title)
     }
+
+    @ViewBuilder
+    private var subtitle: some View {
+        if let onArtist, let artistID = song.artistID {
+            Button { onArtist(YouTubeMusicArtist(id: artistID, name: song.artist)) } label: {
+                Text(song.artist).underline(isHoveringArtist).foregroundStyle(.white.opacity(isHoveringArtist ? 1 : 0.6))
+            }
+            .buttonStyle(.plain)
+            .onHover { isHoveringArtist = $0 }
+        } else {
+            Text(onArtist == nil ? song.plays ?? song.artist : song.artist).foregroundStyle(.white.opacity(0.6))
+        }
+    }
 }
 
-private struct QueueCover: View {
-    let song: YouTubeMusicQueueItem?
+struct QueueCover: View {
+    let url: URL?
     let size: CGFloat
+    var id = -1
     /// Covers of the same song in one namespace fly between the grid and the page.
-    let namespace: Namespace.ID?
+    var namespace: Namespace.ID?
 
     /// Decoded covers, ready at once so they do not blink while they fly.
     private static let cache = NSCache<NSURL, NSImage>()
@@ -316,7 +476,6 @@ private struct QueueCover: View {
     @State private var loaded: NSImage?
 
     var body: some View {
-        let url = song?.artworkURL
         Color.white.opacity(0.1)
             .overlay {
                 if let image = url.flatMap({ Self.cache.object(forKey: $0 as NSURL) }) ?? loaded {
@@ -324,7 +483,7 @@ private struct QueueCover: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: size * 0.16))
-            .matchedGeometryEffect(id: song?.id ?? -1, in: namespace ?? unmatched)
+            .matchedGeometryEffect(id: id, in: namespace ?? unmatched)
             .frame(width: size, height: size)
             .task(id: url) {
                 loaded = nil

@@ -1,8 +1,8 @@
-// Checks reading the YouTube Music queue. Run from the repo root:
-// swiftc -o /tmp/queue-check checks/queue-decoding/main.swift "boringNotch/MediaControllers/YouTube Music Controller/YouTubeMusicModels.swift" && /tmp/queue-check
+// Checks reading the YouTube Music queue and pages. Run from the repo root:
+// swiftc -o /tmp/queue-check checks/queue-decoding/main.swift "boringNotch/MediaControllers/YouTube Music Controller/"YouTubeMusic{Models,Pages,Networking}.swift && /tmp/queue-check
 import Foundation
 
-func songs(_ json: String) throws -> [YouTubeMusicQueueItem] {
+func songs(_ json: String) throws -> [YouTubeMusicSong] {
     try JSONDecoder().decode(QueueResponse.self, from: Data(json.utf8)).songs
 }
 
@@ -17,4 +17,14 @@ precondition(result[0].artworkURL?.absoluteString == "https://x/226")
 precondition(result.map(\.isCurrent) == [false, true])
 let empty = try songs("{}")
 precondition(empty.isEmpty)
+
+// Search rows pack "artist • album • length" in one column; artist pages keep the length separate
+func column(_ runs: String) -> String { #"{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[\#(runs)]}}}"# }
+let artistRun = #"{"text":"A","navigationEndpoint":{"browseEndpoint":{"browseId":"UC1"}}}"#
+let found = #"{"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"v1"},"flexColumns":[\#(column(#"{"text":"One"}"#)),\#(column(artistRun + #",{"text":" • "},{"text":"Album"},{"text":" • "},{"text":"1:03:27"}"#)),\#(column(#"{"text":"34M"}"#))]}}"#
+let listed = #"{"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"v2"},"flexColumns":[\#(column(#"{"text":"Two","navigationEndpoint":{"watchEndpoint":{"videoId":"v2","playlistId":"P"}}}"#)),\#(column(artistRun))],"fixedColumns":[{"x":{"text":{"runs":[{"text":"4:02"}]}}}]}}"#
+let rows = try YouTubeMusicPage(Data(#"{"a":{"b":[\#(found),{"musicResponsiveListItemRenderer":{}},\#(listed)]}}"#.utf8)).songs
+precondition(rows.map(\.title) == ["One", "Two"] && rows.map(\.videoID) == ["v1", "v2"])
+precondition(rows.map(\.length) == ["1:03:27", "4:02"] && rows.map(\.artist) == ["A", "A"] && rows.map(\.artistID) == ["UC1", "UC1"])
+precondition(rows[0].plays == "34M" && rows[1].playlistID == "P")
 print("ok")

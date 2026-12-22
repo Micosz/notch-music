@@ -1,0 +1,305 @@
+//
+//  QueueBrowseView.swift
+//  boringNotch
+//
+//  The pages next to the queue: listen again, search and artists.
+//
+
+import SwiftUI
+
+private enum Loading<Value> {
+    case loading, failed(String), loaded(Value)
+
+    static func from(_ request: () async throws -> Value) async -> Self {
+        do {
+            return .loaded(try await request())
+        } catch YouTubeMusicError.httpError(404) {
+            return .failed("ต้องใช้ YouTube Music ตัวที่เพิ่มคำสั่งแล้ว")
+        } catch {
+            NSLog("[QueueBrowseView] \(error)")
+            return .failed("โหลดไม่สำเร็จ")
+        }
+    }
+}
+
+private struct LoadingView<Value, Content: View>: View {
+    let state: Loading<Value>
+    @ViewBuilder let content: (Value) -> Content
+
+    var body: some View {
+        Group {
+            switch state {
+            case .loading: ProgressView().controlSize(.small)
+            case .failed(let message): Text(message).font(.system(size: 12)).foregroundStyle(.white.opacity(0.65))
+            case .loaded(let value): content(value)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+// MARK: - Listen again
+
+struct ListenAgainPage: View {
+    let onArtist: (YouTubeMusicArtist) -> Void
+    let onPlay: (YouTubeMusicPick) -> Void
+    /// Kept between visits, so the shelf is there at once and only updates behind.
+    private static var lastPicks: [YouTubeMusicPick] = []
+    @State private var state: Loading<[YouTubeMusicPick]> = lastPicks.isEmpty ? .loading : .loaded(lastPicks)
+
+    var body: some View {
+        LoadingView(state: state) { picks in
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 12) {
+                    ForEach(picks) { pick in
+                        PickCard(pick: pick) {
+                            if let id = pick.artistID { onArtist(YouTubeMusicArtist(id: id, name: pick.title)) } else { onPlay(pick) }
+                        }
+                    }
+                }
+            }
+        }
+        .task {
+            let new = await Loading.from { try await YouTubeMusicQueue.shared.load { try await $0.listenAgain(token: $1) } }
+            guard !Task.isCancelled else { return }
+            if case .loaded(let picks) = new { Self.lastPicks = picks } else if !Self.lastPicks.isEmpty { return }
+            state = new
+        }
+    }
+}
+
+private struct PickCard: View {
+    let pick: YouTubeMusicPick
+    let action: () -> Void
+    @State private var isHovering = false
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 2) {
+                QueueCover(url: pick.artworkURL, size: 92)
+                    .clipShape(RoundedRectangle(cornerRadius: pick.artistID == nil ? 0 : 46))
+                    .overlay {
+                        if isHovering {
+                            Image(systemName: pick.artistID == nil ? "play.fill" : "chevron.right")
+                                .font(.system(size: 24)).foregroundStyle(.white).shadow(radius: 4)
+                        }
+                    }
+                    .padding(.bottom, 3)
+                Text(pick.title).font(.system(size: 12, weight: .medium)).foregroundStyle(.white)
+                Text(pick.subtitle).font(.system(size: 10)).foregroundStyle(.white.opacity(0.6))
+            }
+            .lineLimit(1)
+            .frame(width: 92, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovering = $0 }
+        .help(pick.title)
+    }
+}
+
+// MARK: - Search
+
+/// Outlives the page, so leaving by accident does not lose what was typed.
+@MainActor
+private final class SearchMemory: ObservableObject {
+    static let shared = SearchMemory()
+    private static let recentsKey = "youTubeMusicRecentSearches"
+
+    @Published var query = "" { didSet { lastUsed = .now } }
+    @Published var result: (query: String, state: Loading<YouTubeMusicSearchResult>)?
+    @Published private(set) var recents = UserDefaults.standard.stringArray(forKey: recentsKey) ?? []
+    private var lastUsed = Date.now
+
+    var trimmed: String { query.trimmingCharacters(in: .whitespaces) }
+
+    func forgetIfOld() {
+        if Date.now.timeIntervalSince(lastUsed) > 300 { query = "" }
+    }
+
+    /// Saved when a result is used or Return is pressed, not for every letter typed.
+    func remember() {
+        guard !trimmed.isEmpty else { return }
+        save([trimmed] + recents.filter { $0.caseInsensitiveCompare(trimmed) != .orderedSame })
+    }
+
+    func clearRecents() { save([]) }
+
+    private func save(_ new: [String]) {
+        recents = Array(new.prefix(8))
+        UserDefaults.standard.set(recents, forKey: Self.recentsKey)
+    }
+}
+
+struct SearchPage: View {
+    let onArtist: (YouTubeMusicArtist) -> Void
+    @ObservedObject private var memory = SearchMemory.shared
+    @ObservedObject private var queue = YouTubeMusicQueue.shared
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        VStack(spacing: 6) {
+            field
+            if memory.trimmed.isEmpty {
+                ScrollView(.vertical, showsIndicators: false) { recents }
+            } else {
+                LoadingView(state: memory.result?.query == memory.trimmed ? memory.result!.state : .loading, content: results)
+            }
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(TypingWindow())
+        .onAppear {
+            memory.forgetIfOld()
+            DispatchQueue.main.async { isFocused = true }
+        }
+        .task(id: memory.trimmed) {
+            let query = memory.trimmed
+            guard !query.isEmpty, memory.result?.query != query else { return }
+            // Wait for a pause in typing
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+            let state = await Loading.from { try await queue.load { try await $0.search(query, token: $1) } }
+            if !Task.isCancelled { memory.result = (query, state) }
+        }
+    }
+
+    private var field: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.white.opacity(0.6))
+            TextField("ค้นหาเพลงหรือศิลปิน", text: $memory.query)
+                .textFieldStyle(.plain).foregroundStyle(.white)
+                .focused($isFocused)
+                .onSubmit { memory.remember() }
+            if !memory.query.isEmpty {
+                Button("ล้างคำค้นหา", systemImage: "xmark.circle.fill") { memory.query = "" }
+                    .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.white.opacity(0.5))
+            }
+        }
+        .font(.system(size: 12))
+        .padding(.horizontal, 10)
+        .frame(height: 28)
+        .background(RoundedRectangle(cornerRadius: 9).fill(.white.opacity(0.12)))
+    }
+
+    private var recents: some View {
+        VStack(spacing: 2) {
+            if !memory.recents.isEmpty {
+                HStack {
+                    Text("ค้นหาล่าสุด")
+                    Spacer()
+                    Button("ล้าง") { memory.clearRecents() }.buttonStyle(.plain)
+                }
+                .font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).padding(.horizontal, 8)
+            }
+            ForEach(memory.recents, id: \.self) { query in
+                Button { memory.query = query } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "clock.arrow.circlepath").foregroundStyle(.white.opacity(0.5))
+                        Text(query).foregroundStyle(.white).lineLimit(1)
+                        Spacer()
+                    }
+                    .font(.system(size: 12)).padding(.horizontal, 8).frame(height: 24).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func results(_ result: YouTubeMusicSearchResult) -> some View {
+        if result.artist == nil && result.songs.isEmpty {
+            Text("ไม่เจอ “\(memory.trimmed)”").font(.system(size: 12)).foregroundStyle(.white.opacity(0.65))
+        } else {
+            ScrollView(.vertical, showsIndicators: false) {
+                LazyVStack(spacing: 2) {
+                    if let artist = result.artist { artistRow(artist) }
+                    ForEach(result.songs) { song in
+                        QueueRow(song: song, isCurrent: song.videoID == queue.currentVideoID, onArtist: onArtist) {
+                            memory.remember()
+                            Task { await queue.playKeepingQueue(song) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func artistRow(_ artist: YouTubeMusicArtist) -> some View {
+        Button {
+            memory.remember()
+            onArtist(artist)
+        } label: {
+            HStack(spacing: 10) {
+                QueueCover(url: artist.artworkURL, size: 28).clipShape(Circle())
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(artist.name).font(.system(size: 12, weight: .medium)).foregroundStyle(.white)
+                    Text("ศิลปิน").font(.system(size: 11)).foregroundStyle(.white.opacity(0.6))
+                }
+                .lineLimit(1)
+                Spacer()
+                Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
+            }
+            .padding(.horizontal, 8).padding(.vertical, 5).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Lets the notch take the keyboard while this view is on screen, and hands it back afterwards.
+private struct TypingWindow: NSViewRepresentable {
+    final class Anchor: NSView {
+        private weak var typingWindow: BoringNotchSkyLightWindow?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            typingWindow?.stopTyping()
+            typingWindow = window as? BoringNotchSkyLightWindow
+            typingWindow?.startTyping()
+        }
+    }
+
+    func makeNSView(context: Context) -> Anchor { Anchor() }
+    func updateNSView(_ view: Anchor, context: Context) {}
+}
+
+// MARK: - Artist
+
+struct ArtistPage: View {
+    let artist: YouTubeMusicArtist
+    let onBack: () -> Void
+    let onPlay: (YouTubeMusicSong) -> Void
+    @ObservedObject private var queue = YouTubeMusicQueue.shared
+    @State private var state: Loading<[YouTubeMusicSong]> = .loading
+
+    var body: some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 8) {
+                Button(action: onBack) {
+                    Image(systemName: "chevron.left").frame(width: 24, height: 24).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityLabel("ย้อนกลับ")
+                Text(artist.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                Text("เพลงยอดนิยม").font(.system(size: 11)).opacity(0.6)
+                Spacer()
+            }
+            .foregroundStyle(.white)
+            LoadingView(state: state) { songs in
+                if songs.isEmpty {
+                    Text("ไม่มีเพลงยอดนิยม").font(.system(size: 12)).foregroundStyle(.white.opacity(0.65))
+                } else {
+                    ScrollView(.vertical, showsIndicators: false) {
+                        LazyVStack(spacing: 2) {
+                            ForEach(songs) { song in
+                                QueueRow(song: song, isCurrent: song.videoID == queue.currentVideoID) { onPlay(song) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .task {
+            let new = await Loading.from { try await queue.load { try await $0.popularSongs(ofArtist: artist.id, token: $1) } }
+            if !Task.isCancelled { state = new }
+        }
+    }
+}
