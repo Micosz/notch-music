@@ -93,6 +93,7 @@ final class RunningApps: ObservableObject {
         /// Whether it belongs in the Dock.
         let isRegular: Bool
         let path: String
+        let process: NSRunningApplication
     }
 
     @Published private(set) var apps: [App] = []
@@ -110,7 +111,7 @@ final class RunningApps: ObservableObject {
                 NSWorkspace.shared.runningApplications.compactMap { app in
                     app.bundleURL.map {
                         App(url: $0, bundleID: app.bundleIdentifier, isRegular: app.activationPolicy == .regular,
-                            path: $0.resolvingSymlinksInPath().path)
+                            path: $0.resolvingSymlinksInPath().path, process: app)
                     }
                 }
             }
@@ -156,7 +157,8 @@ struct DockView: View {
         let id: URL
         let name: String
         let icon: NSImage
-        var isRunning = false
+        var processes: [NSRunningApplication] = []
+        var isRunning: Bool { !processes.isEmpty }
         var startsGroup = false
         let open: () -> Void
     }
@@ -175,7 +177,7 @@ struct DockView: View {
             if folders.isEmpty { bar.transition(.drift(x: -70)) } else { folder.transition(.drift(x: 70)) }
         }
         .onAppear(perform: reload)
-        .onChange(of: running.apps.map(\.url)) { reload() }
+        .onChange(of: running.apps.map(\.process.processIdentifier)) { reload() }
     }
 
     private var folder: some View {
@@ -192,6 +194,7 @@ struct DockView: View {
                     cell(tile.name, isRunning: tile.isRunning, action: tile.open) {
                         Image(nsImage: tile.icon).resizable().scaledToFit()
                     }
+                    .contextMenu { menu(tile) }
                 }
             }
         }
@@ -261,6 +264,7 @@ struct DockView: View {
                 .contentShape(Rectangle().scale(scale))
         }
         .buttonStyle(PressStyle())
+        .contextMenu { menu(tile) }
         .accessibilityLabel(tile.name)
         .accessibilityValue(tile.isRunning ? "เปิดอยู่" : "")
         .overlay(alignment: .top) {
@@ -287,6 +291,18 @@ struct DockView: View {
         }
     }
 
+    @ViewBuilder
+    private func menu(_ tile: Tile) -> some View {
+        Button("เปิด", action: tile.open)
+        // Finder has to stay open, and the notch cannot close itself this way
+        if tile.isRunning, tile.id != DockApp.finder.url, !tile.processes.contains(.current) {
+            Divider()
+            // Lets the app ask about unsaved work first
+            Button("ปิดแอป") { tile.processes.forEach { $0.terminate() } }
+            Button("บังคับปิด", role: .destructive) { tile.processes.forEach { $0.forceTerminate() } }
+        }
+    }
+
     private func show(_ path: [URL]) {
         withAnimation(Motion.glide) {
             pointer = nil
@@ -303,12 +319,13 @@ struct DockView: View {
             NSWorkspace.shared.open(folder)
             return show(folders.dropLast())
         }
-        let open = Set(running.apps.map(\.path))
         tiles = items.map { url in
             let item = DockApp(url: url, bundleID: nil)
+            let path = url.resolvingSymlinksInPath().path
+            let processes = running.apps.filter { $0.path == path }.map(\.process)
             let kind = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
             let isFolder = kind?.isDirectory == true && kind?.isPackage != true
-            return Tile(id: url, name: item.name, icon: item.icon, isRunning: open.contains(url.resolvingSymlinksInPath().path)) {
+            return Tile(id: url, name: item.name, icon: item.icon, processes: processes) {
                 if isFolder { show(folders + [url]) } else { NSWorkspace.shared.open(url) }
             }
         }
@@ -322,13 +339,13 @@ struct DockView: View {
         // Without these settings, the running apps are still shown
         let kept = [DockApp.finder] + DockApp.saved("persistent-apps")
         let open = running.apps.filter(\.isRegular)
-        let openIDs = Set(open.compactMap(\.bundleID))
         let keptIDs = Set(kept.compactMap(\.bundleID))
         let others = open.map { DockApp(url: $0.url, bundleID: $0.bundleID) }.filter { $0.bundleID.map { !keptIDs.contains($0) } ?? true }
 
         var seen = Set<URL>()
         tiles = (kept + others).filter { seen.insert($0.url).inserted }.map { app in
-            Tile(id: app.url, name: app.name, icon: app.icon, isRunning: app.bundleID.map(openIDs.contains) ?? true) {
+            let processes = open.filter { $0.url == app.url || ($0.bundleID != nil && $0.bundleID == app.bundleID) }.map(\.process)
+            return Tile(id: app.url, name: app.name, icon: app.icon, processes: processes) {
                 // Also brings back the windows of an app that is already open, as the Dock does
                 NSWorkspace.shared.openApplication(at: app.url, configuration: NSWorkspace.OpenConfiguration())
             }

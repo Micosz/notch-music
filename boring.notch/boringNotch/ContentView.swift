@@ -622,7 +622,9 @@ struct ContentView: View {
             // One that cuts the corner beside the menu bar, from a tab to the page below, needs a little too.
             let grace = vm.notchState == .closed ? 100 : vm.isShowingQueue ? QueueNotchSize.grace : 300
             hoverTask = Task {
-                try? await Task.sleep(for: .milliseconds(grace))
+                // The pointer leaves for an open menu, which belongs to the notch
+                repeat { try? await Task.sleep(for: .milliseconds(grace)) }
+                while RunLoop.main.currentMode == .eventTracking && !Task.isCancelled
                 // A brightness slider may still be held outside the notch
                 while coordinator.currentView == .brightness, NSEvent.pressedMouseButtons & 1 != 0, !Task.isCancelled {
                     try? await Task.sleep(for: .milliseconds(100))
