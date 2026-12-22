@@ -49,6 +49,20 @@ bash ~/Library/Caches/notch-music/dist/notch-music/install.sh
 
 `MediaRemoteAdapter.framework` เก็บเป็น zip เพราะ Google Drive ทำ symlink ข้างในพัง Xcode จะแตกไฟล์ให้เองตอน build
 
+## Windows (รุ่นทดลอง)
+
+โฟลเดอร์ `windows` คือ notch สำหรับ Windows 11 เขียนใหม่ด้วย C# (WPF) โดยใช้ดีไซน์ของฝั่ง Mac ตอนนี้มีแคปซูลกลางขอบบนจอ เพลงที่เล่นอยู่ และคิวเพลง ส่วนค้นหา แถบแอป ความสว่าง และฝากไฟล์ยังไม่มี
+
+ต้องมี [.NET SDK 10](https://dotnet.microsoft.com/download) ขึ้นไป รันจากโฟลเดอร์ของ repo
+
+```powershell
+dotnet run --project windows -c Release
+```
+
+- เพลงที่เล่นอยู่มาจาก Windows เอง ใช้ได้กับทุกแอปโดยไม่ต้องตั้งค่า
+- คิวต้องใช้แอป YouTube Music ([pear-desktop](https://github.com/pear-devs/pear-desktop/releases) ตัวปกติก็ได้) เปิด **Plugins → API Server** ตั้ง Hostname เป็น `127.0.0.1` แล้วกด **เชื่อมต่อ** ใน notch
+- แคปซูลซ่อนเองเมื่อมีแอปเต็มจอ ปิดแอปได้โดยคลิกขวาที่แคปซูล
+
 ## ดึงอัปเดตจากต้นทาง
 
 commit งานของตัวเองให้เรียบร้อยก่อน แล้วรันทีละตัว จากนั้น build ใหม่

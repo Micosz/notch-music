@@ -1,0 +1,107 @@
+using System.Diagnostics;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+
+namespace NotchMusic;
+
+public class NotAllowedException : Exception;
+
+/// Talks to the API Server plugin of YouTube Music.
+public class QueueClient
+{
+    // The name YouTube Music shows when it asks whether to allow the connection
+    private const string ClientId = "notchWindows";
+
+    private readonly HttpClient _http = new()
+    {
+        BaseAddress = new Uri("http://127.0.0.1:26538"),
+        // The first request waits while the user reads the approval prompt
+        Timeout = TimeSpan.FromSeconds(60),
+    };
+    private string? _token;
+
+    private static readonly string Marker = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NotchMusic", "connected");
+
+    /// Set after the first success, so opening the notch never shows the approval prompt by surprise.
+    public bool WasConnected { get; private set; } = File.Exists(Marker);
+
+    public static bool IsPlayerRunning
+    {
+        get
+        {
+            var found = Process.GetProcessesByName("YouTube Music");
+            foreach (var process in found) process.Dispose();
+            return found.Length > 0;
+        }
+    }
+
+    public async Task<List<Song>> GetQueue()
+    {
+        var songs = Song.ParseQueue(await Send(HttpMethod.Get, "/queue"));
+        Remember(true);
+        return songs;
+    }
+
+    public async Task Play(int index)
+    {
+        await Send(HttpMethod.Patch, "/queue", new { index });
+        // Picking a song while paused should start it
+        await Send(HttpMethod.Post, "/play");
+    }
+
+    private async Task<string> Send(HttpMethod method, string path, object? body = null)
+    {
+        var hadToken = _token != null;
+        try { return await SendOnce(method, path, body); }
+        // The saved token expired. A denied prompt has no saved token, so it is not asked twice.
+        catch (NotAllowedException) when (hadToken) { return await SendOnce(method, path, body); }
+        catch (NotAllowedException) { Remember(false); throw; }
+    }
+
+    private async Task<string> SendOnce(HttpMethod method, string path, object? body)
+    {
+        if (_token == null)
+        {
+            using var answer = await _http.PostAsync($"/auth/{ClientId}", null);
+            using var json = JsonDocument.Parse(await Read(answer));
+            _token = json.RootElement.GetProperty("accessToken").GetString();
+        }
+        using var request = new HttpRequestMessage(method, "/api/v1" + path);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
+        if (body != null) request.Content = JsonContent.Create(body);
+        using var response = await _http.SendAsync(request);
+        return await Read(response);
+    }
+
+    private async Task<string> Read(HttpResponseMessage response)
+    {
+        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        {
+            _token = null;
+            throw new NotAllowedException();
+        }
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadAsStringAsync();
+    }
+
+    private void Remember(bool connected)
+    {
+        if (WasConnected == connected) return;
+        WasConnected = connected;
+        try
+        {
+            if (!connected) { File.Delete(Marker); return; }
+            Directory.CreateDirectory(Path.GetDirectoryName(Marker)!);
+            File.WriteAllText(Marker, "");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Debug.WriteLine(e); // Only costs one more press on Connect next time
+        }
+    }
+}
