@@ -36,7 +36,15 @@ public partial class NotchWindow : Window
     private bool _isPolling;
     /// Bumped by every pick, so an answer asked for before it is not shown after it.
     private int _revision;
-    private bool _barsMove;
+    private BitmapSource? _cover;
+    private string? _coverTitle;
+    private Song? _queueSong;
+    private Color[] _colors = [];
+    /// Slow enough for few frames. Stops when nothing plays or the notch is closed, and goes on from there.
+    private readonly DispatcherTimer _drift = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(40) };
+    private double _driftTime;
+    private bool _isDragging;
+    private double _scrollTo;
 
     private bool IsOpen => _page is Page.Home or Page.Queue;
 
@@ -46,13 +54,8 @@ public partial class NotchWindow : Window
         (_monitor, _music, _queue) = (monitor, music, queue);
         _music.Changed += ShowMusic;
         Rows.ItemsSource = _songs;
-        for (var i = 0; i < 4; i++)
-            Bars.Children.Add(new Rectangle
-            {
-                Width = 2.5, Height = 12, RadiusX = 1.2, RadiusY = 1.2, Margin = new Thickness(0, 0, 2, 0),
-                Fill = (Brush)FindResource("Glow"), RenderTransformOrigin = new Point(0.5, 0.5),
-                RenderTransform = new ScaleTransform(1, 0.25),
-            });
+        foreach (var blob in Blobs) blob.Fill = new RadialGradientBrush { GradientStops = { new(), new() { Offset = 0.5 }, new() { Offset = 1 } } };
+        _drift.Tick += (_, _) => { _driftTime += _drift.Interval.TotalSeconds; Drift(); };
 
         _hover.Tick += (_, _) => { _hover.Stop(); _onHover?.Invoke(); };
         _newSong.Tick += (_, _) => { _newSong.Stop(); if (_page == Page.NewSong) Show(Page.Closed); };
@@ -74,7 +77,7 @@ public partial class NotchWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _music.Changed -= ShowMusic;
-        foreach (var timer in new[] { _tick, _hover, _newSong }) timer.Stop();
+        foreach (var timer in new[] { _tick, _hover, _newSong, _drift }) timer.Stop();
         _page = Page.Closed; // Ends the polling
         base.OnClosed(e);
     }
@@ -104,17 +107,26 @@ public partial class NotchWindow : Window
         (NewTitle.Text, NewArtist.Text) = (_music.Title, _music.Artist);
         NewArtist.Visibility = _music.Artist == "" ? Visibility.Collapsed : Visibility.Visible;
         SongArtist.Text = hasSong ? _music.Artist : "เปิดเพลงแล้วจะขึ้นตรงนี้";
-        PlayButton.Content = _music.IsPlaying ? "\uF8AE" : "\uF5B0";
+        var glyph = _music.IsPlaying ? "\uF8AE" : "\uF5B0";
+        if (PlayButton.Content as string != glyph)
+        {
+            PlayButton.Content = glyph;
+            if (IsOpen) Motion.Arrive(PlayButton, y: 0, scale: 0.4);
+        }
 
-        Brush cover = _music.Cover == null
-            ? new SolidColorBrush(Color.FromArgb(26, 255, 255, 255))
-            : new ImageBrush(_music.Cover) { Stretch = Stretch.UniformToFill };
-        SmallCover.Background = NewCover.Background = BigCover.Background = cover;
-        AuroraColor.Color = _music.Cover == null ? Colors.Transparent : Vivid(_music.Cover);
+        // Pausing reads the same cover again, which must not turn it over
+        var isOther = _music.Title != _coverTitle;
+        if (isOther || !ReferenceEquals(_cover, _music.Cover))
+        {
+            var turns = isOther && _coverTitle != null;
+            (_cover, _coverTitle) = (_music.Cover, _music.Title);
+            foreach (var view in new[] { SmallCover, NewCover, BigCover }) view.Show(_cover, turns);
+            Paint(Motion.Colors(_cover));
+        }
 
-        SmallCover.Visibility = Bars.Visibility = hasSong ? Visibility.Visible : Visibility.Collapsed;
+        SmallCover.Visibility = CapsuleBars.Visibility = hasSong ? Visibility.Visible : Visibility.Collapsed;
         Day.Visibility = hasSong ? Visibility.Collapsed : Visibility.Visible;
-        MoveBars();
+        MoveLights();
         ShowPosition();
         NoticeNewSong();
     }
@@ -132,48 +144,86 @@ public partial class NotchWindow : Window
 
     private void ShowPosition()
     {
+        if (_isDragging) return;
         var total = _music.Duration.TotalSeconds;
-        Played.Width = total > 0 ? Track.ActualWidth * _music.Position.TotalSeconds / total : 0;
+        // Glides to where the song will be at the next look, so the bar never ticks
+        var next = _music.Position + (_music.IsPlaying ? _tick.Interval : TimeSpan.Zero);
+        MoveKnob(total > 0 ? Math.Min(1, next.TotalSeconds / total) : 0, _tick.Interval);
         Elapsed.Text = total > 0 ? Clock(_music.Position) : "";
         Total.Text = total > 0 ? Clock(_music.Duration) : "";
     }
 
+    private void MoveKnob(double part, TimeSpan time)
+    {
+        var x = Track.ActualWidth * part;
+        Motion.Run(Played, WidthProperty, x, time, null);
+        Motion.Run(Knob, Canvas.LeftProperty, x, time, null);
+    }
+
     private static string Clock(TimeSpan t) => t.ToString(t.TotalHours >= 1 ? @"h\:mm\:ss" : @"m\:ss");
 
-    /// The bars only move while they can be seen: every frame of a clear window costs the processor.
-    private void MoveBars()
+    private IEnumerable<Rectangle> Blobs => Aurora.Children.OfType<Rectangle>().Take(3);
+
+    private void MoveLights()
     {
-        var move = _music.IsPlaying && _page == Page.Closed && SystemParameters.ClientAreaAnimation;
-        if (move == _barsMove) return;
-        _barsMove = move;
-        for (var i = 0; i < Bars.Children.Count; i++)
+        var plays = _music.IsPlaying && !Motion.IsOff;
+        CapsuleBars.Moves = plays && _page == Page.Closed;
+        NewBars.Moves = plays && _page == Page.NewSong;
+        RowBars.Moves = plays && _page == Page.Queue;
+        _drift.IsEnabled = plays && IsOpen;
+    }
+
+    private void Paint(Color[] colors)
+    {
+        _colors = colors;
+        foreach (var (blob, color) in Blobs.Zip(colors))
         {
-            var scale = (ScaleTransform)((Rectangle)Bars.Children[i]).RenderTransform;
-            var animation = move
-                ? new DoubleAnimation(0.25, 1, TimeSpan.FromMilliseconds(380 + i * 90))
-                {
-                    AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever,
-                    EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
-                }
-                : null;
-            if (animation != null) Timeline.SetDesiredFrameRate(animation, 15);
-            scale.BeginAnimation(ScaleTransform.ScaleYProperty, animation);
+            var stops = ((RadialGradientBrush)blob.Fill).GradientStops;
+            foreach (var (stop, alpha) in stops.Zip([107, 31, 0]))
+                stop.BeginAnimation(GradientStop.ColorProperty,
+                    new ColorAnimation(Color.FromArgb((byte)alpha, color.R, color.G, color.B), TimeSpan.FromMilliseconds(Motion.IsOff ? 0 : 700)));
+        }
+        KnobGlow.Color = Color.FromArgb(190, colors[0].R, colors[0].G, colors[0].B);
+        Drift();
+    }
+
+    /// The same paths as the Mac's aurora, each light with its own pace.
+    private void Drift()
+    {
+        var index = 0;
+        foreach (var blob in Blobs)
+        {
+            var angle = _driftTime / (20 - index * 3) * 2 * Math.PI;
+            var phase = index++ * 2.1;
+            var brush = (RadialGradientBrush)blob.Fill;
+            brush.Center = brush.GradientOrigin = new Point(0.5 + 0.42 * Math.Sin(angle + phase), 0.95 + 0.22 * Math.Cos(angle * 2 + phase));
+            brush.RadiusX = 0.34 + 0.05 * Math.Sin(angle + phase);
+            brush.RadiusY = brush.RadiusX * 2.6;
         }
     }
 
-    /// The strongest color of a cover, for the light behind the page.
-    private static Color Vivid(BitmapSource cover)
+    private void RunLight()
     {
-        var small = new FormatConvertedBitmap(
-            new TransformedBitmap(cover, new ScaleTransform(8.0 / cover.PixelWidth, 8.0 / cover.PixelHeight)),
-            PixelFormats.Bgr32, null, 0);
-        var stride = small.PixelWidth * 4;
-        var pixels = new byte[stride * small.PixelHeight];
-        small.CopyPixels(pixels, stride, 0);
-        var best = Enumerable.Range(0, pixels.Length / 4).MaxBy(i =>
-            Math.Max(pixels[i * 4], Math.Max(pixels[i * 4 + 1], pixels[i * 4 + 2]))
-            - Math.Min(pixels[i * 4], Math.Min(pixels[i * 4 + 1], pixels[i * 4 + 2])));
-        return Color.FromArgb(120, pixels[best * 4 + 2], pixels[best * 4 + 1], pixels[best * 4]);
+        if (Motion.IsOff) return;
+        static LinearGradientBrush Beam(Color color) => new()
+        {
+            StartPoint = new Point(-0.6, 0), EndPoint = new Point(0, 0),
+            GradientStops = { new(Color.FromArgb(0, color.R, color.G, color.B), 0), new(color, 0.5), new(Color.FromArgb(0, color.R, color.G, color.B), 1) },
+        };
+        Light.Visibility = Visibility.Visible;
+        foreach (var (line, color) in new[] { (LightGlow, _colors.FirstOrDefault(Colors.White)), (LightCore, Colors.White) })
+        {
+            var beam = Beam(color);
+            line.Stroke = beam;
+            PointAnimation Move(double to) => new(new Point(to, 0), TimeSpan.FromSeconds(1.1))
+            {
+                BeginTime = TimeSpan.FromSeconds(0.12), EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
+            };
+            var end = Move(1.65);
+            end.Completed += (_, _) => { if (ReferenceEquals(LightCore.Stroke, beam)) Light.Visibility = Visibility.Collapsed; };
+            beam.BeginAnimation(LinearGradientBrush.StartPointProperty, Move(1.05));
+            beam.BeginAnimation(LinearGradientBrush.EndPointProperty, end);
+        }
     }
 
     // ---- Opening and closing
@@ -188,12 +238,23 @@ public partial class NotchWindow : Window
 
     private void OnEnter(object sender, MouseEventArgs e)
     {
-        if (!IsOpen) After(90, () => Show(Page.Home));
-        else _hover.Stop();
+        if (IsOpen) { _hover.Stop(); return; }
+        // Leans out to meet the pointer before it opens
+        LeanOut(1.07);
+        After(90, () => Show(Page.Home));
     }
 
-    private void OnLeave(object sender, MouseEventArgs e) =>
+    private void OnLeave(object sender, MouseEventArgs e)
+    {
+        LeanOut(1);
         After(_page == Page.Queue ? 700 : 300, () => { if (!HitArea.IsMouseOver) Show(Page.Closed); });
+    }
+
+    private void LeanOut(double size)
+    {
+        Motion.To(IslandSize, ScaleTransform.ScaleXProperty, size, Motion.Pop);
+        Motion.To(IslandSize, ScaleTransform.ScaleYProperty, size, Motion.Pop);
+    }
 
     private void OnCoversEnter(object sender, MouseEventArgs e) => After(120, () => Show(Page.Queue));
     private void OnCoversLeave(object sender, MouseEventArgs e) { if (_page == Page.Home && HitArea.IsMouseOver) _hover.Stop(); }
@@ -214,46 +275,81 @@ public partial class NotchWindow : Window
         var wasOpen = IsOpen;
         _page = page;
         var (width, height) = page switch { Page.Home => (720, HomeHeight), Page.Queue => (720.0, 300.0), Page.NewSong => (360, 56), _ => (150.0, 30.0) };
-        // Opening overshoots a little and settles; closing just slides shut
-        IEasingFunction ease = page == Page.Closed
-            ? new QuarticEase { EasingMode = EasingMode.EaseOut }
-            : new BackEase { Amplitude = 0.22, EasingMode = EasingMode.EaseOut };
-        Animate(Island, WidthProperty, width, 360, ease);
-        Animate(Island, HeightProperty, height, 360, ease);
+        var spring = page == Page.Closed ? Motion.Close : Motion.Open;
+        LeanOut(1);
+        Motion.To(Island, WidthProperty, width, spring);
+        Motion.To(Island, HeightProperty, height, spring);
         Fade(Capsule, page == Page.Closed);
         Fade(NewSong, page == Page.NewSong);
         Fade(Open, IsOpen);
-        Fade(Home, page != Page.Queue);
-        Fade(Queue, page == Page.Queue);
-        Animate(Aurora, OpacityProperty, IsOpen ? 1 : 0, 300);
-        MoveBars();
+        // Between the two open pages, one drifts out as the other drifts in
+        if (IsOpen)
+        {
+            Swap(Home, page == Page.Home, wasOpen, -40);
+            Swap(Queue, page == Page.Queue, wasOpen, 40);
+        }
+        Motion.Fade(Aurora, IsOpen ? 1 : 0, IsOpen ? 700 : 200);
+        MoveLights();
         ShowPosition();
 
-        if (IsOpen && !wasOpen) _ = Poll();
+        if (page == Page.NewSong) ArriveAll(NewCover, NewTitle, NewArtist, NewBars);
+        if (IsOpen && !wasOpen)
+        {
+            RunLight();
+            ArriveAll(BigCoverPlace, LongDay, SongTitle, SongArtist, Track, Controls, OpenTime);
+            if (Message.IsVisible) Motion.Arrive(Message, 5);
+            ArriveCovers(4);
+            _ = Poll();
+        }
         if (page == Page.Queue)
         {
             var current = _songs.ToList().FindIndex(s => s.IsCurrent);
-            List.ScrollToVerticalOffset(Math.Max(0, current * RowHeight - (List.ActualHeight - RowHeight) / 2));
+            BeginAnimation(OffsetProperty, null);
+            List.ScrollToVerticalOffset(_scrollTo = Math.Max(0, current * RowHeight - (List.ActualHeight - RowHeight) / 2));
+            List.UpdateLayout();
+            for (var i = Math.Max(0, current - 5); i < Math.Min(_songs.Count, current + 6); i++)
+                if (Rows.ItemContainerGenerator.ContainerFromIndex(i) is UIElement row) Motion.Arrive(row, Math.Abs(i - current));
         }
     }
 
     private static void Fade(UIElement element, bool isShown)
     {
         element.IsHitTestVisible = isShown;
-        Animate(element, OpacityProperty, isShown ? 1 : 0, isShown ? 260 : 120);
+        Motion.Fade(element, isShown ? 1 : 0, isShown ? 260 : 120);
     }
 
-    private static void Animate(UIElement element, DependencyProperty property, double to, int milliseconds, IEasingFunction? ease = null)
+    private static void Swap(UIElement element, bool isShown, bool drifts, double from)
     {
-        if (!SystemParameters.ClientAreaAnimation) milliseconds = 0;
-        element.BeginAnimation(property, new DoubleAnimation(to, TimeSpan.FromMilliseconds(milliseconds)) { EasingFunction = ease });
+        if (element.IsHitTestVisible == isShown) return;
+        if (!drifts || Motion.IsOff)
+        {
+            element.RenderTransform = null;
+            element.IsHitTestVisible = isShown;
+            Motion.Fade(element, isShown ? 1 : 0, 0);
+            return;
+        }
+        element.IsHitTestVisible = isShown;
+        if (isShown) Motion.Arrive(element, x: from, y: 0, scale: 0.97);
+        else Motion.Leave(element, x: from);
+    }
+
+    private static void ArriveAll(params UIElement[] elements)
+    {
+        for (var i = 0; i < elements.Length; i++) Motion.Arrive(elements[i], i);
+    }
+
+    private void ArriveCovers(int order)
+    {
+        Covers.UpdateLayout();
+        for (var i = 0; i < Covers.Items.Count; i++)
+            if (Covers.ItemContainerGenerator.ContainerFromIndex(i) is UIElement cover) Motion.Arrive(cover, order + i);
     }
 
     private void OnIslandSize(object sender, SizeChangedEventArgs e)
     {
         // A capsule while small, with corners that stop growing once it is a page
         var radius = Math.Min(28, e.NewSize.Height / 2);
-        Back.RadiusX = Back.RadiusY = Aurora.RadiusX = Aurora.RadiusY = Edge.RadiusX = Edge.RadiusY = radius;
+        foreach (var shape in Aurora.Children.OfType<Rectangle>().Concat([Back, Edge, LightGlow, LightCore])) shape.RadiusX = shape.RadiusY = radius;
         Open.Clip = new RectangleGeometry(new Rect((Open.Width - e.NewSize.Width) / 2, 0, e.NewSize.Width, e.NewSize.Height), radius, radius);
     }
 
@@ -262,11 +358,44 @@ public partial class NotchWindow : Window
     private async void OnToggle(object sender, RoutedEventArgs e) => await Try(_music.Toggle);
     private async void OnNext(object sender, RoutedEventArgs e) => await Try(_music.Next);
     private async void OnPrevious(object sender, RoutedEventArgs e) => await Try(_music.Previous);
-    private async void OnSeek(object sender, MouseButtonEventArgs e)
+
+    private void OnTrackEnter(object sender, MouseEventArgs e) => ShowKnob(true);
+    private void OnTrackLeave(object sender, MouseEventArgs e) { if (!_isDragging) ShowKnob(false); }
+
+    private void ShowKnob(bool isShown)
     {
-        var part = e.GetPosition(Track).X / Track.ActualWidth;
-        await Try(() => _music.Seek(_music.Duration * Math.Clamp(part, 0, 1)));
+        Motion.Fade(Knob, isShown ? 1 : 0, 160);
+        Motion.To(KnobSize, ScaleTransform.ScaleXProperty, isShown ? 1 : 0.4, Motion.Pop);
+        Motion.To(KnobSize, ScaleTransform.ScaleYProperty, isShown ? 1 : 0.4, Motion.Pop);
+        Motion.To(TrackSize, ScaleTransform.ScaleYProperty, isShown ? 1.6 : 1, Motion.Pop);
     }
+
+    private void OnTrackDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_music.Duration <= TimeSpan.Zero) return;
+        _isDragging = Track.CaptureMouse();
+        OnTrackMove(sender, e);
+    }
+
+    private void OnTrackMove(object sender, MouseEventArgs e)
+    {
+        if (!_isDragging) return;
+        var part = PartOfTrack(e);
+        MoveKnob(part, TimeSpan.FromMilliseconds(60));
+        Elapsed.Text = Clock(_music.Duration * part);
+    }
+
+    private async void OnTrackUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_isDragging) return;
+        _isDragging = false;
+        var part = PartOfTrack(e);
+        Track.ReleaseMouseCapture();
+        if (!Track.IsMouseOver) ShowKnob(false);
+        await Try(() => _music.Seek(_music.Duration * part));
+    }
+
+    private double PartOfTrack(MouseEventArgs e) => Math.Clamp(e.GetPosition(Track).X / Track.ActualWidth, 0, 1);
 
     /// The player may close at any moment. Its song then disappears by itself, so there is nothing to tell.
     private static async Task Try(Func<Task> action)
@@ -322,13 +451,51 @@ public partial class NotchWindow : Window
             else if (_songs[i] != songs[i]) _songs[i] = songs[i];
         while (_songs.Count > songs.Count) _songs.RemoveAt(_songs.Count - 1);
 
-        QueueSong.DataContext = songs.Find(s => s.IsCurrent);
+        ShowQueueSong(songs);
         var current = Math.Max(0, songs.FindIndex(s => s.IsCurrent));
         var next = songs.Skip(Math.Max(0, Math.Min(current, songs.Count - 6))).Take(6).ToList();
-        if (Covers.ItemsSource is not List<Song> shown || !shown.SequenceEqual(next)) Covers.ItemsSource = next;
+        if (Covers.ItemsSource is not List<Song> shown || !shown.SequenceEqual(next))
+        {
+            Covers.ItemsSource = next;
+            Covers.Visibility = Visibility.Visible;
+            if (_page == Page.Home) ArriveCovers(0);
+        }
         Message.Visibility = Visibility.Collapsed;
         Covers.Visibility = Visibility.Visible;
     }
+
+    private void ShowQueueSong(List<Song> songs)
+    {
+        var row = songs.FindIndex(s => s.IsCurrent);
+        var wasShown = Highlight.Visibility == Visibility.Visible;
+        Highlight.Visibility = row < 0 ? Visibility.Hidden : Visibility.Visible;
+        if (row < 0) return;
+        Motion.Run(HighlightRow, TranslateTransform.YProperty, row * RowHeight, wasShown ? Motion.Glide.Duration : TimeSpan.Zero, Motion.Glide);
+
+        var song = songs[row];
+        if (_queueSong is { } last && last.Title == song.Title && last.Cover == song.Cover) return;
+        QueueTitle.Text = song.Title;
+        QueueCover.Show(Uri.TryCreate(song.Cover, UriKind.Absolute, out var url) ? new BitmapImage(url) : null, _queueSong != null);
+        _queueSong = song;
+    }
+
+    /// Lets an animation move the list, which only offers a method for it.
+    private static readonly DependencyProperty OffsetProperty = DependencyProperty.Register(
+        "Offset", typeof(double), typeof(NotchWindow),
+        new PropertyMetadata(0.0, (window, e) => ((NotchWindow)window).List.ScrollToVerticalOffset((double)e.NewValue)));
+
+    private void OnWheel(object sender, MouseWheelEventArgs e)
+    {
+        e.Handled = true;
+        _scrollTo = Math.Clamp(_scrollTo - e.Delta, 0, List.ScrollableHeight);
+        var glide = new DoubleAnimation(List.VerticalOffset, _scrollTo, TimeSpan.FromMilliseconds(Motion.IsOff ? 0 : 320))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+        };
+        BeginAnimation(OffsetProperty, glide);
+    }
+
+    private void OnScrolled(object sender, ScrollChangedEventArgs e) => HighlightScroll.Y = -e.VerticalOffset;
 
     private async void OnPick(object sender, MouseButtonEventArgs e)
     {
