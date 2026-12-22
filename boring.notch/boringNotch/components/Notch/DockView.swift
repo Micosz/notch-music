@@ -13,8 +13,60 @@ struct DockApp: Identifiable {
     let url: URL
     let bundleID: String?
     var id: URL { url }
-    var name: String { FileManager.default.displayName(atPath: url.path) }
-    var icon: NSImage { NSWorkspace.shared.icon(forFile: url.path) }
+    var name: String { look.name }
+    var icon: NSImage { look.icon }
+
+    private final class Look: Sendable {
+        let name: String
+        let icon: NSImage
+        init(_ url: URL) {
+            name = FileManager.default.displayName(atPath: url.path)
+            icon = Self.drawn(NSWorkspace.shared.icon(forFile: url.path))
+        }
+
+        /// Draws the icon now, at the largest size the page shows. Otherwise that waits until it is on screen.
+        private static func drawn(_ icon: NSImage) -> NSImage {
+            let pixels = Int(DockWave.slot * (1 + DockWave.growth) * 2)
+            guard let bitmap = NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels, bitsPerSample: 8, samplesPerPixel: 4,
+                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+                let context = NSGraphicsContext(bitmapImageRep: bitmap) else { return icon }
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = context
+            icon.draw(in: NSRect(x: 0, y: 0, width: pixels, height: pixels))
+            NSGraphicsContext.restoreGraphicsState()
+            let image = NSImage(size: NSSize(width: pixels, height: pixels))
+            image.addRepresentation(bitmap)
+            return image
+        }
+    }
+
+    /// Looking up names and icons takes a few frames, which showed as a stutter when the page opened.
+    /// shortcut: an app updated with a new icon keeps the old one until the notch restarts, clear this if that matters
+    private static let looks = NSCache<NSString, Look>()
+
+    private var look: Look {
+        if let known = Self.looks.object(forKey: url.path as NSString) { return known }
+        let look = Look(url)
+        Self.looks.setObject(look, forKey: url.path as NSString)
+        return look
+    }
+
+    /// Looks the apps up ahead of time, so the first opening is smooth too.
+    @MainActor static func prepare() {
+        _ = RunningApps.shared
+        DispatchQueue.global(qos: .utility).async {
+            let installed = (try? FileManager.default.contentsOfDirectory(
+                at: URL(fileURLWithPath: "/Applications"), includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []
+            for app in [finder] + saved("persistent-apps") + installed.map({ DockApp(url: $0, bundleID: nil) }) { _ = app.look }
+        }
+    }
+
+    static let finder = DockApp(url: URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app"), bundleID: "com.apple.finder")
+
+    static func saved(_ key: String) -> [DockApp] {
+        pinned(in: CFPreferencesCopyAppValue(key as CFString, "com.apple.dock" as CFString) as? [[String: Any]] ?? [])
+    }
 
     /// The apps or folders kept in the Dock, read from the Dock's own settings. Entries it cannot read are skipped.
     static func pinned(in tiles: [[String: Any]]) -> [DockApp] {
@@ -27,6 +79,43 @@ struct DockApp: Identifiable {
                 ?? bundleID.flatMap(NSWorkspace.shared.urlForApplication(withBundleIdentifier:)) else { return nil }
             return DockApp(url: url, bundleID: bundleID)
         }
+    }
+}
+
+/// The open apps. Asking macOS about them takes most of a frame, so that happens away from the main thread.
+@MainActor
+final class RunningApps: ObservableObject {
+    static let shared = RunningApps()
+
+    struct App {
+        let url: URL
+        let bundleID: String?
+        /// Whether it belongs in the Dock.
+        let isRegular: Bool
+        let path: String
+    }
+
+    @Published private(set) var apps: [App] = []
+    private var changes: AnyCancellable?
+
+    private init() {
+        let center = NSWorkspace.shared.notificationCenter
+        changes = center.publisher(for: NSWorkspace.didLaunchApplicationNotification)
+            .merge(with: center.publisher(for: NSWorkspace.didTerminateApplicationNotification))
+            .map { _ in }
+            .prepend(())
+            // One at a time, so an older answer never replaces a newer one
+            .receive(on: DispatchQueue(label: "running-apps", qos: .userInitiated))
+            .map { _ in
+                NSWorkspace.shared.runningApplications.compactMap { app in
+                    app.bundleURL.map {
+                        App(url: $0, bundleID: app.bundleIdentifier, isRegular: app.activationPolicy == .regular,
+                            path: $0.resolvingSymlinksInPath().path)
+                    }
+                }
+            }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.apps = $0 }
     }
 }
 
@@ -76,6 +165,7 @@ struct DockView: View {
     let onCount: (_ count: Int, _ isFolder: Bool) -> Void
     /// The folders opened one inside the other. Empty shows the Dock.
     @State private var folders: [URL] = []
+    @ObservedObject private var running = RunningApps.shared
     @State private var tiles: [Tile] = []
     @State private var pointer: Double?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -85,8 +175,7 @@ struct DockView: View {
             if folders.isEmpty { bar.transition(.drift(x: -70)) } else { folder.transition(.drift(x: 70)) }
         }
         .onAppear(perform: reload)
-        .onReceive(changes(NSWorkspace.didLaunchApplicationNotification)) { _ in reload() }
-        .onReceive(changes(NSWorkspace.didTerminateApplicationNotification)) { _ in reload() }
+        .onChange(of: running.apps.map(\.url)) { reload() }
     }
 
     private var folder: some View {
@@ -198,10 +287,6 @@ struct DockView: View {
         }
     }
 
-    private func changes(_ name: Notification.Name) -> some Publisher<Notification, Never> {
-        NSWorkspace.shared.notificationCenter.publisher(for: name).receive(on: DispatchQueue.main)
-    }
-
     private func show(_ path: [URL]) {
         withAnimation(Motion.glide) {
             pointer = nil
@@ -218,12 +303,12 @@ struct DockView: View {
             NSWorkspace.shared.open(folder)
             return show(folders.dropLast())
         }
-        let running = Set(NSWorkspace.shared.runningApplications.compactMap { $0.bundleURL?.resolvingSymlinksInPath().path })
+        let open = Set(running.apps.map(\.path))
         tiles = items.map { url in
             let item = DockApp(url: url, bundleID: nil)
             let kind = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
             let isFolder = kind?.isDirectory == true && kind?.isPackage != true
-            return Tile(id: url, name: item.name, icon: item.icon, isRunning: running.contains(url.resolvingSymlinksInPath().path)) {
+            return Tile(id: url, name: item.name, icon: item.icon, isRunning: open.contains(url.resolvingSymlinksInPath().path)) {
                 if isFolder { show(folders + [url]) } else { NSWorkspace.shared.open(url) }
             }
         }
@@ -233,29 +318,22 @@ struct DockView: View {
     }
 
     private func showDock() {
-        let dock = "com.apple.dock" as CFString
-        CFPreferencesAppSynchronize(dock)
+        CFPreferencesAppSynchronize("com.apple.dock" as CFString)
         // Without these settings, the running apps are still shown
-        func saved(_ key: String) -> [DockApp] {
-            DockApp.pinned(in: CFPreferencesCopyAppValue(key as CFString, dock) as? [[String: Any]] ?? [])
-        }
-        let finder = DockApp(url: URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app"), bundleID: "com.apple.finder")
-        let kept = [finder] + saved("persistent-apps")
-        let running = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
-        let runningIDs = Set(running.compactMap(\.bundleIdentifier))
+        let kept = [DockApp.finder] + DockApp.saved("persistent-apps")
+        let open = running.apps.filter(\.isRegular)
+        let openIDs = Set(open.compactMap(\.bundleID))
         let keptIDs = Set(kept.compactMap(\.bundleID))
-        let others = running.compactMap { app in
-            app.bundleURL.map { DockApp(url: $0, bundleID: app.bundleIdentifier) }
-        }.filter { $0.bundleID.map { !keptIDs.contains($0) } ?? true }
+        let others = open.map { DockApp(url: $0.url, bundleID: $0.bundleID) }.filter { $0.bundleID.map { !keptIDs.contains($0) } ?? true }
 
         var seen = Set<URL>()
         tiles = (kept + others).filter { seen.insert($0.url).inserted }.map { app in
-            Tile(id: app.url, name: app.name, icon: app.icon, isRunning: app.bundleID.map(runningIDs.contains) ?? true) {
+            Tile(id: app.url, name: app.name, icon: app.icon, isRunning: app.bundleID.map(openIDs.contains) ?? true) {
                 // Also brings back the windows of an app that is already open, as the Dock does
                 NSWorkspace.shared.openApplication(at: app.url, configuration: NSWorkspace.OpenConfiguration())
             }
         }
-        tiles += saved("persistent-others").filter { seen.insert($0.url).inserted }.map { folder in
+        tiles += DockApp.saved("persistent-others").filter { seen.insert($0.url).inserted }.map { folder in
             Tile(id: folder.url, name: folder.name, icon: folder.icon) { show([folder.url]) }
         }
         let trash = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash")

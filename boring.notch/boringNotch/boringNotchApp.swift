@@ -282,6 +282,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Dims the displays again as they were left
         _ = DisplayBrightness.shared
+        DockApp.prepare()
 
         NotificationCenter.default.addObserver(
             self,
