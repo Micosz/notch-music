@@ -15,7 +15,7 @@ namespace NotchMusic;
 
 public partial class NotchWindow : Window
 {
-    private enum Page { Closed, NewSong, Home, Queue }
+    private enum Page { Closed, NewSong, Home, Queue, Apps }
 
     private const double RowHeight = 42, HomeHeight = 176;
     private static readonly CultureInfo Thai = new("th-TH");
@@ -46,7 +46,7 @@ public partial class NotchWindow : Window
     private double _driftTime;
     private bool _isDragging;
 
-    private bool IsOpen => _page is Page.Home or Page.Queue;
+    private bool IsOpen => _page is Page.Home or Page.Queue or Page.Apps;
 
     public NotchWindow(nint monitor, NowPlaying music, QueueClient queue)
     {
@@ -62,6 +62,7 @@ public partial class NotchWindow : Window
         KnobGlow.Color = Warm[0];
         Drift();
         SetUpPages();
+        SetUpApps();
         _drift.Tick += (_, _) => { _driftTime += _drift.Interval.TotalSeconds; Drift(); };
 
         _hover.Tick += (_, _) => { _hover.Stop(); _onHover?.Invoke(); };
@@ -84,12 +85,13 @@ public partial class NotchWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _music.Changed -= ShowMusic;
+        AppList.Changed -= ShowApps;
         foreach (var timer in new[] { _tick, _hover, _newSong, _drift, _railHover, _searchPause }) timer.Stop();
         _page = Page.Closed; // Ends the polling
         base.OnClosed(e);
     }
 
-    public void Place() => Native.PlaceAtTop(_handle, _monitor, Width, Height);
+    public void Place() => Native.PlaceAtTop(_handle, _monitor, 1500, Height);
 
     private void OnQuit(object sender, RoutedEventArgs e) => Application.Current.Shutdown();
 
@@ -101,6 +103,7 @@ public partial class NotchWindow : Window
         ClosedTime.Text = OpenTime.Text = now.ToString("HH:mm");
         LongDay.Text = now.ToString("dddd d MMMM", Thai);
         if (_page == Page.Home) ShowPosition();
+        if (_page == Page.Apps) _ = LookAtApps();
 
         var isCovered = !IsOpen && Native.IsFullScreen(_monitor);
         HitArea.Visibility = isCovered ? Visibility.Collapsed : Visibility.Visible;
@@ -238,7 +241,12 @@ public partial class NotchWindow : Window
     private void OnLeave(object sender, MouseEventArgs e)
     {
         LeanOut(1);
-        After(_page == Page.Queue ? 700 : 300, () => { if (!HitArea.IsMouseOver && !_isTyping) Show(Page.Closed); });
+        After(_page == Page.Home ? 300 : 700, CloseUnlessUsed);
+    }
+
+    private void CloseUnlessUsed()
+    {
+        if (!HitArea.IsMouseOver && !_isTyping && !_hasMenu) Show(Page.Closed);
     }
 
     private void LeanOut(double size)
@@ -263,9 +271,9 @@ public partial class NotchWindow : Window
     private void Show(Page page)
     {
         if (page == _page) return;
-        var wasOpen = IsOpen;
+        var (wasOpen, wasApps) = (IsOpen, _page == Page.Apps);
         _page = page;
-        var (width, height) = page switch { Page.Home => (720, HomeHeight), Page.Queue => (720.0, 300.0), Page.NewSong => (360, 56), _ => (64.0, 30.0) };
+        var (width, height) = page switch { Page.Home => (720, HomeHeight), Page.Queue => (720.0, 300.0), Page.Apps => (AppsWidth, AppsHeight), Page.NewSong => (360, 56), _ => (64.0, 30.0) };
         var spring = page == Page.Closed ? Motion.Close : Motion.Open;
         LeanOut(1);
         Motion.To(Island, WidthProperty, width, spring);
@@ -278,6 +286,9 @@ public partial class NotchWindow : Window
         {
             Swap(Home, page == Page.Home, wasOpen, -40);
             Swap(Queue, page == Page.Queue, wasOpen, 40);
+            if (page == Page.Apps) EnterApps(wasOpen);
+            else if (wasApps || Apps.IsHitTestVisible) LeaveApps(wasOpen);
+            Motion.To(TopMark, TranslateTransform.XProperty, page == Page.Apps ? 42 : 0, Motion.Glide);
         }
         // Each visit starts at the queue. This also gives the keyboard back
         ShowTab(Tab.Queue, drifts: false);
@@ -289,7 +300,7 @@ public partial class NotchWindow : Window
         if (IsOpen && !wasOpen)
         {
             RunLight();
-            ArriveAll(BigCoverPlace, LongDay, SongTitle, SongArtist, Track, Controls, OpenTime);
+            ArriveAll(BigCoverPlace, TopTabs, LongDay, SongTitle, SongArtist, Track, Controls, OpenTime);
             if (Message.IsVisible) Motion.Arrive(Message, 5);
             ArriveItems(Covers, 4);
             _ = Poll();

@@ -19,6 +19,7 @@ public partial class App : Application
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         _music = new NowPlaying(Dispatcher);
         ShowOnEveryMonitor();
+        _ = AppList.Refresh();
         SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.InvokeAsync(ShowOnEveryMonitor);
         try { await _music.Start(); }
         catch (Exception error) { Debug.WriteLine(error); } // Without it the capsule is still a clock

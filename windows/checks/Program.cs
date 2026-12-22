@@ -30,6 +30,21 @@ var page = System.Text.Json.JsonDocument.Parse("""
 Check(Pages.Songs(page).SequenceEqual([new Song(0, "Song", "Someone", "3:27", null, false, false, "v1", "UC1", "PL")]), "a search row is read");
 Check(Pages.TopArtist(page) == new Artist("UC1", "Someone", null), "the top artist is read");
 Check(Pages.ListenAgain(page).SequenceEqual([new Pick("Mix", "", null, null, "RD", "p", null), new Pick("Someone", "", null, null, null, null, "UC1")]), "the account's own shelf is read");
+
+static (string, AppItem) Link(string file, string target = "", string arguments = "") => (file, new AppItem(file, System.IO.Path.GetFileNameWithoutExtension(file), null, target, arguments));
+var apps = AppList.Arrange([
+    Link(@"Zed.lnk", @"C:\Zed.exe"), Link(@"Alone\One.lnk", @"C:\One.exe"), Link(@"Alone\Uninstall One.lnk"), Link(@"Alone\Remove.lnk", @"C:\unins000.exe"),
+    Link(@"Zed Inc\Zed.lnk", @"C:\Zed.exe", "--again"), Link(@"Games\B.url"), Link(@"Games\More\A.url"), Link(@"Startup\Hidden.lnk"),
+    Link(@"System Tools\Run.lnk"), Link(@"Administrative Tools.lnk")], _ => null);
+Check(apps.Select(a => a.Name).SequenceEqual(["One", "Zed", "Games", "เครื่องมือ Windows"]), "a folder with one app is that app, and tools come last");
+Check(apps[2].Items!.Select(a => a.Name).SequenceEqual(["A", "B"]) && apps[3].Items!.Count == 2, "folders hold what is below them");
+Check(AppList.Runs(@"C:\D\Discord.exe", @"c:\d\app-1.0\discord.exe"), "a program started from its version's folder is found");
+Check(!AppList.Runs(@"C:\D\Discord.exe", @"C:\Dx\Discord.exe") && !AppList.Runs("", @"C:\a.exe"), "another folder's program is not");
+
+Check(DockWave.Shift(0) == 0, "the spot under the pointer stays");
+var places = Enumerable.Range(-200, 401).Select(x => x + DockWave.Shift(x)).ToList();
+Check(places.Zip(places.Skip(1)).All(p => p.First < p.Second), "icons never swap places");
+Check(Math.Abs(DockWave.Shift(DockWave.Reach - 0.001) - DockWave.Push) < 0.01, "no jump at the edge");
 Console.WriteLine("ok");
 
 static void Check(bool isTrue, string what)

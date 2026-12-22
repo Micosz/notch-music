@@ -64,7 +64,7 @@ internal static class Native
         return found;
     }
 
-    /// Puts a window at the top centre of a monitor. In real pixels, as monitors may differ in scale.
+    /// Puts a window at the top centre of a monitor, no wider than the monitor. In real pixels, as monitors may differ in scale.
     public static void PlaceAtTop(nint window, nint monitor, double width, double height)
     {
         var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
@@ -73,7 +73,7 @@ internal static class Native
         // On the monitor first: only then does the window have that monitor's scale
         SetWindowPos(window, 0, m.Left, m.Top, 0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate);
         var scale = GetDpiForWindow(window) / 96.0;
-        var (w, h) = ((int)(width * scale), (int)(height * scale));
+        var (w, h) = (Math.Min((int)(width * scale), m.Right - m.Left), (int)(height * scale));
         SetWindowPos(window, 0, (m.Left + m.Right - w) / 2, m.Top, w, h, SwpNoZOrder | SwpNoActivate);
     }
 
@@ -99,6 +99,71 @@ internal static class Native
             return false;
         }, 0);
         return isFull;
+    }
+
+    // ---- Other apps' windows
+
+    [DllImport("user32.dll")] private static extern nint GetWindow(nint window, uint relation);
+    [DllImport("user32.dll")] private static extern int GetWindowTextLengthW(nint window);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint window, out uint process);
+    [DllImport("user32.dll")] private static extern bool IsIconic(nint window);
+    [DllImport("user32.dll")] private static extern bool ShowWindowAsync(nint window, int how);
+    [DllImport("user32.dll")] private static extern bool PostMessageW(nint window, uint message, nint a, nint b);
+    [DllImport("kernel32.dll")] private static extern nint OpenProcess(uint access, bool inherits, uint process);
+    [DllImport("kernel32.dll")] private static extern bool CloseHandle(nint handle);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern bool QueryFullProcessImageNameW(nint process, uint flags, StringBuilder path, ref int size);
+
+    /// The windows the taskbar would show, from front to back.
+    public static List<AppWindow> AppWindows()
+    {
+        var found = new List<AppWindow>();
+        var programs = new Dictionary<uint, string>();
+        EnumWindows((window, _) =>
+        {
+            const int owner = 4, appWindow = 0x40000;
+            var style = GetWindowLongW(window, GwlExStyle);
+            if (!IsWindowVisible(window) || GetWindowTextLengthW(window) == 0) return true;
+            if ((style & appWindow) == 0 && ((style & (WsExToolWindow | WsExNoActivate)) != 0 || GetWindow(window, owner) != 0)) return true;
+            if (DwmGetWindowAttribute(window, DwmCloaked, out var cloaked, 4) == 0 && cloaked != 0) return true;
+            GetWindowThreadProcessId(window, out var process);
+            if (!programs.TryGetValue(process, out var program)) programs[process] = program = ProgramOf(process);
+            var name = new StringBuilder(64);
+            GetClassNameW(window, name, name.Capacity);
+            var isFolder = name.ToString() == "CabinetWClass";
+            // The rest of Explorer is the desktop. Store apps all share one frame, which says nothing about the app
+            var file = System.IO.Path.GetFileName(program).ToLowerInvariant();
+            if (program == "" || (file == "explorer.exe" && !isFolder) || file == "applicationframehost.exe") return true;
+            found.Add(new AppWindow(window, process, program, isFolder));
+            return true;
+        }, 0);
+        return found;
+    }
+
+    public static string ProgramOf(uint process)
+    {
+        const uint limited = 0x1000;
+        var handle = OpenProcess(limited, false, process);
+        if (handle == 0) return "";
+        var path = new StringBuilder(1024);
+        var size = path.Capacity;
+        var isRead = QueryFullProcessImageNameW(handle, 0, path, ref size);
+        CloseHandle(handle);
+        return isRead ? path.ToString() : "";
+    }
+
+    public static bool IsInFront(nint window) => GetForegroundWindow() == window;
+
+    public static void BringForward(nint window)
+    {
+        const int restore = 9;
+        if (IsIconic(window)) ShowWindowAsync(window, restore);
+        SetForegroundWindow(window);
+    }
+
+    public static void AskToClose(nint window)
+    {
+        const uint close = 0x10;
+        PostMessageW(window, close, 0, 0);
     }
 
     private static bool Covers(Rect r, Rect area) =>

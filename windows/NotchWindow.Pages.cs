@@ -41,7 +41,7 @@ public partial class NotchWindow
         Deactivated += (_, _) =>
         {
             _isTyping = false;
-            if (IsOpen && !HitArea.IsMouseOver) Show(Page.Closed);
+            if (IsOpen) CloseUnlessUsed();
         };
     }
 
