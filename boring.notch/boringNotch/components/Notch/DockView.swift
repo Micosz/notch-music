@@ -16,7 +16,7 @@ struct DockApp: Identifiable {
     var name: String { FileManager.default.displayName(atPath: url.path) }
     var icon: NSImage { NSWorkspace.shared.icon(forFile: url.path) }
 
-    /// The apps kept in the Dock, read from the Dock's own settings. Entries it cannot read are skipped.
+    /// The apps or folders kept in the Dock, read from the Dock's own settings. Entries it cannot read are skipped.
     static func pinned(in tiles: [[String: Any]]) -> [DockApp] {
         tiles.compactMap { tile in
             guard let data = tile["tile-data"] as? [String: Any] else { return nil }
@@ -137,9 +137,11 @@ struct DockView: View {
         let dock = "com.apple.dock" as CFString
         CFPreferencesAppSynchronize(dock)
         // Without these settings, the running apps are still shown
-        let saved = CFPreferencesCopyAppValue("persistent-apps" as CFString, dock) as? [[String: Any]] ?? []
+        func saved(_ key: String) -> [DockApp] {
+            DockApp.pinned(in: CFPreferencesCopyAppValue(key as CFString, dock) as? [[String: Any]] ?? [])
+        }
         let finder = DockApp(url: URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app"), bundleID: "com.apple.finder")
-        let kept = [finder] + DockApp.pinned(in: saved)
+        let kept = [finder] + saved("persistent-apps")
         let running = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
         let runningIDs = Set(running.compactMap(\.bundleIdentifier))
         let keptIDs = Set(kept.compactMap(\.bundleID))
@@ -154,11 +156,15 @@ struct DockView: View {
                 NSWorkspace.shared.openApplication(at: app.url, configuration: NSWorkspace.OpenConfiguration())
             }
         }
+        // Folders such as Applications open in Finder
+        tiles += saved("persistent-others").filter { seen.insert($0.url).inserted }.map { folder in
+            Tile(id: folder.url, name: folder.name, icon: folder.icon) { NSWorkspace.shared.open(folder.url) }
+        }
         let trash = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash")
         tiles.append(Tile(id: trash, name: "ถังขยะ", icon: NSImage(named: NSImage.trashEmptyName) ?? NSImage()) {
             NSWorkspace.shared.open(trash)
         })
-        let firstOther = tiles.firstIndex { tile in others.contains { $0.url == tile.id } } ?? tiles.count - 1
+        let firstOther = tiles.firstIndex { tile in !kept.contains { $0.url == tile.id } } ?? tiles.count - 1
         tiles[firstOther].startsGroup = true
     }
 }
