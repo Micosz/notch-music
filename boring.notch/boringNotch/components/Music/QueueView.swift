@@ -119,7 +119,11 @@ final class YouTubeMusicQueue: ObservableObject {
             currentID = newSongs.first(where: \.isCurrent)?.id
             isPlaying = playing
             status = .ready
-            UserDefaults.standard.set(true, forKey: Self.connectedKey)
+            if !UserDefaults.standard.bool(forKey: Self.connectedKey) {
+                UserDefaults.standard.set(true, forKey: Self.connectedKey)
+                // Lets the music manager start listening to the player as well
+                NotificationCenter.default.post(name: .mediaControllerChanged, object: nil)
+            }
         } catch {
             fail(with: error)
         }

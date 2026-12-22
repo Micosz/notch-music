@@ -159,10 +159,45 @@ class MusicManager: ObservableObject {
 
         if let controller = createController(for: controllerType) {
             setActiveController(controller)
+            // Not before the user has approved the notch in YouTube Music, as connecting would show its prompt
+            if controllerType == .nowPlaying, UserDefaults.standard.bool(forKey: YouTubeMusicQueue.connectedKey) {
+                preferYouTubeMusic(over: controller)
+            }
         } else if controllerType != .appleMusic, let fallbackController = createController(for: .appleMusic) {
             // Fallback to Apple Music if preferred controller couldn't be created
             setActiveController(fallbackController)
         }
+    }
+
+    /// macOS reports only one app, usually the latest to make a sound. This listens to YouTube Music
+    /// as well, so other sounds do not replace a song that is still playing.
+    private func preferYouTubeMusic(over system: any MediaControllerProtocol) {
+        let youTubeMusic = YouTubeMusicController()
+        // Going silent counts only after a second, so the gap between two songs does not switch apps
+        let isAudible = youTubeMusic.playbackStatePublisher
+            .map { $0.isPlaying && $0.volume > 0 }
+            .removeDuplicates()
+            .map { Just($0).delay(for: .seconds($0 ? 0 : 1), scheduler: DispatchQueue.main) }
+            .switchToLatest()
+
+        Publishers.CombineLatest3(youTubeMusic.playbackStatePublisher, isAudible, system.playbackStatePublisher)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] youTubeState, isAudible, systemState in
+                guard let self else { return }
+                let showsYouTube = youTubeState.isShown(
+                    over: systemState, isAudible: isAudible, isShownNow: self.activeController === youTubeMusic)
+                let controller: any MediaControllerProtocol = showsYouTube ? youTubeMusic : system
+                let isSwitching = self.activeController !== controller
+                if isSwitching {
+                    self.activeController = controller
+                    self.canFavoriteTrack = controller.supportsFavorite
+                }
+                // While the system is shown, its own observer passes on its updates
+                if showsYouTube || isSwitching {
+                    self.updateFromPlaybackState(showsYouTube ? youTubeState : systemState)
+                }
+            }
+            .store(in: &controllerCancellables)
     }
 
     private func setActiveController(_ controller: any MediaControllerProtocol) {
@@ -219,13 +254,11 @@ class MusicManager: ObservableObject {
             }
             self.artworkData = state.artwork
 
-            if artworkChanged || state.artwork == nil {
-                // Update last artwork change values
-                self.lastArtworkTitle = state.title
-                self.lastArtworkArtist = state.artist
-                self.lastArtworkAlbum = state.album
-                self.lastArtworkBundleIdentifier = state.bundleIdentifier
-            }
+            // Also when the next song has the same cover, or every later update would count as a change
+            self.lastArtworkTitle = state.title
+            self.lastArtworkArtist = state.artist
+            self.lastArtworkAlbum = state.album
+            self.lastArtworkBundleIdentifier = state.bundleIdentifier
 
             // Only update sneak peek if there's actual content and something changed
             if !state.title.isEmpty && !state.artist.isEmpty && state.isPlaying {

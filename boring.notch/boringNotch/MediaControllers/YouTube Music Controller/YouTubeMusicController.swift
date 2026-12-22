@@ -66,6 +66,11 @@ final class YouTubeMusicController: MediaControllerProtocol {
         }
     }
     
+    deinit {
+        appStateObserver?.cancel()
+        updateTimer?.invalidate()
+    }
+
     // MARK: - MediaControllerProtocol Implementation
     func play() async { await sendCommand(endpoint: "/play", method: "POST") }
     
@@ -184,8 +189,8 @@ final class YouTubeMusicController: MediaControllerProtocol {
         }
         
         Task { @MainActor in
+            // Keep observing launches, so reopening the player connects again
             stopPeriodicUpdates()
-            appStateObserver?.cancel()
         }
         
         Task {
@@ -292,7 +297,9 @@ final class YouTubeMusicController: MediaControllerProtocol {
         case .volumeChanged:
             guard let data = message.extractData() else { return }
             var copy = playbackState
-            if let volume = data["volume"] as? Double {
+            if data["muted"] as? Bool == true {
+                copy.volume = 0
+            } else if let volume = data["volume"] as? Double {
                 copy.volume = volume / 100.0
             } else if let volume = data["volume"] as? Int {
                 copy.volume = Double(volume) / 100.0

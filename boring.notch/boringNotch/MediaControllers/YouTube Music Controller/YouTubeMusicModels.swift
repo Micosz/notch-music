@@ -202,7 +202,8 @@ extension PlaybackResponse {
             }
         }
         
-        let volume = extractDouble(from: websocketData, key: "volume") ?? extractDouble(from: songData, key: "volume")
+        let isMuted = websocketData["muted"] as? Bool ?? false
+        let volume = isMuted ? 0 : extractDouble(from: websocketData, key: "volume") ?? extractDouble(from: songData, key: "volume")
 
         return PlaybackResponse(
             isPaused: isPaused,

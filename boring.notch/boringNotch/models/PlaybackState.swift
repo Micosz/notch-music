@@ -43,5 +43,17 @@ extension PlaybackState: Equatable {
             && lhs.repeatMode == rhs.repeatMode
             && lhs.artwork == rhs.artwork
             && lhs.isFavorite == rhs.isFavorite
+            && lhs.volume == rhs.volume
+    }
+}
+
+extension PlaybackState {
+    /// Whether YouTube Music (self) is shown instead of what macOS reports as now playing.
+    /// It wins whenever it can be heard. Once silent it gives way only to another app that is playing.
+    func isShown(over system: PlaybackState, isAudible: Bool, isShownNow: Bool) -> Bool {
+        if isAudible { return true }
+        // Nothing heard from the player yet, or it has quit
+        guard lastUpdated != .distantPast else { return false }
+        return system.bundleIdentifier == bundleIdentifier || (isShownNow && !system.isPlaying)
     }
 }
