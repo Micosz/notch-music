@@ -99,7 +99,6 @@ public partial class NotchWindow : Window
     {
         var now = DateTime.Now;
         ClosedTime.Text = OpenTime.Text = now.ToString("HH:mm");
-        Day.Text = now.ToString("ddd d", Thai);
         LongDay.Text = now.ToString("dddd d MMMM", Thai);
         if (_page == Page.Home) ShowPosition();
 
@@ -130,8 +129,8 @@ public partial class NotchWindow : Window
             foreach (var view in new[] { SmallCover, NewCover, BigCover }) view.Show(_cover, turns);
         }
 
-        SmallCover.Visibility = CapsuleBars.Visibility = hasSong ? Visibility.Visible : Visibility.Collapsed;
-        Day.Visibility = hasSong ? Visibility.Collapsed : Visibility.Visible;
+        ClosedSong.Visibility = hasSong ? Visibility.Visible : Visibility.Collapsed;
+        ClosedTime.Visibility = hasSong ? Visibility.Collapsed : Visibility.Visible;
         MoveLights();
         ShowPosition();
         NoticeNewSong();
@@ -266,7 +265,7 @@ public partial class NotchWindow : Window
         if (page == _page) return;
         var wasOpen = IsOpen;
         _page = page;
-        var (width, height) = page switch { Page.Home => (720, HomeHeight), Page.Queue => (720.0, 300.0), Page.NewSong => (360, 56), _ => (150.0, 30.0) };
+        var (width, height) = page switch { Page.Home => (720, HomeHeight), Page.Queue => (720.0, 300.0), Page.NewSong => (360, 56), _ => (64.0, 30.0) };
         var spring = page == Page.Closed ? Motion.Close : Motion.Open;
         LeanOut(1);
         Motion.To(Island, WidthProperty, width, spring);
