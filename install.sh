@@ -1,0 +1,34 @@
+#!/bin/bash
+# Installs the two apps next to this script. Apps they replace go to the Trash.
+set -euo pipefail
+cd "$(dirname "$0")"
+dest="${1:-/Applications}"
+apps=("YouTube Music" "Boring Notch")
+
+[[ $(uname -m) == arm64 ]] || { echo "ใช้ได้เฉพาะ Mac ชิป Apple (M1 ขึ้นไป)" >&2; exit 1; }
+(( $(sw_vers -productVersion | cut -d. -f1) >= 14 )) || { echo "ต้องใช้ macOS 14 ขึ้นไป" >&2; exit 1; }
+
+# Check everything before touching the installed apps
+for app in "${apps[@]}"; do
+  [[ -d "$app.app" ]] || { echo "ไม่เจอ $app.app ข้างๆ สคริปต์นี้ โหลดไฟล์ zip จากหน้า Releases ก่อน" >&2; exit 1; }
+  codesign --verify --deep --strict "$app.app" || { echo "$app.app ไม่สมบูรณ์ ลองโหลดใหม่" >&2; exit 1; }
+done
+
+for app in "${apps[@]}"; do
+  target="$dest/$app.app"
+  if [[ -e "$target" ]]; then
+    if pgrep -f "$target/Contents/MacOS/" > /dev/null; then
+      echo "กำลังปิด $app"
+      osascript -e "tell application \"$target\" to quit" || true
+      for _ in {1..20}; do pgrep -f "$target/Contents/MacOS/" > /dev/null || break; sleep 0.5; done
+      ! pgrep -f "$target/Contents/MacOS/" > /dev/null || { echo "ปิด $app ไม่ได้ ปิดเองแล้วรันใหม่" >&2; exit 1; }
+    fi
+    mv "$target" "$HOME/.Trash/$app $(date +%Y-%m-%d-%H%M%S).app"
+    echo "ย้าย $app ตัวเดิมไปถังขยะแล้ว"
+  fi
+  ditto "$app.app" "$target"
+  echo "ติดตั้ง $app แล้ว"
+done
+
+echo
+echo "เสร็จแล้ว ขั้นต่อไปดูหัวข้อ \"เปิดครั้งแรก\" ใน README.md"
