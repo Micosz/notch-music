@@ -92,6 +92,15 @@
                 <TextBlock x:Name="ClosedTime" FontWeight="SemiBold" FontSize="13" HorizontalAlignment="Right" VerticalAlignment="Center" />
             </Grid>
 
+            <!-- A new song: the capsule grows for a moment to name it -->
+            <DockPanel x:Name="NewSong" Width="360" Height="56" Opacity="0" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Top">
+                <Border x:Name="NewCover" Width="40" Height="40" CornerRadius="12" Margin="10,0,12,0" />
+                <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                    <TextBlock x:Name="NewTitle" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="NewArtist" Foreground="{StaticResource Dim}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </DockPanel>
+
             <!-- Open. A fixed width, so nothing inside moves while the black shape grows -->
             <Grid x:Name="Open" Width="720" Opacity="0" IsHitTestVisible="False" HorizontalAlignment="Center">
                 <Grid Height="26" VerticalAlignment="Top" Margin="22,8,22,0">

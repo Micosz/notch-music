@@ -10,24 +10,27 @@ using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
-using Microsoft.Win32;
 
 namespace NotchMusic;
 
 public partial class NotchWindow : Window
 {
-    private enum Page { Closed, Home, Queue }
+    private enum Page { Closed, NewSong, Home, Queue }
 
     private const double RowHeight = 42, HomeHeight = 176;
     private static readonly CultureInfo Thai = new("th-TH");
 
     private readonly NowPlaying _music;
-    private readonly QueueClient _queue = new();
+    private readonly QueueClient _queue;
+    private readonly nint _monitor;
     private readonly ObservableCollection<Song> _songs = [];
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(500) };
     /// Changes the page a moment after the pointer moved, so passing by does nothing.
     private readonly DispatcherTimer _hover = new();
     private Action? _onHover;
+    private readonly DispatcherTimer _newSong = new() { Interval = TimeSpan.FromSeconds(4) };
+    /// The last song that played, to notice the next one.
+    private string? _lastTitle;
     private Page _page = Page.Closed;
     private nint _handle;
     private bool _isPolling;
@@ -35,10 +38,12 @@ public partial class NotchWindow : Window
     private int _revision;
     private bool _barsMove;
 
-    public NotchWindow()
+    private bool IsOpen => _page is Page.Home or Page.Queue;
+
+    public NotchWindow(nint monitor, NowPlaying music, QueueClient queue)
     {
         InitializeComponent();
-        _music = new NowPlaying(Dispatcher);
+        (_monitor, _music, _queue) = (monitor, music, queue);
         _music.Changed += ShowMusic;
         Rows.ItemsSource = _songs;
         for (var i = 0; i < 4; i++)
@@ -50,33 +55,31 @@ public partial class NotchWindow : Window
             });
 
         _hover.Tick += (_, _) => { _hover.Stop(); _onHover?.Invoke(); };
+        _newSong.Tick += (_, _) => { _newSong.Stop(); if (_page == Page.NewSong) Show(Page.Closed); };
         _tick.Tick += (_, _) => Tick();
         SourceInitialized += (_, _) =>
         {
             _handle = new WindowInteropHelper(this).Handle;
             Native.StayInBackground(_handle);
-        };
-        Loaded += async (_, _) =>
-        {
             Place();
+        };
+        Loaded += (_, _) =>
+        {
             ShowMusic();
             Tick();
             _tick.Start();
-            try { await _music.Start(); }
-            catch (Exception e) { Debug.WriteLine(e); } // Without it the capsule is still a clock
         };
-        SystemEvents.DisplaySettingsChanged += OnDisplay;
     }
 
-    protected override void OnClosed(EventArgs e) { SystemEvents.DisplaySettingsChanged -= OnDisplay; base.OnClosed(e); }
-
-    private void OnDisplay(object? sender, EventArgs e) => Dispatcher.InvokeAsync(Place);
-
-    private void Place()
+    protected override void OnClosed(EventArgs e)
     {
-        Left = (SystemParameters.PrimaryScreenWidth - Width) / 2;
-        Top = 0;
+        _music.Changed -= ShowMusic;
+        foreach (var timer in new[] { _tick, _hover, _newSong }) timer.Stop();
+        _page = Page.Closed; // Ends the polling
+        base.OnClosed(e);
     }
+
+    public void Place() => Native.PlaceAtTop(_handle, _monitor, Width, Height);
 
     private void OnQuit(object sender, RoutedEventArgs e) => Application.Current.Shutdown();
 
@@ -90,7 +93,7 @@ public partial class NotchWindow : Window
         LongDay.Text = now.ToString("dddd d MMMM", Thai);
         if (_page == Page.Home) ShowPosition();
 
-        var isCovered = _page == Page.Closed && Native.IsCoveredByFullScreen(_handle);
+        var isCovered = !IsOpen && Native.IsFullScreen(_monitor);
         HitArea.Visibility = isCovered ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -98,19 +101,33 @@ public partial class NotchWindow : Window
     {
         var hasSong = _music.HasSong;
         SongTitle.Text = hasSong ? _music.Title : "ยังไม่มีเพลง";
+        (NewTitle.Text, NewArtist.Text) = (_music.Title, _music.Artist);
+        NewArtist.Visibility = _music.Artist == "" ? Visibility.Collapsed : Visibility.Visible;
         SongArtist.Text = hasSong ? _music.Artist : "เปิดเพลงแล้วจะขึ้นตรงนี้";
         PlayButton.Content = _music.IsPlaying ? "\uF8AE" : "\uF5B0";
 
         Brush cover = _music.Cover == null
             ? new SolidColorBrush(Color.FromArgb(26, 255, 255, 255))
             : new ImageBrush(_music.Cover) { Stretch = Stretch.UniformToFill };
-        SmallCover.Background = BigCover.Background = cover;
+        SmallCover.Background = NewCover.Background = BigCover.Background = cover;
         AuroraColor.Color = _music.Cover == null ? Colors.Transparent : Vivid(_music.Cover);
 
         SmallCover.Visibility = Bars.Visibility = hasSong ? Visibility.Visible : Visibility.Collapsed;
         Day.Visibility = hasSong ? Visibility.Collapsed : Visibility.Visible;
         MoveBars();
         ShowPosition();
+        NoticeNewSong();
+    }
+
+    private void NoticeNewSong()
+    {
+        if (!_music.HasSong || !_music.IsPlaying || _music.Title == _lastTitle) return;
+        var isFirst = _lastTitle == null; // Already playing when the notch started
+        _lastTitle = _music.Title;
+        if (isFirst || IsOpen) return;
+        Show(Page.NewSong);
+        _newSong.Stop();
+        _newSong.Start();
     }
 
     private void ShowPosition()
@@ -171,7 +188,7 @@ public partial class NotchWindow : Window
 
     private void OnEnter(object sender, MouseEventArgs e)
     {
-        if (_page == Page.Closed) After(90, () => Show(Page.Home));
+        if (!IsOpen) After(90, () => Show(Page.Home));
         else _hover.Stop();
     }
 
@@ -194,9 +211,9 @@ public partial class NotchWindow : Window
     private void Show(Page page)
     {
         if (page == _page) return;
-        var wasClosed = _page == Page.Closed;
+        var wasOpen = IsOpen;
         _page = page;
-        var (width, height) = page switch { Page.Home => (720, HomeHeight), Page.Queue => (720.0, 300.0), _ => (150.0, 30.0) };
+        var (width, height) = page switch { Page.Home => (720, HomeHeight), Page.Queue => (720.0, 300.0), Page.NewSong => (360, 56), _ => (150.0, 30.0) };
         // Opening overshoots a little and settles; closing just slides shut
         IEasingFunction ease = page == Page.Closed
             ? new QuarticEase { EasingMode = EasingMode.EaseOut }
@@ -204,14 +221,15 @@ public partial class NotchWindow : Window
         Animate(Island, WidthProperty, width, 360, ease);
         Animate(Island, HeightProperty, height, 360, ease);
         Fade(Capsule, page == Page.Closed);
-        Fade(Open, page != Page.Closed);
+        Fade(NewSong, page == Page.NewSong);
+        Fade(Open, IsOpen);
         Fade(Home, page != Page.Queue);
         Fade(Queue, page == Page.Queue);
-        Animate(Aurora, OpacityProperty, page == Page.Closed ? 0 : 1, 300);
+        Animate(Aurora, OpacityProperty, IsOpen ? 1 : 0, 300);
         MoveBars();
         ShowPosition();
 
-        if (wasClosed) _ = Poll();
+        if (IsOpen && !wasOpen) _ = Poll();
         if (page == Page.Queue)
         {
             var current = _songs.ToList().FindIndex(s => s.IsCurrent);
@@ -283,7 +301,7 @@ public partial class NotchWindow : Window
             {
                 await Refresh();
                 await Task.Delay(2000);
-            } while (_page != Page.Closed);
+            } while (IsOpen);
         }
         catch (Exception e) { Fail(e); }
         finally { _isPolling = false; }
