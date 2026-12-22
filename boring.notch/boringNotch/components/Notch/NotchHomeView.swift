@@ -586,6 +586,7 @@ struct CustomSlider: View {
     @Binding var value: Double
     var range: ClosedRange<Double>
     var color: Color = .white
+    var thickness: CGFloat = 5
     @Binding var dragging: Bool
     @Binding var lastDragged: Date
     var onValueChange: ((Double) -> Void)?
@@ -595,7 +596,8 @@ struct CustomSlider: View {
     var body: some View {
         GeometryReader { geometry in
             let width = geometry.size.width
-            let height = CGFloat(dragging ? 9 : isHovering ? 7 : 5)
+            let height = thickness + (dragging ? 4 : isHovering ? 2 : 0)
+            let knob = max(13, thickness + 8)
             let rangeSpan = range.upperBound - range.lowerBound
 
             let progress = rangeSpan == .zero ? 0 : (value - range.lowerBound) / rangeSpan
@@ -611,16 +613,17 @@ struct CustomSlider: View {
                     .frame(width: filledTrackWidth, height: height)
             }
             .cornerRadius(height / 2)
-            .frame(height: 10)
+            .frame(height: max(10, thickness + 4))
             .overlay(alignment: .leading) {
                 Circle()
                     .fill(.white)
-                    .frame(width: 13, height: 13)
+                    .frame(width: knob, height: knob)
                     .shadow(color: color.opacity(0.9), radius: dragging ? 8 : 4)
                     .scaleEffect(dragging ? 1.15 : isHovering ? 1 : 0)
                     .opacity(dragging || isHovering ? 1 : 0)
-                    .offset(x: min(max(filledTrackWidth - 6.5, 0), max(width - 13, 0)))
+                    .offset(x: min(max(filledTrackWidth - knob / 2, 0), max(width - knob, 0)))
             }
+            .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
             .onHover { isHovering = $0 }
             .animation(Motion.pop, value: isHovering)

@@ -13,6 +13,7 @@ struct TabButton: View {
     let selected: Bool
     let onClick: () -> Void
     @State private var isHovering = false
+    @State private var hoverTask: Task<Void, Never>?
     
     var body: some View {
         Button(action: onClick) {
@@ -23,7 +24,18 @@ struct TabButton: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(PressStyle())
-        .onHover { hovering in withAnimation(Motion.pop) { isHovering = hovering } }
+        .accessibilityLabel(label)
+        .onHover { hovering in
+            withAnimation(Motion.pop) { isHovering = hovering }
+            hoverTask?.cancel()
+            guard hovering, !selected else { return }
+            // A short wait, so just passing over the tabs does not switch pages
+            hoverTask = Task {
+                try? await Task.sleep(for: .milliseconds(150))
+                if !Task.isCancelled { onClick() }
+            }
+        }
+        .onDisappear { hoverTask?.cancel() }
     }
 }
 

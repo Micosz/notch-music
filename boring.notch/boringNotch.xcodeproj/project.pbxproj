@@ -83,6 +83,7 @@
 		A1B2C3D42F00000100000001 /* QueueView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F00000100000002 /* QueueView.swift */; };
 		A1B2C3D42F00000100000011 /* ClockView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F00000100000012 /* ClockView.swift */; };
 		A1B2C3D42F00000100000021 /* Motion.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F00000100000022 /* Motion.swift */; };
+		A1B2C3D42F00000100000031 /* BrightnessView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F00000100000032 /* BrightnessView.swift */; };
 		A1B2C3D42F00000100000003 /* QueueBrowseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F00000100000004 /* QueueBrowseView.swift */; };
 		1471639A2C5D35FF0068B555 /* MusicManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 147163992C5D35FF0068B555 /* MusicManager.swift */; };
 		1471A8592C6281BD0058408D /* BoringNotchWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1471A8582C6281BD0058408D /* BoringNotchWindow.swift */; };
@@ -256,6 +257,7 @@
 		A1B2C3D42F00000100000002 /* QueueView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueueView.swift; sourceTree = "<group>"; };
 		A1B2C3D42F00000100000012 /* ClockView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClockView.swift; sourceTree = "<group>"; };
 		A1B2C3D42F00000100000022 /* Motion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Motion.swift; sourceTree = "<group>"; };
+		A1B2C3D42F00000100000032 /* BrightnessView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrightnessView.swift; sourceTree = "<group>"; };
 		A1B2C3D42F00000100000004 /* QueueBrowseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueueBrowseView.swift; sourceTree = "<group>"; };
 		147163992C5D35FF0068B555 /* MusicManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicManager.swift; sourceTree = "<group>"; };
 		1471A8582C6281BD0058408D /* BoringNotchWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoringNotchWindow.swift; sourceTree = "<group>"; };
@@ -722,6 +724,7 @@
 				9AB0C6BB2C73C9CB00F7CD30 /* NotchHomeView.swift */,
 				A1B2C3D42F00000100000012 /* ClockView.swift */,
 				A1B2C3D42F00000100000022 /* Motion.swift */,
+				A1B2C3D42F00000100000032 /* BrightnessView.swift */,
 				14D570C52C5F38210011E668 /* BoringHeader.swift */,
 				14D570D12C5F6C6A0011E668 /* BoringExtrasMenu.swift */,
 				1471A8582C6281BD0058408D /* BoringNotchWindow.swift */,
@@ -957,6 +960,7 @@
 				A1B2C3D42F00000100000001 /* QueueView.swift in Sources */,
 				A1B2C3D42F00000100000011 /* ClockView.swift in Sources */,
 				A1B2C3D42F00000100000021 /* Motion.swift in Sources */,
+				A1B2C3D42F00000100000031 /* BrightnessView.swift in Sources */,
 				A1B2C3D42F00000100000003 /* QueueBrowseView.swift in Sources */,
 				11CC44A22CEE614100C7244B /* BoringViewCoordinator.swift in Sources */,
 				B186543C2C6F49AE000B926A /* ShortcutConstants.swift in Sources */,

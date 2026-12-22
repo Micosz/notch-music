@@ -211,13 +211,13 @@ final class XPCHelperClient: NSObject {
         }
     }
     
-    nonisolated func currentScreenBrightness() async -> Float? {
+    nonisolated func currentScreenBrightness(of display: CGDirectDisplayID = CGMainDisplayID()) async -> Float? {
         do {
             let service = await MainActor.run {
                 ensureRemoteService()
             }
             let result: NSNumber? = try await service.withContinuation { service, continuation in
-                service.currentScreenBrightness { value in
+                service.currentScreenBrightness(of: display) { value in
                     continuation.resume(returning: value)
                 }
             }
@@ -227,13 +227,13 @@ final class XPCHelperClient: NSObject {
         }
     }
     
-    nonisolated func setScreenBrightness(_ value: Float) async -> Bool {
+    nonisolated func setScreenBrightness(_ value: Float, of display: CGDirectDisplayID = CGMainDisplayID()) async -> Bool {
         do {
             let service = await MainActor.run {
                 ensureRemoteService()
             }
             return try await service.withContinuation { service, continuation in
-                service.setScreenBrightness(value) { success in
+                service.setScreenBrightness(value, of: display) { success in
                     continuation.resume(returning: success)
                 }
             }

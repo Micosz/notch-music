@@ -380,6 +380,9 @@ struct ContentView: View {
                     case .shelf:
                         ShelfView()
                             .transition(.drift(x: 70))
+                    case .brightness:
+                        BrightnessView()
+                            .transition(.drift(x: 70))
                     }
                 }
                 .transition(.bloom(anchor: .top).animation(.smooth(duration: 0.4)))
@@ -592,6 +595,10 @@ struct ContentView: View {
             let grace = vm.notchState == .open && vm.notchSize.width > openNotchSize.width ? QueueNotchSize.grace : 100
             hoverTask = Task {
                 try? await Task.sleep(for: .milliseconds(grace))
+                // A brightness slider may still be held outside the notch
+                while coordinator.currentView == .brightness, NSEvent.pressedMouseButtons & 1 != 0, !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
                 guard !Task.isCancelled else { return }
                 
                 await MainActor.run {
