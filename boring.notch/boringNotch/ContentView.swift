@@ -54,8 +54,21 @@ struct ContentView: View {
             topCornerRadius: topCornerRadius,
             bottomCornerRadius: ((vm.notchState == .open) && Defaults[.cornerRadiusScaling])
                 ? cornerRadiusInsets.opened.bottom
-                : cornerRadiusInsets.closed.bottom
+                : cornerRadiusInsets.closed.bottom,
+            wing: wing,
+            wingTop: wingTop
         )
+    }
+
+    private var screen: NSScreen? { vm.screenUUID.flatMap(NSScreen.screen(withUUID:)) ?? NSScreen.main }
+
+    /// How far the open notch reaches out on each side, below the menu bar.
+    private var wing: CGFloat {
+        vm.notchState == .open ? max(0, (vm.notchSize.width - notchHeadWidth) / 2) : 0
+    }
+
+    private var wingTop: CGFloat {
+        max(24, vm.effectiveClosedNotchHeight, screen.map { $0.frame.maxY - $0.visibleFrame.maxY } ?? 0)
     }
 
     private var computedChinWidth: CGFloat {
@@ -125,7 +138,7 @@ struct ContentView: View {
                         Rectangle()
                             .fill(.black)
                             .frame(height: 1)
-                            .padding(.horizontal, topCornerRadius)
+                            .padding(.horizontal, topCornerRadius + wing)
                     }
                     .shadow(
                         color: ((vm.notchState == .open || isHovering) && Defaults[.enableShadow])
@@ -148,7 +161,8 @@ struct ContentView: View {
                             .animation(vm.notchState == .open ? openAnimation : closeAnimation, value: vm.notchState)
                             .animation(.smooth, value: gestureProgress)
                     }
-                    .contentShape(Rectangle())
+                    // Without the space beside the menu bar, or its menus would open behind the notch
+                    .contentShape(NotchShape(topCornerRadius: 0, bottomCornerRadius: 0, wing: wing, wingTop: wingTop))
                     .onHover { hovering in
                         handleHover(hovering)
                     }
@@ -232,12 +246,15 @@ struct ContentView: View {
             anchor: .top
         )
         .animation(.smooth, value: gestureProgress)
-        // The window is larger than Home's notch; files must not be caught any further out than that
+        // The window is larger than the notch; files must not be caught any further out than its head
         .background(alignment: .top) {
-            dragDetector.frame(width: openNotchSize.width, height: openNotchSize.height + shadowPadding)
+            dragDetector.frame(width: notchHeadWidth, height: openNotchSize.height + shadowPadding)
         }
         .preferredColorScheme(.dark)
         .environmentObject(vm)
+        .onChange(of: coordinator.currentView) { oldView, _ in
+            if oldView == .dock { withAnimation(Motion.glide) { vm.resize(to: openNotchSize) } }
+        }
         .onChange(of: vm.anyDropZoneTargeting) { _, isTargeted in
             anyDropDebounceTask?.cancel()
 
@@ -323,6 +340,7 @@ struct ContentView: View {
                        } else if vm.notchState == .open {
                            BoringHeader()
                                .frame(height: max(24, vm.effectiveClosedNotchHeight))
+                               .padding(.horizontal, wing)
                                .opacity(gestureProgress != 0 ? 1.0 - min(abs(gestureProgress) * 0.1, 0.3) : 1.0)
                        } else {
                            Rectangle().fill(.clear).frame(width: vm.closedNotchSize.width - 20, height: vm.effectiveClosedNotchHeight)
@@ -382,6 +400,14 @@ struct ContentView: View {
                             .transition(.drift(x: 70))
                     case .brightness:
                         BrightnessView()
+                            .transition(.drift(x: 70))
+                    case .dock:
+                        DockView { count, isFolder in
+                            withAnimation(Motion.glide) {
+                                vm.resize(to: DockNotchSize.fitting(
+                                    count, isFolder: isFolder, on: screen?.frame.width ?? openNotchSize.width))
+                            }
+                        }
                             .transition(.drift(x: 70))
                     }
                 }
@@ -566,6 +592,7 @@ struct ContentView: View {
         hoverTask?.cancel()
         
         if hovering {
+            vm.pointerEntered()
             withAnimation(animationSpring) {
                 isHovering = true
             }
@@ -591,13 +618,20 @@ struct ContentView: View {
                 }
             }
         } else {
-            // The queue's icons sit at the edge, so give a pointer that overshoots them time to come back
-            let grace = vm.notchState == .open && vm.notchSize.width > openNotchSize.width ? QueueNotchSize.grace : 100
+            // The queue's icons sit at the edge, so give a pointer that overshoots them time to come back.
+            // One that cuts the corner beside the menu bar, from a tab to the page below, needs a little too.
+            let grace = vm.notchState == .closed ? 100 : vm.isShowingQueue ? QueueNotchSize.grace : 300
             hoverTask = Task {
-                try? await Task.sleep(for: .milliseconds(grace))
+                // The pointer leaves for an open menu, which belongs to the notch
+                repeat { try? await Task.sleep(for: .milliseconds(grace)) }
+                while RunLoop.main.currentMode == .eventTracking && !Task.isCancelled
                 // A brightness slider may still be held outside the notch
                 while coordinator.currentView == .brightness, NSEvent.pressedMouseButtons & 1 != 0, !Task.isCancelled {
                     try? await Task.sleep(for: .milliseconds(100))
+                }
+                // The queue shrank back to Home under the pointer: stay open until it moves off or clicks something else
+                while vm.isPointerLeftBehind, NSEvent.pressedMouseButtons == 0, !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(50))
                 }
                 guard !Task.isCancelled else { return }
                 
@@ -641,6 +675,8 @@ struct ContentView: View {
 
     private func handleUpGesture(translation: CGFloat, phase: NSEvent.Phase) {
         guard vm.notchState == .open && !vm.isHoveringCalendar && !vm.isHoveringQueue else { return }
+        // Scrolls an open folder instead
+        guard coordinator.currentView != .dock || vm.notchSize.height <= DockNotchSize.barHeight else { return }
 
         withAnimation(animationSpring) {
             gestureProgress = (translation / Defaults[.gestureSensitivity]) * -20

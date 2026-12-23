@@ -2,14 +2,15 @@
 
 YouTube Music ใน notch ของ Mac: ดูคิวเพลง ค้นหา ฟังอีกครั้ง และดูเพลงยอดนิยมของศิลปิน โดยไม่ต้องสลับหน้าต่าง
 
-โหลดครั้งเดียวได้สองแอปที่ทำงานคู่กัน:
+ฝั่ง Mac โหลดครั้งเดียวได้สองแอปที่ทำงานคู่กัน ส่วนฝั่ง Windows เป็นรุ่นทดลอง:
 
 | โฟลเดอร์ | แอป | มาจาก |
 |---|---|---|
 | `boring.notch` | Boring Notch (Swift) | [TheBoredTeam/boring.notch](https://github.com/TheBoredTeam/boring.notch) |
 | `pear-desktop` | YouTube Music (TypeScript) | [pear-devs/pear-desktop](https://github.com/pear-devs/pear-desktop) |
+| `windows` | notch สำหรับ Windows (C#) | เขียนใหม่ใน repo นี้ |
 
-โค้ดทั้งสองแอปอยู่ใน repo นี้ครบ รวมส่วนที่แก้เพิ่มแล้ว
+โค้ดทุกแอปอยู่ใน repo นี้ครบ รวมส่วนที่แก้เพิ่มแล้ว
 
 *English: two modified open source apps that put the YouTube Music queue, search and artist pages in the Mac notch. Download the zip from Releases, unzip, and run `bash install.sh`. Unofficial, and not made by Google or either original project.*
 
@@ -48,6 +49,39 @@ bash ~/Library/Caches/notch-music/dist/notch-music/install.sh
 ไฟล์ที่ได้จากการ build ทั้งหมดอยู่ที่ `~/Library/Caches/notch-music` ไม่ได้อยู่ใน repo จึงวาง repo ไว้ใน Google Drive ได้ และลบโฟลเดอร์นั้นเมื่อไหร่ก็ได้ถ้าอยากได้พื้นที่คืน
 
 `MediaRemoteAdapter.framework` เก็บเป็น zip เพราะ Google Drive ทำ symlink ข้างในพัง Xcode จะแตกไฟล์ให้เองตอน build
+
+## Windows (รุ่นทดลอง)
+
+โฟลเดอร์ `windows` คือ notch สำหรับ Windows 11 เขียนใหม่ด้วย C# (WPF) โดยใช้ดีไซน์ของฝั่ง Mac ตอนนี้มีแคปซูลกลางขอบบนจอ เพลงที่เล่นอยู่ คิวเพลง ค้นหา ฟังอีกครั้ง หน้าศิลปิน และหน้าเปิดแอป ส่วนความสว่างและฝากไฟล์ยังไม่มี
+
+ต้องมี [.NET SDK 10](https://dotnet.microsoft.com/download) ขึ้นไป รันจากโฟลเดอร์ของ repo
+
+```powershell
+dotnet run --project windows -c Release
+```
+
+- เพลงที่เล่นอยู่มาจาก Windows เอง ใช้ได้กับทุกแอปโดยไม่ต้องตั้งค่า
+- ชี้รูปลำโพงข้างปุ่มเล่นเพื่อปรับเสียงของ YouTube Music ลากเส้นหรือหมุนล้อเมาส์ก็ได้ กดลำโพงเพื่อปิดเสียง
+- กดเพลย์ลิสต์หรืออัลบั้มในฟังอีกครั้งเพื่อดูรายชื่อเพลงก่อน แล้วเลือกเล่นจากเพลงไหนก็ได้ (แสดง 100 เพลงแรก)
+- คิวและค้นหาใช้แอป YouTube Music ([pear-desktop](https://github.com/pear-devs/pear-desktop/releases)) ตัวปกติได้ แต่ฟังอีกครั้งกับหน้าศิลปินต้องใช้ตัวใน repo นี้ build ได้จากโฟลเดอร์ `pear-desktop` (ต้องมี Node.js 22 ขึ้นไป) ด้วย `npx pnpm@12 install`, `npx pnpm@12 build` แล้ว `npx pnpm@12 exec electron-builder --win dir:x64 -p never` แอปจะอยู่ที่ `pear-desktop\pack\win-unpacked`
+- ตั้งค่าใน YouTube Music: เปิด **Plugins → API Server** ตั้ง Hostname เป็น `127.0.0.1` และ Port เป็น `26538` แล้วกด **เชื่อมต่อ** ใน notch
+- ขึ้นทุกจอที่ต่ออยู่ และขยายโชว์ชื่อเพลงชั่วครู่เมื่อเปลี่ยนเพลง
+- หน้าแอปดึงทางลัดจากโฟลเดอร์ Start Menu ของผู้ใช้ (`%APPDATA%\Microsoft\Windows\Start Menu\Programs`) เพิ่มหรือลบทางลัดในนั้นแล้วหน้าแอปจะเปลี่ยนตาม ชี้โฟลเดอร์ค้างไว้เพื่อดูแอปข้างใน ลากไอคอนเพื่อเรียงใหม่ได้ แอปอื่นที่เปิดอยู่จะต่อท้ายแถว คลิกขวาที่ไอคอนเพื่อปิดแอป หรือเก็บแอปนั้นไว้ในแถบ
+- อยากให้เปิดเองพร้อม Windows ให้ใส่ทางลัดของ `NotchMusic.exe` ในโฟลเดอร์ `shell:startup`
+- แคปซูลอยู่บนจอตลอด แม้มีแอปเต็มจอ ยกเว้นเกมที่ตั้งเป็น Exclusive Fullscreen ปิดแอปได้โดยคลิกขวาที่แคปซูล
+
+## ทำงานหลายเครื่อง
+
+`main` คือตัวหลักที่ทุกเครื่องใช้ตรงกัน งานใหม่แยกเป็น branch แล้วรวมกลับเข้า `main` ผ่าน pull request เสร็จแล้วลบ branch นั้นทิ้ง
+
+ก่อนเริ่มงานในเครื่องไหน ให้ดึงของล่าสุดก่อน
+
+```bash
+git switch main
+git pull --ff-only
+```
+
+ส่งโค้ดข้ามเครื่องผ่าน GitHub เท่านั้น ไม่ก๊อปโฟลเดอร์ไปมา
 
 ## ดึงอัปเดตจากต้นทาง
 

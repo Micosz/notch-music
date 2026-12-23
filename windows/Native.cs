@@ -1,0 +1,151 @@
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace NotchMusic;
+
+internal static class Native
+{
+    private const int GwlExStyle = -20;
+    private const int WsExToolWindow = 0x80, WsExNoActivate = 0x08000000;
+
+    private const int DwmCloaked = 14;
+    private const uint SwpNoSize = 1, SwpNoZOrder = 4, SwpNoActivate = 0x10;
+
+    private delegate bool OnMonitor(nint monitor, nint device, nint rect, nint data);
+    private delegate bool OnWindow(nint window, nint data);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Rect { public int Left, Top, Right, Bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfo { public int Size; public Rect Monitor, Work; public uint Flags; }
+
+    [DllImport("user32.dll")] private static extern int GetWindowLongW(nint window, int index);
+    [DllImport("user32.dll")] private static extern int SetWindowLongW(nint window, int index, int value);
+    [DllImport("user32.dll")] private static extern bool EnumDisplayMonitors(nint device, nint clip, OnMonitor action, nint data);
+    [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(nint window);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(OnWindow action, nint data);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(nint window);
+    [DllImport("user32.dll")] private static extern uint GetDpiForWindow(nint window);
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
+    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(nint window, int attribute, out int value, int size);
+    [DllImport("user32.dll")] private static extern bool GetMonitorInfoW(nint monitor, ref MonitorInfo info);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassNameW(nint window, StringBuilder name, int size);
+
+    /// Keeps the notch out of Alt+Tab, and the keyboard in the app the user is typing in.
+    public static void StayInBackground(nint window) =>
+        SetWindowLongW(window, GwlExStyle, GetWindowLongW(window, GwlExStyle) | WsExToolWindow | WsExNoActivate);
+
+    private static nint _typedBefore;
+
+    /// Windows may refuse this for a mere hover. A click in the box then does it, as the window no longer declines it.
+    public static void TakeKeyboard(nint window)
+    {
+        var front = GetForegroundWindow();
+        if (front != window) _typedBefore = front;
+        SetWindowLongW(window, GwlExStyle, GetWindowLongW(window, GwlExStyle) & ~WsExNoActivate);
+        SetForegroundWindow(window);
+    }
+
+    /// Back to the app the user was typing in, unless they already went elsewhere.
+    public static void GiveKeyboardBack(nint window)
+    {
+        SetWindowLongW(window, GwlExStyle, GetWindowLongW(window, GwlExStyle) | WsExNoActivate);
+        if (GetForegroundWindow() == window && _typedBefore != 0) SetForegroundWindow(_typedBefore);
+    }
+
+    public static List<nint> Monitors()
+    {
+        var found = new List<nint>();
+        EnumDisplayMonitors(0, 0, (monitor, _, _, _) => { found.Add(monitor); return true; }, 0);
+        return found;
+    }
+
+    /// Puts a window at the top centre of a monitor, no wider than the monitor. In real pixels, as monitors may differ in scale.
+    public static void PlaceAtTop(nint window, nint monitor, double width, double height)
+    {
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        if (!GetMonitorInfoW(monitor, ref info)) return;
+        var m = info.Monitor;
+        // On the monitor first: only then does the window have that monitor's scale
+        SetWindowPos(window, 0, m.Left, m.Top, 0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate);
+        var scale = GetDpiForWindow(window) / 96.0;
+        var (w, h) = (Math.Min((int)(width * scale), m.Right - m.Left), (int)(height * scale));
+        SetWindowPos(window, 0, (m.Left + m.Right - w) / 2, m.Top, w, h, SwpNoZOrder | SwpNoActivate);
+    }
+
+    public static nint FrontWindow => GetForegroundWindow();
+
+    public static void PutOnTop(nint window)
+    {
+        const int topmost = -1;
+        const uint noMove = 2;
+        SetWindowPos(window, topmost, 0, 0, 0, 0, SwpNoSize | noMove | SwpNoActivate);
+    }
+
+    // ---- Other apps' windows
+
+    [DllImport("user32.dll")] private static extern nint GetWindow(nint window, uint relation);
+    [DllImport("user32.dll")] private static extern int GetWindowTextLengthW(nint window);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint window, out uint process);
+    [DllImport("user32.dll")] private static extern bool IsIconic(nint window);
+    [DllImport("user32.dll")] private static extern bool ShowWindowAsync(nint window, int how);
+    [DllImport("user32.dll")] private static extern bool PostMessageW(nint window, uint message, nint a, nint b);
+    [DllImport("kernel32.dll")] private static extern nint OpenProcess(uint access, bool inherits, uint process);
+    [DllImport("kernel32.dll")] private static extern bool CloseHandle(nint handle);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern bool QueryFullProcessImageNameW(nint process, uint flags, StringBuilder path, ref int size);
+
+    /// The windows the taskbar would show, from front to back.
+    public static List<AppWindow> AppWindows()
+    {
+        var found = new List<AppWindow>();
+        var programs = new Dictionary<uint, string>();
+        EnumWindows((window, _) =>
+        {
+            const int owner = 4, appWindow = 0x40000;
+            var style = GetWindowLongW(window, GwlExStyle);
+            if (!IsWindowVisible(window) || GetWindowTextLengthW(window) == 0) return true;
+            if ((style & appWindow) == 0 && ((style & (WsExToolWindow | WsExNoActivate)) != 0 || GetWindow(window, owner) != 0)) return true;
+            if (DwmGetWindowAttribute(window, DwmCloaked, out var cloaked, 4) == 0 && cloaked != 0) return true;
+            GetWindowThreadProcessId(window, out var process);
+            if (!programs.TryGetValue(process, out var program)) programs[process] = program = ProgramOf(process);
+            var name = new StringBuilder(64);
+            GetClassNameW(window, name, name.Capacity);
+            var isFolder = name.ToString() == "CabinetWClass";
+            // The rest of Explorer is the desktop. Store apps all share one frame, which says nothing about the app
+            var file = System.IO.Path.GetFileName(program).ToLowerInvariant();
+            if (program == "" || (file == "explorer.exe" && !isFolder) || file == "applicationframehost.exe") return true;
+            found.Add(new AppWindow(window, process, program, isFolder));
+            return true;
+        }, 0);
+        return found;
+    }
+
+    public static string ProgramOf(uint process)
+    {
+        const uint limited = 0x1000;
+        var handle = OpenProcess(limited, false, process);
+        if (handle == 0) return "";
+        var path = new StringBuilder(1024);
+        var size = path.Capacity;
+        var isRead = QueryFullProcessImageNameW(handle, 0, path, ref size);
+        CloseHandle(handle);
+        return isRead ? path.ToString() : "";
+    }
+
+    public static bool IsInFront(nint window) => GetForegroundWindow() == window;
+
+    public static void BringForward(nint window)
+    {
+        const int restore = 9;
+        if (IsIconic(window)) ShowWindowAsync(window, restore);
+        SetForegroundWindow(window);
+    }
+
+    public static void AskToClose(nint window)
+    {
+        const uint close = 0x10;
+        PostMessageW(window, close, 0, 0);
+    }
+}

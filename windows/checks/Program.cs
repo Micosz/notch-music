@@ -1,0 +1,69 @@
+// Run with: dotnet run --project windows/checks
+using NotchMusic;
+
+var songs = Song.ParseQueue("""
+{"items":[
+  {"playlistPanelVideoRenderer":{"title":{"runs":[{"text":"First"}]},"shortBylineText":{"runs":[{"text":"A"},{"text":" & B"}]},
+    "lengthText":{"runs":[{"text":"3:21"}]},"thumbnail":{"thumbnails":[{"url":"small","width":60},{"url":"big","width":226}]}}},
+  {"automixPreviewVideoRenderer":{}},
+  {"playlistPanelVideoWrapperRenderer":{"primaryRenderer":{"playlistPanelVideoRenderer":{"title":{"runs":[{"text":"Third"}]},"selected":true}}}}
+]}
+""");
+
+Check(songs.Count == 2, "unreadable items are dropped");
+Check(songs[0] == new Song(0, "First", "A & B", "3:21", "big", false, true), "a full song is read");
+Check(songs[1] == new Song(2, "Third", "", "", null, true, false), "a wrapped song keeps the player's index");
+Check(Song.ParseQueue("").Count == 0 && Song.ParseQueue("{}").Count == 0, "no queue is an empty list");
+var page = System.Text.Json.JsonDocument.Parse("""
+{"contents":[
+  {"musicCardShelfRenderer":{"title":{"runs":[{"text":"Someone","navigationEndpoint":{"browseEndpoint":{"browseId":"UC1"}}}]}}},
+  {"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"v1"},"flexColumns":[
+    {"x":{"text":{"runs":[{"text":"Song","navigationEndpoint":{"watchEndpoint":{"playlistId":"PL"}}}]}}},
+    {"x":{"text":{"runs":[{"text":"Someone","navigationEndpoint":{"browseEndpoint":{"browseId":"UC1"}}},{"text":" • "},{"text":"Album"},{"text":" • "},{"text":"3:27"}]}}}]}},
+  {"musicCarouselShelfRenderer":{"header":{},"contents":[]}},
+  {"musicCarouselShelfRenderer":{"header":{"h":{"strapline":{"runs":[{"text":"Me"}]}}},"contents":[
+    {"musicTwoRowItemRenderer":{"title":{"runs":[{"text":"Mix"}]},"thumbnailOverlay":{"o":{"playNavigationEndpoint":{"watchPlaylistEndpoint":{"playlistId":"RD","params":"p"}}}}}},
+    {"musicTwoRowItemRenderer":{"title":{"runs":[{"text":"Mine"}]},"navigationEndpoint":{"browseEndpoint":{"browseId":"VLPL1"}},"thumbnailOverlay":{"o":{"playNavigationEndpoint":{"watchPlaylistEndpoint":{"playlistId":"PL1"}}}}}},
+    {"musicTwoRowItemRenderer":{"title":{"runs":[{"text":"Someone"}]},"navigationEndpoint":{"browseEndpoint":{"browseId":"UC1"}}}},
+    {"musicTwoRowItemRenderer":{"title":{"runs":[{"text":"Neither"}]}}}]}}
+]}
+""").RootElement;
+Check(Pages.Songs(page).SequenceEqual([new Song(0, "Song", "Someone", "3:27", null, false, false, "v1", "UC1", "PL")]), "a search row is read");
+Check(Pages.TopArtist(page) == new Artist("UC1", "Someone", null), "the top artist is read");
+Check(Pages.ListenAgain(page).SequenceEqual([new Pick("Mix", "", null, null, "RD", "p", null), new Pick("Mine", "", null, null, "PL1", null, null, "VLPL1"), new Pick("Someone", "", null, null, null, null, "UC1")]), "the account's own shelf is read");
+
+var album = System.Text.Json.JsonDocument.Parse("""
+{"header":{"musicResponsiveHeaderRenderer":{"straplineTextOne":{"runs":[{"text":"Band","navigationEndpoint":{"browseEndpoint":{"browseId":"UC2"}}}]}}},
+ "tracks":{"musicShelfRenderer":{"contents":[{"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"v2"},
+   "flexColumns":[{"x":{"text":{"runs":[{"text":"Intro"}]}}},{"x":{"text":{}}}],"fixedColumns":[{"x":{"text":{"runs":[{"text":"1:03"}]}}}]}}]}},
+ "more":{"musicShelfRenderer":{"contents":[]}}}
+""").RootElement;
+Check(Pages.List(album, new Pick("Album", "", "art", "v2", "OL", null, null, "MPRE1")).SequenceEqual([new Song(0, "Intro", "Band", "1:03", "art", false, false, "v2", "UC2", "OL")]), "an album's songs get its artist and cover");
+
+// Slider and loudness as YouTube Music itself pairs them
+Check(new[] { (0, 0), (17, 4), (50, 20), (75, 47), (90, 74), (100, 100) }.All(v => Math.Abs(Volume.PlaceOf(v.Item2) - v.Item1) <= 1), "a loudness becomes the slider's place");
+
+static (string, AppItem) Link(string file, string target = "", string arguments = "") => (file, new AppItem(file, System.IO.Path.GetFileNameWithoutExtension(file), null, target, arguments));
+var apps = AppList.Arrange([
+    Link(@"Zed.lnk", @"C:\Zed.exe"), Link(@"Alone\One.lnk", @"C:\One.exe"), Link(@"Alone\Uninstall One.lnk"), Link(@"Alone\Remove.lnk", @"C:\unins000.exe"),
+    Link(@"Zed Inc\Zed.lnk", @"C:\Zed.exe", "--again"), Link(@"Games\B.url"), Link(@"Games\More\A.url"), Link(@"Startup\Hidden.lnk"),
+    Link(@"System Tools\Run.lnk"), Link(@"Administrative Tools.lnk")], _ => null);
+Check(apps.Select(a => a.Name).SequenceEqual(["One", "Zed", "Games", "เครื่องมือ Windows"]), "a folder with one app is that app, and tools come last");
+Check(apps[2].Items!.Select(a => a.Name).SequenceEqual(["A", "B"]) && apps[3].Items!.Count == 2, "folders hold what is below them");
+Check(AppList.Sort(apps, ["Games", @"Games\B.url", "Zed.lnk", @"Games\More\A.url"]) is var sorted && sorted.Select(a => a.Name).SequenceEqual(["Games", "Zed", "One", "เครื่องมือ Windows"])
+    && sorted[0].Items!.Select(a => a.Name).SequenceEqual(["B", "A"]), "the user's order holds, and apps never moved come last");
+Check(AppList.Runs(@"C:\D\Discord.exe", @"c:\d\app-1.0\discord.exe"), "a program started from its version's folder is found");
+Check(!AppList.Runs(@"C:\D\Discord.exe", @"C:\Dx\Discord.exe") && !AppList.Runs("", @"C:\a.exe"), "another folder's program is not");
+
+Check(DockWave.Shift(0, 0) == 0, "the spot under the pointer stays");
+var places = Enumerable.Range(-200, 401).Select(x => x + DockWave.Shift(x, 0)).ToList();
+Check(places.Zip(places.Skip(1)).All(p => p.First < p.Second), "icons never swap places");
+Check(Math.Abs(DockWave.Shift(DockWave.Reach - 0.001, 0) - DockWave.Push) < 0.01, "no jump at the edge");
+Check(DockGrid.For(30, 1420).Rows == 1 && DockGrid.For(40, 1420) is { Rows: 2, Columns: 20 }, "one row unless there are very many");
+Check(Enumerable.Range(1, 99).All(n => Enumerable.Range(0, n).All(i => Math.Abs(DockGrid.For(n, 1420).At(i).X) <= 710)), "every icon is within the notch");
+Console.WriteLine("ok");
+
+static void Check(bool isTrue, string what)
+{
+    if (!isTrue) throw new Exception("Failed: " + what);
+}
