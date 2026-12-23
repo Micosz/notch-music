@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -225,6 +226,8 @@ public partial class NotchWindow
     {
         _hasMenu = true;
         Native.TakeKeyboard(_handle);
+        // Taking the keyboard lifts the notch above everything, its own menu included
+        if (PresentationSource.FromVisual((Visual)sender) is HwndSource menu) Native.PutOnTop(menu.Handle);
     }
 
     private void OnMenuClosed(object sender, RoutedEventArgs e)
