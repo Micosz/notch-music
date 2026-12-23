@@ -1,4 +1,4 @@
-// Checks reading the YouTube Music queue and pages, and the name this Mac connects with. Run from the repo root:
+// Checks reading the YouTube Music queue and pages, the name this Mac connects with, and where the music plays. Run from the repo root:
 // swiftc -o /tmp/queue-check checks/queue-decoding/main.swift "boringNotch/MediaControllers/YouTube Music Controller/"YouTubeMusic{Models,Pages,Networking}.swift && /tmp/queue-check
 import Foundation
 
@@ -37,4 +37,29 @@ precondition(YouTubeMusicClientID.load(from: defaults, computer: "Renamed") == c
 defaults.removePersistentDomain(forName: suite)
 precondition(YouTubeMusicClientID.load(from: defaults, computer: "Mark’s Mac 1") != clientID, "every computer gets its own name")
 defaults.removePersistentDomain(forName: suite)
+
+precondition(["192.168.1.20", " MicIn.local ", "http://192.168.1.20:26538/", "MicIn:26538"].map(YouTubeMusicDevice.address(from:))
+    == ["192.168.1.20", "MicIn.local", "192.168.1.20", "MicIn"], "an address is read however it was typed")
+precondition(["", "my pc", "http://"].allSatisfy { YouTubeMusicDevice.address(from: $0) == nil }, "anything else is refused")
+
+let mac = YouTubeMusicDevice.configuration(from: defaults)
+precondition(!mac.isRemote && mac.baseURL == "http://localhost:26538", "without a PC everything stays on this Mac")
+defaults.set(true, forKey: YouTubeMusicDevice.playsOnPCKey)
+precondition(!YouTubeMusicDevice.configuration(from: defaults).isRemote, "the PC cannot be picked without its address")
+defaults.set("MicIn.local", forKey: YouTubeMusicDevice.addressKey)
+let pc = YouTubeMusicDevice.configuration(from: defaults)
+precondition(pc.isRemote && pc.baseURL == "http://MicIn.local:26538", "the choice is remembered")
+precondition(pc.allowedKey != mac.allowedKey, "each computer is allowed separately")
+defaults.removePersistentDomain(forName: suite)
+
+precondition(YouTubeMusicFailure(YouTubeMusicError.authenticationRequired) == .notAllowed)
+precondition(YouTubeMusicFailure(YouTubeMusicError.awaitingApproval) == .waiting)
+precondition(YouTubeMusicFailure(URLError(.timedOut)) == .unreachable && YouTubeMusicFailure(URLError(.cannotFindHost)) == .unreachable)
+precondition(YouTubeMusicFailure.unreachable.message(onPC: true).title == "ต่อคอมไม่ได้")
+precondition(YouTubeMusicFailure.notAllowed.message(onPC: true).title != "ต่อคอมไม่ได้", "a refusal is not called a lost connection")
+precondition(YouTubeMusicFailure.waiting.keepsTrying(onPC: true) && YouTubeMusicFailure.unreachable.keepsTrying(onPC: true))
+precondition(!YouTubeMusicFailure.notAllowed.keepsTrying(onPC: true), "a refusal is not followed by another question")
+precondition(!YouTubeMusicFailure.unreachable.keepsTrying(onPC: false))
+
+precondition(WebSocketURLBuilder.buildURL(from: pc.baseURL, token: "a.b-c")?.absoluteString == "ws://MicIn.local:26538/api/v1/ws?token=a.b-c")
 print("ok")

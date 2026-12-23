@@ -13,7 +13,7 @@ final class YouTubeMusicQueue: ObservableObject {
 
     enum Status: Equatable {
         case loading, ready
-        case failed(title: String, hint: String)
+        case failed(YouTubeMusicFailure)
     }
 
     @Published private(set) var status: Status = .loading
@@ -21,37 +21,98 @@ final class YouTubeMusicQueue: ObservableObject {
     @Published private(set) var currentID: Int?
     @Published private(set) var isPlaying = false
 
-    private let httpClient = YouTubeMusicHTTPClient(baseURL: YouTubeMusicConfiguration.default.baseURL)
-    private lazy var authManager = YouTubeMusicAuthManager(httpClient: httpClient)
+    /// The computer whose player this controls.
+    @Published private(set) var device: YouTubeMusicConfiguration
+    /// Whether that player has let this Mac in before.
+    @Published private(set) var isAllowed: Bool
+    /// Bumped by the connect button.
+    @Published private(set) var attempt = 0
+
+    private var httpClient: YouTubeMusicHTTPClient
+    private var authManager: YouTubeMusicAuthManager
     /// Bumped by every command so an answer requested before it is not shown after it.
     private var revision = 0
     /// The player empties its queue for a moment while it loads another one.
     private var isStarting = false
+    /// Since the notch was opened or the player was lost.
+    private var isFirstAnswer = true
 
-    static var isAppRunning: Bool {
-        NSWorkspace.shared.runningApplications.contains {
-            $0.bundleIdentifier == YouTubeMusicConfiguration.default.bundleIdentifier
+    private init() {
+        let device = YouTubeMusicDevice.configuration()
+        self.device = device
+        isAllowed = UserDefaults.standard.bool(forKey: device.allowedKey)
+        httpClient = YouTubeMusicHTTPClient(baseURL: device.baseURL)
+        authManager = .shared(for: device)
+    }
+
+    /// Whether there may be a player to ask. Another computer's apps cannot be seen from here.
+    var isAvailable: Bool {
+        device.isRemote || NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == device.bundleIdentifier }
+    }
+
+    /// Pressed by the user, so the player may ask whether to let this Mac in.
+    func connect() {
+        Task {
+            await authManager.askAgain()
+            attempt += 1
         }
     }
 
-    /// Set after the first success, so opening the notch never shows YouTube Music's approval prompt by surprise.
-    /// Not "youTubeMusicQueueConnected", which older versions set for a name that is no longer allowed.
-    static let connectedKey = "youTubeMusicAllowed"
+    /// Picks the computer that plays. The other one goes quiet, and neither starts by itself.
+    func playOnPC(_ isOnPC: Bool) {
+        UserDefaults.standard.set(isOnPC, forKey: YouTubeMusicDevice.playsOnPCKey)
+        followDevice()
+    }
 
-    /// Runs while Home is visible. Stops at the first failure: each new try may show an approval prompt.
+    /// Nil forgets the PC and goes back to this Mac.
+    func setPCAddress(_ address: String?) {
+        UserDefaults.standard.set(address, forKey: YouTubeMusicDevice.addressKey)
+        if address == nil { UserDefaults.standard.set(false, forKey: YouTubeMusicDevice.playsOnPCKey) }
+        followDevice()
+    }
+
+    private func followDevice() {
+        let next = YouTubeMusicDevice.configuration()
+        guard next != device else { return }
+        // Only with a saved approval, or the player would ask for one just to be paused
+        if isAllowed && isAvailable {
+            let (client, auth) = (httpClient, authManager)
+            Task { _ = try? await client.sendCommand(endpoint: "/pause", token: auth.authenticate()) }
+        }
+        device = next
+        isAllowed = UserDefaults.standard.bool(forKey: next.allowedKey)
+        httpClient = YouTubeMusicHTTPClient(baseURL: next.baseURL)
+        authManager = .shared(for: next)
+        revision += 1
+        (songs, currentID, isPlaying, status) = ([], nil, false, .loading)
+        attempt = 0
+        // Picking the PC is asking to connect to it
+        if next.isRemote { connect() }
+        NotificationCenter.default.post(name: .mediaControllerChanged, object: nil)
+    }
+
+    /// Runs while Home is visible. On this Mac it stops at the first failure: each new try may show an approval prompt.
     func poll() async {
         status = songs.isEmpty ? .loading : .ready
+        isFirstAnswer = true
         repeat {
             await refresh()
             try? await Task.sleep(for: .seconds(2))
-        } while !Task.isCancelled && status == .ready
+        } while !Task.isCancelled && keepsPolling
+        // So reopening the notch does not ask again; the button does
+        if !Task.isCancelled { attempt = 0 }
+    }
+
+    private var keepsPolling: Bool {
+        if case .failed(let failure) = status { failure.keepsTrying(onPC: device.isRemote) } else { true }
     }
 
     func play(_ song: YouTubeMusicSong) async {
+        let target = device
         currentID = song.id
         await send("/queue", method: "PATCH", body: ["index": song.id])
-        // Picking a song while paused should start it
-        if !isPlaying { await send("/play") }
+        // Picking a song while paused should start it, but not on a computer picked meanwhile
+        if !isPlaying && target == device { await send("/play") }
     }
 
     /// Replaces the queue, like pressing play on it in YouTube Music. Returns once the new queue is here.
@@ -72,9 +133,10 @@ final class YouTubeMusicQueue: ObservableObject {
         guard let videoID = song.videoID, videoID != currentVideoID else { return }
         guard currentID != nil else { return await start(videoID: videoID, playlistID: nil) }
         let count = songs.count
+        let target = device
         await send("/queue", body: ["videoId": videoID, "insertPosition": "INSERT_AFTER_CURRENT_VIDEO"])
         await refresh { self.songs.count > count }
-        guard songs.count > count, let current = songs.firstIndex(where: { $0.id == currentID }),
+        guard target == device, songs.count > count, let current = songs.firstIndex(where: { $0.id == currentID }),
               songs.indices.contains(current + 1) else { return }
         await play(songs[current + 1])
     }
@@ -83,7 +145,7 @@ final class YouTubeMusicQueue: ObservableObject {
 
     /// Runs a request with the saved approval. Pages use it to load themselves.
     func load<T>(_ request: (YouTubeMusicHTTPClient, String) async throws -> T) async throws -> T {
-        try await withToken { try await request(self.httpClient, $0) }
+        try await withToken(request)
     }
 
     /// The player answers before it has changed its queue, so look again for a few seconds.
@@ -96,23 +158,24 @@ final class YouTubeMusicQueue: ObservableObject {
 
     private func send(_ endpoint: String, method: String = "POST", body: (any Codable & Sendable)? = nil) async {
         revision += 1
+        let target = device
         do {
-            _ = try await withToken { try await self.httpClient.sendCommand(endpoint: endpoint, method: method, body: body, token: $0) }
+            _ = try await withToken { try await $0.sendCommand(endpoint: endpoint, method: method, body: body, token: $1) }
             // The player needs a moment before it reports the new song
             try? await Task.sleep(for: .milliseconds(400))
             await refresh()
         } catch {
-            fail(with: error)
+            if target == device { fail(with: error) }
         }
     }
 
     private func refresh() async {
         let startedAt = revision
         do {
-            let (newSongs, playing) = try await withToken { token in
-                let songs = try await self.httpClient.getQueue(token: token)
+            let (newSongs, playing) = try await withToken { client, token in
+                let songs = try await client.getQueue(token: token)
                 // No song loaded answers with an empty body, which is simply "not playing"
-                let song = try? await self.httpClient.getPlaybackInfo(token: token)
+                let song = try? await client.getPlaybackInfo(token: token)
                 return (songs, song.map { !$0.isPaused } ?? false)
             }
             guard startedAt == revision, !Task.isCancelled, !(isStarting && newSongs.isEmpty) else { return }
@@ -120,38 +183,45 @@ final class YouTubeMusicQueue: ObservableObject {
             currentID = newSongs.first(where: \.isCurrent)?.id
             isPlaying = playing
             status = .ready
-            if !UserDefaults.standard.bool(forKey: Self.connectedKey) {
-                UserDefaults.standard.set(true, forKey: Self.connectedKey)
+            if !isAllowed {
+                setAllowed(true)
                 // Lets the music manager start listening to the player as well
                 NotificationCenter.default.post(name: .mediaControllerChanged, object: nil)
+            } else if isFirstAnswer {
+                // It may still be waiting to try again
+                NotificationCenter.default.post(name: .youTubeMusicCameBack, object: nil)
             }
+            isFirstAnswer = false
         } catch {
-            fail(with: error)
+            if startedAt == revision { fail(with: error) }
         }
     }
 
-    private func withToken<T>(_ request: (String) async throws -> T) async throws -> T {
+    private func withToken<T>(_ request: (YouTubeMusicHTTPClient, String) async throws -> T) async throws -> T {
+        // Both of the same computer, also when another is picked meanwhile
+        let (httpClient, authManager) = (httpClient, authManager)
         let hadToken = await authManager.currentToken != nil
         do {
-            return try await request(authManager.authenticate())
+            return try await request(httpClient, authManager.authenticate())
         } catch YouTubeMusicError.authenticationRequired where hadToken {
             // The saved token expired. A denied prompt has no saved token, so it is not asked twice.
             await authManager.invalidateToken()
-            return try await request(authManager.authenticate())
+            return try await request(httpClient, authManager.authenticate())
         }
+    }
+
+    private func setAllowed(_ allowed: Bool) {
+        UserDefaults.standard.set(allowed, forKey: device.allowedKey)
+        if isAllowed != allowed { isAllowed = allowed }
     }
 
     private func fail(with error: Error) {
         guard !Task.isCancelled else { return }
         NSLog("[YouTubeMusicQueue] \(error)")
-        if case YouTubeMusicError.authenticationRequired = error {
-            UserDefaults.standard.set(false, forKey: Self.connectedKey)
-            status = .failed(title: "ยังไม่ได้รับอนุญาต", hint: "กดลองใหม่ แล้วเลือกอนุญาตในหน้าต่างของ YouTube Music")
-        } else if (error as? URLError)?.code == .timedOut {
-            status = .failed(title: "กำลังรอคำตอบจาก YouTube Music", hint: "กดอนุญาตในหน้าต่างที่ขึ้นมา แล้วกดลองใหม่")
-        } else {
-            status = .failed(title: "เชื่อมต่อ YouTube Music ไม่ได้", hint: "เปิด Plugins → API Server ในแอป YouTube Music")
-        }
+        isFirstAnswer = true
+        let failure = YouTubeMusicFailure(error)
+        if failure == .notAllowed { setAllowed(false) }
+        status = .failed(failure)
     }
 }
 
@@ -162,10 +232,8 @@ struct QueueHomeView<Content: View>: View {
 
     @EnvironmentObject private var vm: BoringViewModel
     @ObservedObject private var queue = YouTubeMusicQueue.shared
-    @AppStorage(YouTubeMusicQueue.connectedKey) private var isConnected = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var covers
-    @State private var attempt = 0
     @State private var isExpanded = false
     /// The covers rise once per opening. Coming back from the queue they fly instead.
     @State private var hasArrived = false
@@ -176,7 +244,7 @@ struct QueueHomeView<Content: View>: View {
     private var hasSongs: Bool { queue.status == .ready && !queue.songs.isEmpty }
 
     var body: some View {
-        let isRunning = YouTubeMusicQueue.isAppRunning
+        let isRunning = queue.isAvailable
         let showsPage = isExpanded && isRunning && hasSongs
         ZStack {
             if showsPage {
@@ -203,19 +271,21 @@ struct QueueHomeView<Content: View>: View {
         }
         // Comes after the next page has appeared, and the apps page has set its own size by then
         .onDisappear { if BoringViewCoordinator.shared.currentView != .dock { vm.resize(to: openNotchSize) } }
-        .task(id: attempt) {
-            if isRunning && (isConnected || attempt > 0) { await queue.poll() }
+        .task(id: "\(queue.attempt) \(queue.device.baseURL)") {
+            if isRunning && (queue.isAllowed || queue.attempt > 0) { await queue.poll() }
         }
     }
 
     private var animation: Animation { reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.48, dampingFraction: 0.74) }
     private var isFailed: Bool { if case .failed = queue.status { true } else { false } }
-    private var showsSide: Bool { hasSongs || isFailed || (!isConnected && attempt == 0) }
+    private var showsSide: Bool { hasSongs || isFailed || (!queue.isAllowed && queue.attempt == 0) }
 
     @ViewBuilder
     private var side: some View {
-        if case .failed(let title, let hint) = queue.status {
-            message(title, hint, button: "ลองใหม่")
+        if case .failed(let failure) = queue.status {
+            let (title, hint) = failure.message(onPC: queue.device.isRemote)
+            // While it goes on trying by itself there is nothing to press
+            message(title, hint, button: failure.keepsTrying(onPC: queue.device.isRemote) ? nil : "ลองใหม่")
         } else if hasSongs {
             QueueCoverGrid(namespace: covers, arrives: !hasArrived) { setExpanded(true, after: 0) }
                 // A short wait, so just passing over the covers does not open the queue
@@ -248,11 +318,16 @@ struct QueueHomeView<Content: View>: View {
         }
     }
 
-    private func message(_ title: String, _ hint: String, button: String) -> some View {
+    private func message(_ title: String, _ hint: String, button: String?) -> some View {
         VStack(spacing: 6) {
             Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
             Text(hint).font(.system(size: 11)).foregroundStyle(.white.opacity(0.65))
-            Button(button) { attempt += 1 }.controlSize(.small).padding(.top, 2)
+            HStack(spacing: 6) {
+                if let button { Button(button) { queue.connect() } }
+                if queue.device.isRemote { Button("เล่นที่ Mac") { queue.playOnPC(false) } }
+            }
+            .controlSize(.small)
+            .padding(.top, 2)
         }
         .multilineTextAlignment(.center)
         .frame(width: QueueCoverGrid.width)

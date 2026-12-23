@@ -26,8 +26,16 @@ final class YouTubeMusicHTTPClient: ObservableObject {
         self.session = URLSession(configuration: config)
     }
     
+    /// Fails unless the player answers. Any answer will do, also a refusal.
+    func ping() async throws {
+        guard let url = URL(string: "\(baseURL)/api/v1/song") else { throw YouTubeMusicError.invalidURL }
+        _ = try await session.data(for: URLRequest(url: url, timeoutInterval: 3))
+    }
+
     // MARK: - Authentication
     func authenticate() async throws -> String {
+        // Tells a computer that is off from one that is waiting for someone to press Allow
+        try await ping()
         guard let url = URL(string: "\(baseURL)/auth/\(YouTubeMusicClientID.current)") else {
             throw YouTubeMusicError.invalidURL
         }
@@ -35,7 +43,18 @@ final class YouTubeMusicHTTPClient: ObservableObject {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
 
-        let (data, response) = try await session.data(for: request)
+        // The answer comes once someone presses a button in YouTube Music
+        let patient = URLSessionConfiguration.ephemeral
+        patient.timeoutIntervalForRequest = 300
+        let patientSession = URLSession(configuration: patient)
+        defer { patientSession.finishTasksAndInvalidate() }
+
+        let (data, response): (Data, URLResponse)
+        do {
+            (data, response) = try await patientSession.data(for: request)
+        } catch let error as URLError where error.code == .timedOut {
+            throw YouTubeMusicError.awaitingApproval
+        }
         try validateResponse(response)
 
         let authResponse: AuthResponse = try Self.decoder.decode(AuthResponse.self, from: data)
@@ -154,6 +173,8 @@ actor YouTubeMusicWebSocketClient {
     private let onMessage: @Sendable (Data) async -> Void
     private let onDisconnect: @Sendable () async -> Void
     
+    private var lastHeard = Date.distantPast
+    
     var isConnected: Bool { task != nil }
     
     init(
@@ -166,18 +187,33 @@ actor YouTubeMusicWebSocketClient {
         self.session = session
     }
     
-    func connect(to url: URL, with token: String) async throws {
+    func connect(to url: URL) async {
         await disconnect()
         
-        var request = URLRequest(url: url)
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        
-        let newTask = session.webSocketTask(with: request)
+        let newTask = session.webSocketTask(with: url)
         task = newTask
         newTask.resume()
         
         Task { await listenForMessages() }
+        Task { await keepAlive(newTask) }
     }
+
+    /// A computer that loses power or sleeps never says goodbye, so the connection looks open for ever.
+    private func keepAlive(_ current: URLSessionWebSocketTask) async {
+        while true {
+            try? await Task.sleep(for: .seconds(15))
+            guard task === current else { return }
+            let asked = Date()
+            current.sendPing { error in
+                if error == nil { Task { await self.heard() } }
+            }
+            try? await Task.sleep(for: .seconds(5))
+            guard task === current else { return }
+            if lastHeard < asked { current.cancel(with: .goingAway, reason: nil) }
+        }
+    }
+
+    private func heard() { lastHeard = Date() }
     
     func disconnect() async {
         task?.cancel(with: .goingAway, reason: nil)
@@ -201,6 +237,7 @@ actor YouTubeMusicWebSocketClient {
                     continue
                 }
                 
+                heard()
                 await onMessage(data)
             } catch {
                 break
@@ -213,7 +250,8 @@ actor YouTubeMusicWebSocketClient {
 
 // MARK: - WebSocket URL Helper
 struct WebSocketURLBuilder {
-    static func buildURL(from baseURL: String) -> URL? {
+    /// The player reads the token from the address only.
+    static func buildURL(from baseURL: String, token: String) -> URL? {
         guard var components = URLComponents(string: baseURL) else { return nil }
 
         switch components.scheme {
@@ -226,6 +264,7 @@ struct WebSocketURLBuilder {
         }
 
         components.path = "/api/v1/ws"
+        components.queryItems = [URLQueryItem(name: "token", value: token)]
         return components.url
     }
 }
@@ -236,6 +275,7 @@ enum YouTubeMusicError: Error, LocalizedError, Sendable {
     case invalidResponse
     case httpError(Int)
     case authenticationRequired
+    case awaitingApproval
     case webSocketNotConnected
     case encodingFailed
     case decodingFailed
@@ -250,12 +290,41 @@ enum YouTubeMusicError: Error, LocalizedError, Sendable {
             return "HTTP error: \(code)"
         case .authenticationRequired:
             return "Authentication required"
+        case .awaitingApproval:
+            return "Waiting for approval in YouTube Music"
         case .webSocketNotConnected:
             return "WebSocket not connected"
         case .encodingFailed:
             return "Failed to encode data"
         case .decodingFailed:
             return "Failed to decode data"
+        }
+    }
+}
+
+/// Why the player cannot be used, as shown in the notch.
+enum YouTubeMusicFailure: Equatable {
+    case notAllowed, waiting, unreachable
+
+    init(_ error: Error) {
+        self = switch error {
+        case YouTubeMusicError.authenticationRequired: .notAllowed
+        case YouTubeMusicError.awaitingApproval: .waiting
+        default: .unreachable
+        }
+    }
+
+    /// The PC comes back by itself. After a refusal each new try would show the question again.
+    func keepsTrying(onPC: Bool) -> Bool { onPC && self != .notAllowed }
+
+    func message(onPC: Bool) -> (title: String, hint: String) {
+        switch self {
+        case .notAllowed where onPC: ("คอมยังไม่อนุญาต", "กดลองใหม่ แล้วไปกดอนุญาตที่คอม")
+        case .notAllowed: ("ยังไม่ได้รับอนุญาต", "กดลองใหม่ แล้วเลือกอนุญาตในหน้าต่างของ YouTube Music")
+        case .waiting where onPC: ("รอคอมอนุญาต", "กดอนุญาตในหน้าต่างของ YouTube Music ที่คอม")
+        case .waiting: ("กำลังรอคำตอบจาก YouTube Music", "กดอนุญาตในหน้าต่างที่ขึ้นมา แล้วกดลองใหม่")
+        case .unreachable where onPC: ("ต่อคอมไม่ได้", "เช็คว่าคอมเปิดอยู่ ใช้เน็ตบ้านเดียวกัน และ Mac เปิดสิทธิ์ Local Network ให้ notch แล้ว")
+        case .unreachable: ("เชื่อมต่อ YouTube Music ไม่ได้", "เปิด Plugins → API Server ในแอป YouTube Music")
         }
     }
 }

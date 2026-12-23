@@ -39,6 +39,8 @@ enum HideNotchOption: String, Defaults.Serializable {
 // Define notification names at file scope
 extension Notification.Name {
     static let mediaControllerChanged = Notification.Name("mediaControllerChanged")
+    /// The player on the PC answers again.
+    static let youTubeMusicCameBack = Notification.Name("youTubeMusicCameBack")
 }
 
 // Media controller types for selection in settings

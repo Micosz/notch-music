@@ -74,7 +74,9 @@ dotnet run --project windows -c Release
 
 ### เปิดให้ Mac สั่งเพลงที่คอม
 
-ปุ่มเลือกเครื่องใน notch บน Mac ยังไม่มี ([แผนงาน](https://github.com/Micosz/notch-music/issues/16)) ส่วนฝั่งคอมตั้งไว้ก่อนได้ ต้องใช้ YouTube Music และ notch จาก repo นี้รุ่นที่แต่ละเครื่องมีชื่อของตัวเอง
+notch บน Mac เลือกได้ว่าจะให้เพลงดังที่ Mac หรือที่คอม Windows ในเน็ตบ้านเดียวกัน ทั้งสองเครื่องต้องใช้ YouTube Music และ notch จาก repo นี้รุ่นเดียวกัน
+
+ที่คอม
 
 1. ใน **Settings → Network & internet** ของ Windows ตั้งเน็ตบ้านเป็น **Private network**
 2. เปิด PowerShell แบบ Run as administrator แล้วเปิด port ให้เฉพาะเครื่องในเน็ตบ้าน
@@ -84,6 +86,13 @@ dotnet run --project windows -c Release
    ```
 
 3. ใน YouTube Music เปิด **Plugins → API Server** ตั้ง Hostname เป็น `0.0.0.0` และ **Authorization strategy** เป็น **Authorize at first request** เท่านั้น ถ้า Windows ถามเรื่อง firewall ให้เลือกเฉพาะ Private
+
+ที่ Mac
+
+1. ใน **Settings → Media** ของ Boring Notch ใส่ชื่อหรือ IP ของคอม (ดู IP ได้จากคำสั่ง `ipconfig` ที่คอม) แล้วกดบันทึก
+2. เปิด notch กดปุ่มรูปแล็ปท็อปมุมขวาบน เมื่อ macOS ถามเรื่องเครือข่ายในบ้านให้อนุญาต แล้วไปกดอนุญาตที่คอมหนึ่งครั้ง
+
+ปุ่มเป็นรูปจอเมื่อกำลังคุมคอม กดซ้ำเพื่อกลับมาเล่นที่ Mac สลับแล้ว YouTube Music ของอีกเครื่องจะหยุด (แอปเพลงอื่นไม่ถูกหยุด) และไม่มีเครื่องไหนเริ่มเล่นเอง ถ้าขึ้นว่าต่อคอมไม่ได้ทั้งที่คอมเปิดอยู่ ให้เช็ค **System Settings → Privacy & Security → Local Network** บน Mac และ IP ของคอมซึ่งอาจเปลี่ยนได้
 
 notch บนคอมใช้ได้เหมือนเดิม เครื่องที่ไม่เคยกดอนุญาตจะสั่งเพลงไม่ได้ เลิกใช้เมื่อไหร่ให้ตั้ง Hostname กลับเป็น `127.0.0.1` แล้วรัน `Remove-NetFirewallRule -DisplayName "notch-music"`
 

@@ -8,7 +8,7 @@
 import Foundation
 
 // MARK: - Configuration
-struct YouTubeMusicConfiguration: Sendable {
+struct YouTubeMusicConfiguration: Equatable, Sendable {
     let baseURL: String
     let bundleIdentifier: String
     let reconnectDelay: ClosedRange<TimeInterval>
@@ -20,6 +20,40 @@ struct YouTubeMusicConfiguration: Sendable {
         reconnectDelay: 1...60,
         updateInterval: 2.0
     )
+
+    /// Whether the player is on another computer.
+    var isRemote: Bool { baseURL != Self.default.baseURL }
+
+    /// Set after the first success, so opening the notch never shows YouTube Music's approval prompt by surprise.
+    /// Not "youTubeMusicQueueConnected", which older versions set for a name that is no longer allowed.
+    var allowedKey: String { isRemote ? "youTubeMusicAllowed \(baseURL)" : "youTubeMusicAllowed" }
+}
+
+// MARK: - Where the music plays
+/// This Mac, or a PC on the home network. The media controller and the queue both follow it.
+enum YouTubeMusicDevice {
+    static let addressKey = "youTubeMusicPCAddress"
+    static let playsOnPCKey = "youTubeMusicPlaysOnPC"
+
+    static func configuration(from defaults: UserDefaults = .standard) -> YouTubeMusicConfiguration {
+        let mac = YouTubeMusicConfiguration.default
+        guard defaults.bool(forKey: playsOnPCKey), let address = defaults.string(forKey: addressKey) else { return mac }
+        return YouTubeMusicConfiguration(
+            baseURL: "http://\(address):26538",
+            bundleIdentifier: mac.bundleIdentifier,
+            reconnectDelay: mac.reconnectDelay,
+            updateInterval: mac.updateInterval
+        )
+    }
+
+    /// The name or IP address in what was typed, which may be a whole web address.
+    static func address(from typed: String) -> String? {
+        let text = typed.trimmingCharacters(in: .whitespaces)
+        guard let host = URLComponents(string: text.contains("://") ? text : "http://" + text)?.host, !host.isEmpty,
+              host.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "-") })
+        else { return nil }
+        return host
+    }
 }
 
 // MARK: - Client name

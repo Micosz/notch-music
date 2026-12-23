@@ -27,6 +27,8 @@ class MusicManager: ObservableObject {
 
     // Active controller
     private var activeController: (any MediaControllerProtocol)?
+    /// Kept to end its connection when it is replaced, also while another app is shown.
+    private var youTubeMusic: YouTubeMusicController?
 
     // Published properties for UI
     @Published var songTitle: String = "I'm Handsome"
@@ -108,8 +110,28 @@ class MusicManager: ObservableObject {
     }
 
     // MARK: - Setup Methods
+    private func createYouTubeMusic(_ configuration: YouTubeMusicConfiguration = .default, connects: Bool = true) -> YouTubeMusicController {
+        youTubeMusic?.stop()
+        let controller = YouTubeMusicController(configuration: configuration, connects: connects)
+        youTubeMusic = controller
+        return controller
+    }
+
+    private func observe(_ controller: any MediaControllerProtocol) {
+        controller.playbackStatePublisher
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] state in
+                guard let self = self,
+                      self.activeController === controller else { return }
+                self.updateFromPlaybackState(state)
+            }
+            .store(in: &controllerCancellables)
+    }
+
     private func createController(for type: MediaControllerType) -> (any MediaControllerProtocol)? {
         // Cleanup previous controller
+        youTubeMusic?.stop()
+        youTubeMusic = nil
         if activeController != nil {
             controllerCancellables.removeAll()
             activeController = nil
@@ -130,25 +152,27 @@ class MusicManager: ObservableObject {
         case .spotify:
             newController = SpotifyController()
         case .youtubeMusic:
-            newController = YouTubeMusicController()
+            newController = createYouTubeMusic()
         }
 
         // Set up state observation for the new controller
-        if let controller = newController {
-            controller.playbackStatePublisher
-                .receive(on: DispatchQueue.main)
-                .sink { [weak self] state in
-                    guard let self = self,
-                          self.activeController === controller else { return }
-                    self.updateFromPlaybackState(state)
-                }
-                .store(in: &controllerCancellables)
-        }
+        if let controller = newController { observe(controller) }
 
         return newController
     }
 
     private func setActiveControllerBasedOnPreference() {
+        // The PC is always shown once picked, whatever plays on this Mac
+        let device = YouTubeMusicDevice.configuration()
+        if device.isRemote {
+            controllerCancellables.removeAll()
+            // Not before the PC has allowed this Mac, as connecting would show the question there
+            let controller = createYouTubeMusic(device, connects: UserDefaults.standard.bool(forKey: device.allowedKey))
+            observe(controller)
+            setActiveController(controller)
+            return
+        }
+
         let preferredType = Defaults[.mediaController]
         print("Preferred Media Controller: \(preferredType)")
 
@@ -160,7 +184,7 @@ class MusicManager: ObservableObject {
         if let controller = createController(for: controllerType) {
             setActiveController(controller)
             // Not before the user has approved the notch in YouTube Music, as connecting would show its prompt
-            if controllerType == .nowPlaying, UserDefaults.standard.bool(forKey: YouTubeMusicQueue.connectedKey) {
+            if controllerType == .nowPlaying, UserDefaults.standard.bool(forKey: device.allowedKey) {
                 preferYouTubeMusic(over: controller)
             }
         } else if controllerType != .appleMusic, let fallbackController = createController(for: .appleMusic) {
@@ -172,7 +196,7 @@ class MusicManager: ObservableObject {
     /// macOS reports only one app, usually the latest to make a sound. This listens to YouTube Music
     /// as well, so other sounds do not replace a song that is still playing.
     private func preferYouTubeMusic(over system: any MediaControllerProtocol) {
-        let youTubeMusic = YouTubeMusicController()
+        let youTubeMusic = createYouTubeMusic()
         // Going silent counts only after a second, so the gap between two songs does not switch apps
         let isAudible = youTubeMusic.playbackStatePublisher
             .map { $0.isPlaying && $0.volume > 0 }
@@ -210,6 +234,7 @@ class MusicManager: ObservableObject {
         activeController = controller
         
         self.canFavoriteTrack = controller.supportsFavorite
+        self.volumeControlSupported = controller.supportsVolumeControl
 
         // Get current state from active controller
         forceUpdate()
@@ -694,6 +719,8 @@ class MusicManager: ObservableObject {
         }
     }
     func openMusicApp() {
+        // The song is playing in the PC's app, not in this Mac's
+        guard !YouTubeMusicDevice.configuration().isRemote else { return }
         guard let bundleID = bundleIdentifier else {
             print("Error: appBundleIdentifier is nil")
             return
