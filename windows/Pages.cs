@@ -4,9 +4,12 @@ using System.Text.RegularExpressions;
 namespace NotchMusic;
 
 /// A card on the "listen again" shelf: a song, album, playlist or artist.
-public record Pick(string Title, string Subtitle, string? Cover, string? VideoId, string? PlaylistId, string? Params, string? ArtistId)
+/// <param name="ListId">The page with the songs of an album or playlist.</param>
+public record Pick(string Title, string Subtitle, string? Cover, string? VideoId, string? PlaylistId, string? Params, string? ArtistId, string? ListId = null)
 {
     public bool IsArtist => ArtistId != null;
+    /// Opens a page instead of playing.
+    public bool IsPage => ArtistId != null || ListId != null;
 }
 
 public record Artist(string Id, string Name, string? Cover);
@@ -56,11 +59,29 @@ public static partial class Pages
             if (target.ValueKind == JsonValueKind.Undefined) target = play.At("watchPlaylistEndpoint");
             var canPlay = target.ValueKind != JsonValueKind.Undefined;
             var artist = canPlay ? null : card.At("navigationEndpoint").ArtistId();
+            // "VL" playlists and "MPRE" albums. Mixes and podcasts have no list of songs to read, so those still play
+            var list = card.At("navigationEndpoint", "browseEndpoint", "browseId").String() is { } id
+                && (id.StartsWith("VL", StringComparison.Ordinal) || id.StartsWith("MPRE", StringComparison.Ordinal)) ? id : null;
             if (!canPlay && artist == null) continue;
             picks.Add(new Pick(card.At("title").Text(), card.At("subtitle").Text(), card.At("thumbnailRenderer").Cover(),
-                target.At("videoId").String(), target.At("playlistId").String(), target.At("params").String(), artist));
+                target.At("videoId").String(), target.At("playlistId").String(), target.At("params").String(), artist, list));
         }
         return picks;
+    }
+
+    /// The songs of an album or playlist. Album rows leave out what they all share.
+    public static List<Song> List(JsonElement page, Pick pick)
+    {
+        var shelf = page.First("musicPlaylistShelfRenderer");
+        if (shelf.ValueKind == JsonValueKind.Undefined) shelf = page.First("musicShelfRenderer");
+        var by = page.First("musicResponsiveHeaderRenderer").At("straplineTextOne");
+        return [.. Songs(shelf).Select(s => s with
+        {
+            Artist = s.Artist == "" ? by.Text() : s.Artist,
+            ArtistId = s.Artist == "" ? by.ArtistId() : s.ArtistId,
+            Cover = s.Cover ?? pick.Cover,
+            PlaylistId = s.PlaylistId ?? pick.PlaylistId,
+        })];
     }
 
     /// An artist page's popular songs, and where their full list is.

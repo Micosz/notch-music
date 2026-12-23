@@ -23,13 +23,22 @@ var page = System.Text.Json.JsonDocument.Parse("""
   {"musicCarouselShelfRenderer":{"header":{},"contents":[]}},
   {"musicCarouselShelfRenderer":{"header":{"h":{"strapline":{"runs":[{"text":"Me"}]}}},"contents":[
     {"musicTwoRowItemRenderer":{"title":{"runs":[{"text":"Mix"}]},"thumbnailOverlay":{"o":{"playNavigationEndpoint":{"watchPlaylistEndpoint":{"playlistId":"RD","params":"p"}}}}}},
+    {"musicTwoRowItemRenderer":{"title":{"runs":[{"text":"Mine"}]},"navigationEndpoint":{"browseEndpoint":{"browseId":"VLPL1"}},"thumbnailOverlay":{"o":{"playNavigationEndpoint":{"watchPlaylistEndpoint":{"playlistId":"PL1"}}}}}},
     {"musicTwoRowItemRenderer":{"title":{"runs":[{"text":"Someone"}]},"navigationEndpoint":{"browseEndpoint":{"browseId":"UC1"}}}},
     {"musicTwoRowItemRenderer":{"title":{"runs":[{"text":"Neither"}]}}}]}}
 ]}
 """).RootElement;
 Check(Pages.Songs(page).SequenceEqual([new Song(0, "Song", "Someone", "3:27", null, false, false, "v1", "UC1", "PL")]), "a search row is read");
 Check(Pages.TopArtist(page) == new Artist("UC1", "Someone", null), "the top artist is read");
-Check(Pages.ListenAgain(page).SequenceEqual([new Pick("Mix", "", null, null, "RD", "p", null), new Pick("Someone", "", null, null, null, null, "UC1")]), "the account's own shelf is read");
+Check(Pages.ListenAgain(page).SequenceEqual([new Pick("Mix", "", null, null, "RD", "p", null), new Pick("Mine", "", null, null, "PL1", null, null, "VLPL1"), new Pick("Someone", "", null, null, null, null, "UC1")]), "the account's own shelf is read");
+
+var album = System.Text.Json.JsonDocument.Parse("""
+{"header":{"musicResponsiveHeaderRenderer":{"straplineTextOne":{"runs":[{"text":"Band","navigationEndpoint":{"browseEndpoint":{"browseId":"UC2"}}}]}}},
+ "tracks":{"musicShelfRenderer":{"contents":[{"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"v2"},
+   "flexColumns":[{"x":{"text":{"runs":[{"text":"Intro"}]}}},{"x":{"text":{}}}],"fixedColumns":[{"x":{"text":{"runs":[{"text":"1:03"}]}}}]}}]}},
+ "more":{"musicShelfRenderer":{"contents":[]}}}
+""").RootElement;
+Check(Pages.List(album, new Pick("Album", "", "art", "v2", "OL", null, null, "MPRE1")).SequenceEqual([new Song(0, "Intro", "Band", "1:03", "art", false, false, "v2", "UC2", "OL")]), "an album's songs get its artist and cover");
 
 static (string, AppItem) Link(string file, string target = "", string arguments = "") => (file, new AppItem(file, System.IO.Path.GetFileNameWithoutExtension(file), null, target, arguments));
 var apps = AppList.Arrange([

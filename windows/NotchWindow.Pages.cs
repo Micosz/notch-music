@@ -23,8 +23,11 @@ public partial class NotchWindow
     private static List<Pick> _lastPicks = [];
 
     private Tab _tab = Tab.Queue;
-    /// The page an artist was opened from.
+    /// The page an artist, album or playlist was opened from.
     private Tab _railTab = Tab.Queue;
+    /// The album or playlist that is open, also while an artist opened from it is shown.
+    private Pick? _list;
+    private bool _showsList;
     private readonly DispatcherTimer _railHover = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private Tab _railTarget;
     private readonly DispatcherTimer _searchPause = new() { Interval = TimeSpan.FromMilliseconds(350) };
@@ -55,14 +58,17 @@ public partial class NotchWindow
 
     private void OnRailLeave(object sender, MouseEventArgs e) => _railHover.Stop();
     private void OnRailClick(object sender, RoutedEventArgs e) { _railHover.Stop(); ShowTab(Enum.Parse<Tab>((string)((FrameworkElement)sender).Tag)); }
-    private void OnBack(object sender, RoutedEventArgs e) => ShowTab(_railTab);
+    private void OnBack(object sender, RoutedEventArgs e)
+    {
+        if (_list != null && !_showsList) _ = OpenList(_list); else ShowTab(_railTab);
+    }
 
     private void ShowTab(Tab tab, bool drifts = true)
     {
         if (tab == _tab && drifts) return;
         var from = tab > _tab ? 40 : -40;
         _tab = tab;
-        if (tab != Tab.Artist) _railTab = tab;
+        if (tab != Tab.Artist) (_railTab, _list) = (tab, null);
         _visit++;
         Swap(QueuePage, tab == Tab.Queue, drifts, 0, tab == Tab.Queue ? from : -from);
         Swap(AgainPage, tab == Tab.Again, drifts, 0, tab == Tab.Again ? from : -from);
@@ -123,23 +129,44 @@ public partial class NotchWindow
     {
         if ((sender as FrameworkElement)?.DataContext is not Pick pick) return;
         if (pick.ArtistId != null) _ = OpenArtist(new Artist(pick.ArtistId, pick.Title, pick.Cover));
+        else if (pick.ListId != null) _ = OpenList(pick);
         else _ = PlayNew(() => _queue.Watch(pick.VideoId, pick.PlaylistId, pick.Params));
     }
 
-    // ---- Artist
+    // ---- Artist, album or playlist
 
-    private async Task OpenArtist(Artist artist)
+    private Task OpenArtist(Artist artist)
     {
-        ArtistName.Text = artist.Name;
+        _showsList = false;
+        return OpenSongs(artist.Name, () => _queue.PopularSongs(artist.Id), "ไม่มีเพลงยอดนิยม");
+    }
+
+    private Task OpenList(Pick list)
+    {
+        _list = list;
+        _showsList = true;
+        return OpenSongs(list.Title, () => _queue.ListSongs(list), "ไม่มีรายชื่อเพลงให้ดู");
+    }
+
+    private async Task OpenSongs(string name, Func<Task<List<Song>>> request, string ifNone)
+    {
+        ArtistName.Text = name;
+        PopularLabel.Visibility = _showsList ? Visibility.Collapsed : Visibility.Visible;
+        PlayAll.Visibility = _showsList ? Visibility.Visible : Visibility.Collapsed;
         ArtistSongs.ItemsSource = null;
         ArtistList.JumpTo(0);
         ShowTab(Tab.Artist);
         Note(null, isLoading: true);
-        var songs = await Load(() => _queue.PopularSongs(artist.Id));
+        var songs = await Load(request);
         if (songs == null) return;
         ArtistSongs.ItemsSource = songs;
         ArriveItems(ArtistSongs);
-        if (songs.Count == 0) Note("ไม่มีเพลงยอดนิยม");
+        if (songs.Count == 0) Note(ifNone);
+    }
+
+    private void OnPlayAll(object sender, RoutedEventArgs e)
+    {
+        if (_list is { } list) _ = PlayNew(() => _queue.Watch(list.VideoId, list.PlaylistId, list.Params));
     }
 
     private void OnArtist(object sender, MouseButtonEventArgs e)

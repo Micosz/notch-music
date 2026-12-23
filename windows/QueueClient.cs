@@ -67,6 +67,9 @@ public class QueueClient
 
     public Task<List<Pick>> ListenAgain() => Fetch("/browse", Pages.ListenAgain, ("browseId", "FEmusic_home"));
 
+    /// The first hundred at most, which is how many come in one answer.
+    public Task<List<Song>> ListSongs(Pick list) => Fetch("/browse", page => Pages.List(page, list), ("browseId", list.ListId));
+
     public async Task<(Artist? Artist, List<Song> Songs)> Search(string query)
     {
         await _oneSearch.WaitAsync();
