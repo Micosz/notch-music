@@ -32,7 +32,7 @@ let suite = "queue-decoding-check"
 let defaults = UserDefaults(suiteName: suite)!
 defaults.removePersistentDomain(forName: suite)
 let clientID = YouTubeMusicClientID.load(from: defaults, computer: "Mark’s Mac บ้าน/1")
-precondition(clientID.wholeMatch(of: /boringNotch-MarksMac1-[0-9A-F-]{36}/) != nil, "the name says which computer it is and is safe in an address")
+precondition(clientID.wholeMatch(of: #/boringNotch-MarksMac1-[0-9A-F-]{36}/#) != nil, "the name says which computer it is and is safe in an address")
 precondition(YouTubeMusicClientID.load(from: defaults, computer: "Renamed") == clientID, "the name is kept")
 defaults.removePersistentDomain(forName: suite)
 precondition(YouTubeMusicClientID.load(from: defaults, computer: "Mark’s Mac 1") != clientID, "every computer gets its own name")
