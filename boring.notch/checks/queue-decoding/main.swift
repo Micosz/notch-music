@@ -1,4 +1,4 @@
-// Checks reading the YouTube Music queue and pages. Run from the repo root:
+// Checks reading the YouTube Music queue and pages, and the name this Mac connects with. Run from the repo root:
 // swiftc -o /tmp/queue-check checks/queue-decoding/main.swift "boringNotch/MediaControllers/YouTube Music Controller/"YouTubeMusic{Models,Pages,Networking}.swift && /tmp/queue-check
 import Foundation
 
@@ -27,4 +27,14 @@ let rows = try YouTubeMusicPage(Data(#"{"a":{"b":[\#(found),{"musicResponsiveLis
 precondition(rows.map(\.title) == ["One", "Two"] && rows.map(\.videoID) == ["v1", "v2"])
 precondition(rows.map(\.length) == ["1:03:27", "4:02"] && rows.map(\.artist) == ["A", "A"] && rows.map(\.artistID) == ["UC1", "UC1"])
 precondition(rows[0].plays == "34M" && rows[1].playlistID == "P")
+
+let suite = "queue-decoding-check"
+let defaults = UserDefaults(suiteName: suite)!
+defaults.removePersistentDomain(forName: suite)
+let clientID = YouTubeMusicClientID.load(from: defaults, computer: "Mark’s Mac บ้าน/1")
+precondition(clientID.wholeMatch(of: #/boringNotch-MarksMac1-[0-9A-F-]{36}/#) != nil, "the name says which computer it is and is safe in an address")
+precondition(YouTubeMusicClientID.load(from: defaults, computer: "Renamed") == clientID, "the name is kept")
+defaults.removePersistentDomain(forName: suite)
+precondition(YouTubeMusicClientID.load(from: defaults, computer: "Mark’s Mac 1") != clientID, "every computer gets its own name")
+defaults.removePersistentDomain(forName: suite)
 print("ok")

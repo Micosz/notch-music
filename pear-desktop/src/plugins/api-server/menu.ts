@@ -42,7 +42,7 @@ export const onMenu = async ({
           config.hostname ??
           defaultAPIServerConfig.hostname;
 
-        setConfig({ ...config, hostname: newHostname });
+        setConfig({ hostname: newHostname });
       },
     },
     {
@@ -67,7 +67,7 @@ export const onMenu = async ({
           config.port ??
           defaultAPIServerConfig.port;
 
-        setConfig({ ...config, port: newPort });
+        setConfig({ port: newPort });
       },
     },
     {
@@ -81,7 +81,7 @@ export const onMenu = async ({
           type: 'radio',
           checked: config.authStrategy === AuthStrategy.AUTH_AT_FIRST,
           click() {
-            setConfig({ ...config, authStrategy: AuthStrategy.AUTH_AT_FIRST });
+            setConfig({ authStrategy: AuthStrategy.AUTH_AT_FIRST });
           },
         },
         {
@@ -89,7 +89,7 @@ export const onMenu = async ({
           type: 'radio',
           checked: config.authStrategy === AuthStrategy.NONE,
           click() {
-            setConfig({ ...config, authStrategy: AuthStrategy.NONE });
+            setConfig({ authStrategy: AuthStrategy.NONE });
           },
         },
       ],
@@ -103,14 +103,13 @@ export const onMenu = async ({
           type: 'checkbox',
           checked: config.useHttps,
           click(menuItem) {
-            setConfig({ ...config, useHttps: menuItem.checked });
+            setConfig({ useHttps: menuItem.checked });
           },
         },
         {
           label: t('plugins.api-server.menu.https.submenu.cert.label'),
           type: 'normal',
           async click() {
-            const config = await getConfig();
             const result = await dialog.showOpenDialog(window, {
               title: t(
                 'plugins.api-server.menu.https.submenu.cert.dialogTitle',
@@ -119,7 +118,7 @@ export const onMenu = async ({
               properties: ['openFile'],
             });
             if (!result.canceled && result.filePaths.length > 0) {
-              setConfig({ ...config, certPath: result.filePaths[0] });
+              setConfig({ certPath: result.filePaths[0] });
             }
           },
         },
@@ -127,14 +126,13 @@ export const onMenu = async ({
           label: t('plugins.api-server.menu.https.submenu.key.label'),
           type: 'normal',
           async click() {
-            const config = await getConfig();
             const result = await dialog.showOpenDialog(window, {
               title: t('plugins.api-server.menu.https.submenu.key.dialogTitle'),
               filters: [{ name: 'Private Key', extensions: ['key', 'pem'] }],
               properties: ['openFile'],
             });
             if (!result.canceled && result.filePaths.length > 0) {
-              setConfig({ ...config, keyPath: result.filePaths[0] });
+              setConfig({ keyPath: result.filePaths[0] });
             }
           },
         },

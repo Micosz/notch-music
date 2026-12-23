@@ -14,6 +14,7 @@ import { registerCallback } from '@/providers/song-info';
 import { createBackend } from '@/utils';
 
 import { API_VERSION } from './api-version';
+import { withoutSharedNames } from './clients';
 import { registerAuth, registerControl, registerWebsocket } from './routes';
 import { JWTPayloadSchema } from './scheme';
 
@@ -30,6 +31,13 @@ import type { MiddlewareHandler } from 'hono';
 export const backend = createBackend<BackendType, APIServerConfig>({
   async start(ctx) {
     const config = await ctx.getConfig();
+    // Without it, the first saved change would start the server a second time
+    this.oldConfig = config;
+
+    const authorizedClients = withoutSharedNames(config.authorizedClients);
+    if (authorizedClients.length < config.authorizedClients.length) {
+      await ctx.setConfig({ authorizedClients });
+    }
 
     this.init(ctx);
     registerCallback((songInfo) => {

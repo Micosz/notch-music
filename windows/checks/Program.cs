@@ -1,4 +1,5 @@
 // Run with: dotnet run --project windows/checks
+using System.IO;
 using NotchMusic;
 
 var songs = Song.ParseQueue("""
@@ -43,7 +44,15 @@ Check(Pages.List(album, new Pick("Album", "", "art", "v2", "OL", null, null, "MP
 // Slider and loudness as YouTube Music itself pairs them
 Check(new[] { (0, 0), (17, 4), (50, 20), (75, 47), (90, 74), (100, 100) }.All(v => Math.Abs(Volume.PlaceOf(v.Item2) - v.Item1) <= 1), "a loudness becomes the slider's place");
 
-static (string, AppItem) Link(string file, string target = "", string arguments = "") => (file, new AppItem(file, System.IO.Path.GetFileNameWithoutExtension(file), null, target, arguments));
+var idFolder = Directory.CreateTempSubdirectory().FullName;
+var idFile = Path.Combine(idFolder, "new", "client-id");
+var id = ClientId.Load(idFile, "MICIN บ้าน/1");
+Check(System.Text.RegularExpressions.Regex.IsMatch(id, "^notchWindows-MICIN1-[0-9a-f]{32}$"), "the name says which computer it is and cannot be guessed");
+Check(ClientId.Load(idFile, "Renamed") == id, "the name is kept");
+Check(ClientId.Load(Path.Combine(idFolder, "other"), "MICIN1") != id, "every computer gets its own name");
+Directory.Delete(idFolder, true);
+
+static (string, AppItem) Link(string file, string target = "", string arguments = "") => (file, new AppItem(file, Path.GetFileNameWithoutExtension(file), null, target, arguments));
 var apps = AppList.Arrange([
     Link(@"Zed.lnk", @"C:\Zed.exe"), Link(@"Alone\One.lnk", @"C:\One.exe"), Link(@"Alone\Uninstall One.lnk"), Link(@"Alone\Remove.lnk", @"C:\unins000.exe"),
     Link(@"Zed Inc\Zed.lnk", @"C:\Zed.exe", "--again"), Link(@"Games\B.url"), Link(@"Games\More\A.url"), Link(@"Startup\Hidden.lnk"),

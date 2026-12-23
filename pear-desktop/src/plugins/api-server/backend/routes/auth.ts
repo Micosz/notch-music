@@ -6,6 +6,7 @@ import { sign } from 'hono/jwt';
 import { t } from '@/i18n';
 
 import { type APIServerConfig, AuthStrategy } from '../../config';
+import { oncePerClient } from '../clients';
 
 import type { JWTPayload } from '../scheme';
 import type { HonoApp } from '../types';
@@ -45,31 +46,36 @@ export const register = (
   app: HonoApp,
   { getConfig, setConfig }: BackendContext<APIServerConfig>,
 ) => {
+  const isAllowed = oncePerClient(async (id, origin) => {
+    const { response } = await dialog.showMessageBox({
+      title: t('plugins.api-server.dialog.request.title'),
+      message: t('plugins.api-server.dialog.request.message', {
+        origin,
+        ID: id,
+      }),
+      buttons: [
+        t('plugins.api-server.dialog.request.buttons.allow'),
+        t('plugins.api-server.dialog.request.buttons.deny'),
+      ],
+      defaultId: 1,
+      cancelId: 1,
+    });
+    return response === 0;
+  });
+
   app.openapi(routes.request, async (ctx) => {
-    const config = await getConfig();
+    let config = await getConfig();
     const { id } = ctx.req.param();
 
     if (config.authorizedClients.includes(id)) {
       // SKIP CHECK
     } else if (config.authStrategy === AuthStrategy.AUTH_AT_FIRST) {
-      const result = await dialog.showMessageBox({
-        title: t('plugins.api-server.dialog.request.title'),
-        message: t('plugins.api-server.dialog.request.message', {
-          origin: getConnInfo(ctx).remote.address,
-          ID: id,
-        }),
-        buttons: [
-          t('plugins.api-server.dialog.request.buttons.allow'),
-          t('plugins.api-server.dialog.request.buttons.deny'),
-        ],
-        defaultId: 1,
-        cancelId: 1,
-      });
-
-      if (result.response === 1) {
+      if (!(await isAllowed(id, getConnInfo(ctx).remote.address))) {
         ctx.status(403);
         return ctx.body(null);
       }
+      // Another client may have been allowed while the question was open
+      config = await getConfig();
     } else if (config.authStrategy === AuthStrategy.NONE) {
       // SKIP CHECK
     }
