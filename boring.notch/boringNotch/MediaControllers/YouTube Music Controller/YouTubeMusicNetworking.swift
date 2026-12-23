@@ -43,9 +43,15 @@ final class YouTubeMusicHTTPClient: ObservableObject {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
 
+        // The answer comes once someone presses a button in YouTube Music
+        let patient = URLSessionConfiguration.ephemeral
+        patient.timeoutIntervalForRequest = 300
+        let patientSession = URLSession(configuration: patient)
+        defer { patientSession.finishTasksAndInvalidate() }
+
         let (data, response): (Data, URLResponse)
         do {
-            (data, response) = try await session.data(for: request)
+            (data, response) = try await patientSession.data(for: request)
         } catch let error as URLError where error.code == .timedOut {
             throw YouTubeMusicError.awaitingApproval
         }

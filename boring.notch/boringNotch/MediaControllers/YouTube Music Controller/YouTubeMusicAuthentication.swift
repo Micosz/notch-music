@@ -8,9 +8,25 @@
 import Foundation
 
 // MARK: - Authentication Manager
+/// Shared by everything that talks to the same player, so it asks only once whether to let this Mac in.
 actor YouTubeMusicAuthManager {
+    private static let lock = NSLock()
+    private static var managers: [String: YouTubeMusicAuthManager] = [:]
+
+    static func shared(for configuration: YouTubeMusicConfiguration) -> YouTubeMusicAuthManager {
+        lock.withLock {
+            if let manager = managers[configuration.baseURL] { return manager }
+            let manager = YouTubeMusicAuthManager(httpClient: YouTubeMusicHTTPClient(baseURL: configuration.baseURL))
+            managers[configuration.baseURL] = manager
+            return manager
+        }
+    }
+
     private var accessToken: String?
-    private var authenticationTask: Task<String, Error>?
+    /// Runs until the question is answered, also while nobody waits for it, so no answer is lost.
+    private var question: Task<Void, Never>?
+    private var isRefused = false
+    private var lastError: Error?
     private let httpClient: YouTubeMusicHTTPClient
     
     init(httpClient: YouTubeMusicHTTPClient) {
@@ -21,46 +37,40 @@ actor YouTubeMusicAuthManager {
         accessToken
     }
     
+    /// Waits up to five seconds for an answer. After a refusal it fails at once, until `askAgain`.
     func authenticate() async throws -> String {
-        // Return existing token if valid
-        if let token = accessToken {
-            return token
-        }
-        
-        // Wait for ongoing authentication if in progress
-        if let task = authenticationTask {
-            return try await task.value
-        }
-        
-        // Start new authentication
-        let task = Task<String, Error> {
-            do {
-                let token = try await httpClient.authenticate()
-                await setToken(token)
-                return token
-            } catch {
-                await clearAuthenticationTask()
-                throw error
+        var hasAsked = false
+        for _ in 0..<250 {
+            if let token = accessToken { return token }
+            if isRefused { throw YouTubeMusicError.authenticationRequired }
+            if question == nil {
+                if hasAsked, let lastError { throw lastError }
+                ask()
+                hasAsked = true
             }
+            try await Task.sleep(for: .milliseconds(20))
         }
-        
-        authenticationTask = task
-        return try await task.value
+        throw YouTubeMusicError.awaitingApproval
     }
     
-    func invalidateToken() async {
+    func invalidateToken() {
         accessToken = nil
-        authenticationTask?.cancel()
-        authenticationTask = nil
+    }
+
+    func askAgain() {
+        isRefused = false
     }
     
-    private func setToken(_ token: String) async {
-        accessToken = token
-        authenticationTask = nil
-    }
-    
-    private func clearAuthenticationTask() async {
-        authenticationTask = nil
+    private func ask() {
+        question = Task {
+            do {
+                accessToken = try await httpClient.authenticate()
+            } catch {
+                if case YouTubeMusicError.authenticationRequired = error { isRefused = true }
+                lastError = error
+            }
+            question = nil
+        }
     }
 }
 
