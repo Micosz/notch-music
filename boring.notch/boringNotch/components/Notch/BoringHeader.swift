@@ -14,6 +14,7 @@ struct BoringHeader: View {
     @ObservedObject var coordinator = BoringViewCoordinator.shared
     @ObservedObject var musicManager = MusicManager.shared
     @StateObject var tvm = ShelfStateViewModel.shared
+    @AppStorage(YouTubeMusicDevice.addressKey) private var pcAddress: String?
     @State private var isHoveringSettings = false
     var body: some View {
         HStack(spacing: 0) {
@@ -51,6 +52,9 @@ struct BoringHeader: View {
                                 .foregroundStyle(.white)
                                 .padding(.trailing, 4)
                                 .arrives(1)
+                        }
+                        if pcAddress != nil {
+                            PlaybackDeviceButton().arrives(2)
                         }
                         if Defaults[.showMirror] {
                             Button(action: {
@@ -123,6 +127,30 @@ struct BoringHeader: View {
         default:
             return false
         }
+    }
+}
+
+/// Shows which computer plays the music, and changes to the other one.
+private struct PlaybackDeviceButton: View {
+    @ObservedObject private var queue = YouTubeMusicQueue.shared
+
+    var body: some View {
+        let isOnPC = queue.device.isRemote
+        Button { queue.playOnPC(!isOnPC) } label: {
+            Capsule()
+                .fill(isOnPC ? Color.white.opacity(0.2) : .black)
+                .frame(width: 30, height: 30)
+                .overlay {
+                    Image(systemName: isOnPC ? "desktopcomputer" : "laptopcomputer")
+                        .foregroundColor(.white)
+                        .imageScale(.medium)
+                        .contentTransition(.symbolEffect(.replace))
+                }
+        }
+        .buttonStyle(PressStyle())
+        .animation(Motion.glide, value: isOnPC)
+        .help(isOnPC ? "กำลังเล่นที่คอม กดเพื่อเล่นที่เครื่องนี้" : "กำลังเล่นที่เครื่องนี้ กดเพื่อเล่นที่คอม")
+        .accessibilityLabel(isOnPC ? "เล่นที่คอม" : "เล่นที่เครื่องนี้")
     }
 }
 

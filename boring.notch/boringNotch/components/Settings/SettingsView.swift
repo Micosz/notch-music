@@ -591,6 +591,38 @@ struct HUD: View {
     }
 }
 
+/// The PC whose YouTube Music the notch can control instead of this Mac's.
+private struct PCPlayerSection: View {
+    @State private var typed = UserDefaults.standard.string(forKey: YouTubeMusicDevice.addressKey) ?? ""
+    @State private var isRefused = false
+
+    var body: some View {
+        Section {
+            HStack {
+                TextField("ชื่อหรือ IP ของคอม", text: $typed, prompt: Text(verbatim: "192.168.1.20")).onSubmit(save)
+                Button("บันทึก", action: save)
+            }
+        } header: {
+            Text("เล่นเพลงที่คอม Windows")
+        } footer: {
+            Text(isRefused
+                ? "อ่านไม่ออก ใส่แค่ชื่อหรือ IP เช่น 192.168.1.20"
+                : "ใส่แล้วจะมีปุ่มเลือกเครื่องใน notch ตั้งค่าฝั่งคอมตาม README ก่อน ถ้าเลิกใช้ให้ลบออกแล้วบันทึก")
+                .foregroundStyle(isRefused ? .red : .secondary)
+                .font(.caption)
+        }
+    }
+
+    private func save() {
+        let isEmpty = typed.trimmingCharacters(in: .whitespaces).isEmpty
+        let address = YouTubeMusicDevice.address(from: typed)
+        isRefused = address == nil && !isEmpty
+        guard !isRefused else { return }
+        typed = address ?? ""
+        YouTubeMusicQueue.shared.setPCAddress(address)
+    }
+}
+
 struct Media: View {
     @Default(.waitInterval) var waitInterval
     @Default(.mediaController) var mediaController
@@ -639,6 +671,8 @@ struct Media: View {
                 }
             }
             
+            PCPlayerSection()
+
             Section {
                 Toggle(
                     "Show music live activity",
