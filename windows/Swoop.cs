@@ -32,6 +32,7 @@ internal static class Swoop
     [DllImport("user32.dll")] private static extern int GetWindowLongW(nint window, int index);
     [DllImport("user32.dll")] private static extern int SetWindowLongW(nint window, int index, int value);
     [DllImport("user32.dll")] private static extern bool SetLayeredWindowAttributes(nint window, uint color, byte opacity, uint flags);
+    [DllImport("user32.dll")] private static extern bool GetLayeredWindowAttributes(nint window, out uint color, out byte opacity, out uint flags);
     [DllImport("user32.dll")] private static extern bool IsHungAppWindow(nint window);
     [DllImport("user32.dll")] private static extern bool GetWindowPlacement(nint window, ref Placement placement);
     [DllImport("user32.dll")] private static extern nint MonitorFromWindow(nint window, uint otherwise);
@@ -46,6 +47,8 @@ internal static class Swoop
     [DllImport("dwmapi.dll")] private static extern int DwmUnregisterThumbnail(nint picture);
     [DllImport("dwmapi.dll")] private static extern int DwmUpdateThumbnailProperties(nint picture, ref Picture how);
     [DllImport("dwmapi.dll")] private static extern int DwmFlush();
+
+    private const uint ByOpacity = 2;
 
     private static readonly HashSet<nint> Moving = [];
 
@@ -67,7 +70,9 @@ internal static class Swoop
     /// Whether these windows can be shown this way. Games and others that fill the screen are left alone, as are windows with a transparency of their own.
     public static bool Suits(List<nint> windows) => !Motion.IsOff && SystemParameters.MinimizeAnimation && windows.All(window =>
     {
-        if (IsHungAppWindow(window) || (GetWindowLongW(window, GwlExStyle) & WsExLayered) != 0) return false;
+        if (IsHungAppWindow(window)) return false;
+        // Some, such as Claude's, could be see-through but are not
+        if (IsLayered(window) && !(GetLayeredWindowAttributes(window, out _, out var opacity, out var flags) && opacity == 255 && flags == ByOpacity)) return false;
         if ((GetWindowLongW(window, GwlStyle) & WsCaption) == WsCaption) return true;
         var placement = new Placement { Size = Marshal.SizeOf<Placement>() };
         var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
@@ -100,7 +105,7 @@ internal static class Swoop
         notches.ForEach(Native.PutOnTop);
         var before = Stage();
         var pictures = new List<(nint Window, nint Behind, nint Before)>();
-        var hidden = new List<nint>();
+        var hidden = new List<(nint Window, bool WasLayered)>();
         try
         {
             // The last one registered is drawn on top
@@ -140,7 +145,7 @@ internal static class Swoop
                 Draw(0);
                 NextFrame();
             }
-            foreach (var (window, _, _) in pictures) { hidden.Add(window); SetSeen(window, false); }
+            foreach (var (window, _, _) in pictures) { hidden.Add((window, IsLayered(window))); Hide(window); }
             var time = System.Diagnostics.Stopwatch.StartNew();
             move();
             if (!folds)
@@ -164,7 +169,7 @@ internal static class Swoop
         }
         finally
         {
-            foreach (var window in hidden) SetSeen(window, true);
+            foreach (var (window, wasLayered) in hidden) Unhide(window, wasLayered);
             NextFrame();
             NextFrame();
             foreach (var (_, first, second) in pictures) { DwmUnregisterThumbnail(first); DwmUnregisterThumbnail(second); }
@@ -180,13 +185,18 @@ internal static class Swoop
         DwmUpdateThumbnailProperties(picture, ref how);
     }
 
-    private static void SetSeen(nint window, bool isSeen)
+    private static bool IsLayered(nint window) => (GetWindowLongW(window, GwlExStyle) & WsExLayered) != 0;
+
+    private static void Hide(nint window)
     {
-        const uint opacity = 2;
-        var style = GetWindowLongW(window, GwlExStyle);
-        if (!isSeen) SetWindowLongW(window, GwlExStyle, style | WsExLayered);
-        SetLayeredWindowAttributes(window, 0, (byte)(isSeen ? 255 : 0), opacity);
-        if (isSeen) SetWindowLongW(window, GwlExStyle, style & ~WsExLayered);
+        SetWindowLongW(window, GwlExStyle, GetWindowLongW(window, GwlExStyle) | WsExLayered);
+        SetLayeredWindowAttributes(window, 0, 0, ByOpacity);
+    }
+
+    private static void Unhide(nint window, bool wasLayered)
+    {
+        SetLayeredWindowAttributes(window, 0, 255, ByOpacity);
+        if (!wasLayered) SetWindowLongW(window, GwlExStyle, GetWindowLongW(window, GwlExStyle) & ~WsExLayered);
     }
 
     private static void NextFrame()
