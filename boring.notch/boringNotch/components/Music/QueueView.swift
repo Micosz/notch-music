@@ -42,7 +42,7 @@ final class YouTubeMusicQueue: ObservableObject {
         self.device = device
         isAllowed = UserDefaults.standard.bool(forKey: device.allowedKey)
         httpClient = YouTubeMusicHTTPClient(baseURL: device.baseURL)
-        authManager = YouTubeMusicAuthManager(httpClient: httpClient)
+        authManager = .shared(for: device)
     }
 
     /// Whether there may be a player to ask. Another computer's apps cannot be seen from here.
@@ -50,7 +50,13 @@ final class YouTubeMusicQueue: ObservableObject {
         device.isRemote || NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == device.bundleIdentifier }
     }
 
-    func connect() { attempt += 1 }
+    /// Pressed by the user, so the player may ask whether to let this Mac in.
+    func connect() {
+        Task {
+            await authManager.askAgain()
+            attempt += 1
+        }
+    }
 
     /// Picks the computer that plays. The other one goes quiet, and neither starts by itself.
     func playOnPC(_ isOnPC: Bool) {
@@ -76,11 +82,12 @@ final class YouTubeMusicQueue: ObservableObject {
         device = next
         isAllowed = UserDefaults.standard.bool(forKey: next.allowedKey)
         httpClient = YouTubeMusicHTTPClient(baseURL: next.baseURL)
-        authManager = YouTubeMusicAuthManager(httpClient: httpClient)
+        authManager = .shared(for: next)
         revision += 1
         (songs, currentID, isPlaying, status) = ([], nil, false, .loading)
+        attempt = 0
         // Picking the PC is asking to connect to it
-        attempt = next.isRemote ? attempt + 1 : 0
+        if next.isRemote { connect() }
         NotificationCenter.default.post(name: .mediaControllerChanged, object: nil)
     }
 
@@ -92,6 +99,8 @@ final class YouTubeMusicQueue: ObservableObject {
             await refresh()
             try? await Task.sleep(for: .seconds(2))
         } while !Task.isCancelled && keepsPolling
+        // So reopening the notch does not ask again; the button does
+        if !Task.isCancelled { attempt = 0 }
     }
 
     private var keepsPolling: Bool {
@@ -99,10 +108,11 @@ final class YouTubeMusicQueue: ObservableObject {
     }
 
     func play(_ song: YouTubeMusicSong) async {
+        let target = device
         currentID = song.id
         await send("/queue", method: "PATCH", body: ["index": song.id])
-        // Picking a song while paused should start it
-        if !isPlaying { await send("/play") }
+        // Picking a song while paused should start it, but not on a computer picked meanwhile
+        if !isPlaying && target == device { await send("/play") }
     }
 
     /// Replaces the queue, like pressing play on it in YouTube Music. Returns once the new queue is here.
@@ -123,9 +133,10 @@ final class YouTubeMusicQueue: ObservableObject {
         guard let videoID = song.videoID, videoID != currentVideoID else { return }
         guard currentID != nil else { return await start(videoID: videoID, playlistID: nil) }
         let count = songs.count
+        let target = device
         await send("/queue", body: ["videoId": videoID, "insertPosition": "INSERT_AFTER_CURRENT_VIDEO"])
         await refresh { self.songs.count > count }
-        guard songs.count > count, let current = songs.firstIndex(where: { $0.id == currentID }),
+        guard target == device, songs.count > count, let current = songs.firstIndex(where: { $0.id == currentID }),
               songs.indices.contains(current + 1) else { return }
         await play(songs[current + 1])
     }
@@ -209,11 +220,7 @@ final class YouTubeMusicQueue: ObservableObject {
         NSLog("[YouTubeMusicQueue] \(error)")
         isFirstAnswer = true
         let failure = YouTubeMusicFailure(error)
-        if failure == .notAllowed {
-            setAllowed(false)
-            // So reopening the notch does not ask again; the button does
-            attempt = 0
-        }
+        if failure == .notAllowed { setAllowed(false) }
         status = .failed(failure)
     }
 }
