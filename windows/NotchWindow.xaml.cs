@@ -45,6 +45,9 @@ public partial class NotchWindow : Window
     private readonly DispatcherTimer _drift = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(40) };
     private double _driftTime;
     private bool _isDragging;
+    /// Whether no window fills the monitor, so that the closed notch may be larger and tell more.
+    private bool _hasRoom;
+    private bool _hadSong;
 
     private bool IsOpen => _page is Page.Home or Page.Queue or Page.Apps or Page.Sound;
 
@@ -102,11 +105,12 @@ public partial class NotchWindow : Window
     private void Tick()
     {
         var now = DateTime.Now;
-        ClosedTime.Text = OpenTime.Text = now.ToString("HH:mm");
-        LongDay.Text = now.ToString("dddd d MMMM", Thai);
-        if (_page == Page.Home) ShowPosition();
+        ClosedTime.Text = OpenTime.Text = RoomyTime.Text = RoomyClock.Text = now.ToString("HH:mm");
+        LongDay.Text = RoomyDate.Text = now.ToString("dddd d MMMM", Thai);
+        if (_page == Page.Home || (_page == Page.Closed && _hasRoom)) ShowPosition();
         if (_page == Page.Apps) _ = LookAtApps();
         if (_page == Page.Sound) _ = ReadSounds();
+        if (_page is Page.Closed or Page.NewSong) LookForRoom();
 
         // A game that comes to the front may also want to be on top of everything
         var front = Native.FrontWindow;
@@ -119,8 +123,8 @@ public partial class NotchWindow : Window
     {
         var hasSong = _music.HasSong;
         SongTitle.Text = hasSong ? _music.Title : "ยังไม่มีเพลง";
-        (NewTitle.Text, NewArtist.Text) = (_music.Title, _music.Artist);
-        NewArtist.Visibility = _music.Artist == "" ? Visibility.Collapsed : Visibility.Visible;
+        (NewTitle.Text, NewArtist.Text) = (RoomyTitle.Text, RoomyArtist.Text) = (_music.Title, _music.Artist);
+        RoomyArtist.Visibility = NewArtist.Visibility = _music.Artist == "" ? Visibility.Collapsed : Visibility.Visible;
         SongArtist.Text = hasSong ? _music.Artist : "เปิดเพลงแล้วจะขึ้นตรงนี้";
         var glyph = _music.IsPlaying ? "\uF8AE" : "\uF5B0";
         if (PlayButton.Content as string != glyph)
@@ -138,11 +142,13 @@ public partial class NotchWindow : Window
         {
             var turns = isOther && _coverTitle != null;
             (_cover, _coverTitle) = (_music.Cover, _music.Title);
-            foreach (var view in new[] { SmallCover, NewCover, BigCover }) view.Show(_cover, turns);
+            foreach (var view in new[] { SmallCover, RoomyCover, NewCover, BigCover }) view.Show(_cover, turns);
         }
 
-        ClosedSong.Visibility = hasSong ? Visibility.Visible : Visibility.Collapsed;
-        ClosedTime.Visibility = hasSong ? Visibility.Collapsed : Visibility.Visible;
+        ClosedSong.Visibility = RoomySong.Visibility = hasSong ? Visibility.Visible : Visibility.Collapsed;
+        ClosedTime.Visibility = RoomyDay.Visibility = hasSong ? Visibility.Collapsed : Visibility.Visible;
+        if (hasSong != _hadSong && _page == Page.Closed) { Resize(Motion.Close); ShowClosed(); }
+        _hadSong = hasSong;
         MoveLights();
         ShowPosition();
         NoticeNewSong();
@@ -166,6 +172,9 @@ public partial class NotchWindow : Window
         // Glides to where the song will be at the next look, so the bar never ticks
         var next = _music.Position + (_music.IsPlaying ? _tick.Interval : TimeSpan.Zero);
         MoveKnob(total > 0 ? Math.Min(1, next.TotalSeconds / total) : 0, _tick.Interval);
+        // In steps too small to see. Gliding would draw every frame, all day long
+        RoomyTrack.Visibility = total > 0 ? Visibility.Visible : Visibility.Collapsed;
+        RoomyPlayed.Width = total > 0 ? RoomyTrack.ActualWidth * Math.Clamp(_music.Position.TotalSeconds / total, 0, 1) : 0;
         Elapsed.Text = total > 0 ? Clock(_music.Position) : "";
         Total.Text = total > 0 ? Clock(_music.Duration) : "";
     }
@@ -184,7 +193,8 @@ public partial class NotchWindow : Window
     private void MoveLights()
     {
         var plays = _music.IsPlaying && !Motion.IsOff;
-        CapsuleBars.Moves = plays && _page == Page.Closed;
+        CapsuleBars.Moves = plays && _page == Page.Closed && !_hasRoom;
+        RoomyBars.Moves = plays && _page == Page.Closed && _hasRoom;
         NewBars.Moves = plays && _page == Page.NewSong;
         RowBars.Moves = plays && _page == Page.Queue;
         _drift.IsEnabled = plays && IsOpen;
@@ -277,18 +287,51 @@ public partial class NotchWindow : Window
         });
     }
 
+    private (double Width, double Height) SizeNow => _page switch
+    {
+        Page.Home => (720, HomeHeight), Page.Queue => (720, 300), Page.Apps => (AppsWidth, AppsHeight), Page.Sound => (720, SoundHeight),
+        Page.NewSong => _hasRoom ? (404, 64) : (360, 56),
+        _ => !_hasRoom ? (64, 30) : _music.HasSong ? (372, 52) : (250, 38),
+    };
+
+    private void Resize(Spring spring)
+    {
+        var (width, height) = SizeNow;
+        Motion.To(Island, WidthProperty, width, spring);
+        Motion.To(Island, HeightProperty, height, spring);
+    }
+
+    /// Larger while no window fills the screen, and out of the way of one that does.
+    private void LookForRoom()
+    {
+        var hasRoom = !Native.IsFilled(_monitor);
+        if (hasRoom == _hasRoom) return;
+        _hasRoom = hasRoom;
+        if (_page != Page.Closed) return;
+        Resize(hasRoom ? Motion.Open : Motion.Close);
+        ShowClosed();
+        MoveLights();
+        ShowPosition();
+    }
+
+    private void ShowClosed()
+    {
+        Fade(Capsule, _page == Page.Closed && !_hasRoom);
+        Fade(Roomy, _page == Page.Closed && _hasRoom);
+        Motion.Fade(Aurora, IsOpen ? 1 : _page == Page.Closed && _hasRoom && _music.HasSong ? 0.7 : 0, IsOpen ? 700 : 200);
+    }
+
     private void Show(Page page)
     {
         if (page == _page) return;
+        if (page == Page.Closed) _hasRoom = !Native.IsFilled(_monitor);
         var (wasOpen, wasApps) = (IsOpen, _page == Page.Apps);
         _page = page;
-        var (width, height) = page switch { Page.Home => (720, HomeHeight), Page.Queue => (720.0, 300.0), Page.Apps => (AppsWidth, AppsHeight), Page.Sound => (720, SoundHeight), Page.NewSong => (360, 56), _ => (64.0, 30.0) };
         var spring = page == Page.Closed ? Motion.Close : Motion.Open;
         LeanOut(1);
-        Motion.To(Island, WidthProperty, width, spring);
-        Motion.To(Island, HeightProperty, height, spring);
+        Resize(spring);
         Motion.To(this, AttachedProperty, IsOpen ? 1 : 0, spring);
-        Fade(Capsule, page == Page.Closed);
+        ShowClosed();
         Fade(NewSong, page == Page.NewSong);
         Fade(Open, IsOpen);
         // Between the two open pages, one drifts out as the other drifts in
@@ -303,7 +346,6 @@ public partial class NotchWindow : Window
         }
         // Each visit starts at the queue. This also gives the keyboard back
         ShowTab(Tab.Queue, drifts: false);
-        Motion.Fade(Aurora, IsOpen ? 1 : 0, IsOpen ? 700 : 200);
         if (page == Page.Home) _ = ReadVolume();
         if (page == Page.Sound) EnterSound();
         MoveLights();

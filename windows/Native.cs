@@ -90,6 +90,9 @@ internal static class Native
     [DllImport("user32.dll")] private static extern int GetWindowTextLengthW(nint window);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint window, out uint process);
     [DllImport("user32.dll")] private static extern nint GetAncestor(nint window, uint which);
+    [DllImport("user32.dll")] private static extern bool IsZoomed(nint window);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(nint window, out Rect rect);
+    [DllImport("user32.dll")] private static extern nint MonitorFromWindow(nint window, uint otherwise);
     [DllImport("user32.dll")] private static extern bool IsIconic(nint window);
     [DllImport("user32.dll")] private static extern bool ShowWindowAsync(nint window, int how);
     [DllImport("user32.dll")] private static extern bool PostMessageW(nint window, uint message, nint a, nint b);
@@ -121,6 +124,24 @@ internal static class Native
             return true;
         }, 0);
         return found;
+    }
+
+    /// Whether a window fills this monitor, full screen or maximized, and so has something of its own where the notch is.
+    public static bool IsFilled(nint monitor)
+    {
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        if (!GetMonitorInfoW(monitor, ref info)) return false;
+        var (isFilled, m) = (false, info.Monitor);
+        EnumWindows((window, _) =>
+        {
+            if (!IsWindowVisible(window) || IsIconic(window) || MonitorFromWindow(window, 0) != monitor) return true;
+            // Not the desktop, nor what other programs lay over the screen
+            if ((GetWindowLongW(window, GwlExStyle) & (WsExToolWindow | WsExNoActivate)) != 0) return true;
+            if (DwmGetWindowAttribute(window, DwmCloaked, out var cloaked, 4) == 0 && cloaked != 0) return true;
+            isFilled = IsZoomed(window) || (GetWindowRect(window, out var w) && w.Left <= m.Left && w.Top <= m.Top && w.Right >= m.Right && w.Bottom >= m.Bottom);
+            return !isFilled;
+        }, 0);
+        return isFilled;
     }
 
     public static string ProgramOf(uint process)
