@@ -171,22 +171,33 @@ public partial class NotchWindow
         var open = Native.AppWindows().Where(w => AppList.Owns(app, w)).ToList();
         if (open.Count > 0)
         {
-            Bounce(1);
             var windows = open.Select(w => w.Handle).ToList();
+            // Still on its way from the last click
+            if (windows.Any(Swoop.IsMoving)) return;
+            var icon = (_folder?.Items?.Contains(app) == true ? FolderBar : AppsBar).OnScreen(app);
             var shown = windows.Where(w => !Native.IsFolded(w)).ToList();
             var front = shown.Find(Native.IsInFront);
             if (front != 0 && folds)
             {
                 Folded[app.Path] = shown;
-                Native.Fold(shown.OrderBy(w => w != front));
+                var order = shown.OrderBy(w => w != front).ToList();
+                Move(order, true, () => Native.Fold(order));
+                _ = BounceLater();
+                return;
             }
-            else if (shown.Count > 0) Native.BringForward(front != 0 ? front : shown[0]);
-            else
-            {
-                var back = Folded.GetValueOrDefault(app.Path, []).Where(windows.Contains).DefaultIfEmpty(windows[0]);
-                foreach (var window in back.Reverse()) Native.BringForward(window);
-            }
+            Bounce(1);
+            if (shown.Count > 0) { Native.BringForward(front != 0 ? front : shown[0]); return; }
+            var back = Folded.GetValueOrDefault(app.Path, []).Where(windows.Contains).DefaultIfEmpty(windows[0]).ToList();
+            Move(back, false, () => { foreach (var window in Enumerable.Reverse(back)) Native.BringForward(window); });
             return;
+
+            void Move(List<nint> which, bool isFolding, Action move)
+            {
+                if (icon is { } place && Swoop.Suits(which)) Swoop.Start(which, place, [.. Application.Current.Windows.OfType<NotchWindow>().Select(w => w._handle)], isFolding, move);
+                else move();
+            }
+            // As the window lands in it
+            async Task BounceLater() { await Task.Delay(Swoop.Length - 40); Bounce(1); }
         }
         Bounce(3);
         var path = app.Path;

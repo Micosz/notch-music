@@ -61,6 +61,10 @@ Check(places.Zip(places.Skip(1)).All(p => p.First < p.Second), "icons never swap
 Check(Math.Abs(DockWave.Shift(DockWave.Reach - 0.001, 0) - DockWave.Push) < 0.01, "no jump at the edge");
 Check(DockGrid.For(30, 1420).Rows == 1 && DockGrid.For(40, 1420) is { Rows: 2, Columns: 20 }, "one row unless there are very many");
 Check(Enumerable.Range(1, 99).All(n => Enumerable.Range(0, n).All(i => Math.Abs(DockGrid.For(n, 1420).At(i).X) <= 710)), "every icon is within the notch");
+
+var (window, icon) = (new System.Windows.Rect(100, 200, 900, 600), new System.Windows.Rect(1500, 40, 50, 50));
+Check(Swoop.At(window, icon, 0) == (window, 1), "a window sets out from where it is");
+Check(Swoop.At(window, icon, 1) is { Opacity: 0 } end && icon.Contains(end.Place), "and ends within its icon");
 Console.WriteLine("ok");
 
 static void Check(bool isTrue, string what)
