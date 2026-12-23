@@ -38,6 +38,8 @@ var apps = AppList.Arrange([
     Link(@"System Tools\Run.lnk"), Link(@"Administrative Tools.lnk")], _ => null);
 Check(apps.Select(a => a.Name).SequenceEqual(["One", "Zed", "Games", "เครื่องมือ Windows"]), "a folder with one app is that app, and tools come last");
 Check(apps[2].Items!.Select(a => a.Name).SequenceEqual(["A", "B"]) && apps[3].Items!.Count == 2, "folders hold what is below them");
+Check(AppList.Sort(apps, ["Games", @"Games\B.url", "Zed.lnk", @"Games\More\A.url"]) is var sorted && sorted.Select(a => a.Name).SequenceEqual(["Games", "Zed", "One", "เครื่องมือ Windows"])
+    && sorted[0].Items!.Select(a => a.Name).SequenceEqual(["B", "A"]), "the user's order holds, and apps never moved come last");
 Check(AppList.Runs(@"C:\D\Discord.exe", @"c:\d\app-1.0\discord.exe"), "a program started from its version's folder is found");
 Check(!AppList.Runs(@"C:\D\Discord.exe", @"C:\Dx\Discord.exe") && !AppList.Runs("", @"C:\a.exe"), "another folder's program is not");
 

@@ -49,6 +49,9 @@ public partial class NotchWindow
         _folderHover.Tick += (_, _) => { _folderHover.Stop(); OpenFolder(_folderTarget); };
         AppsBar.Picked += PickApp;
         FolderBar.Picked += PickApp;
+        AppsBar.DragStarted += () => { _folderHover.Stop(); OpenFolder(null); };
+        AppsBar.Moved += OnAppMoved;
+        FolderBar.Moved += (_, apps) => AppList.SaveOrder(apps.Select(a => a.Path));
         AppsBar.MenuAsked += ShowMenu;
         FolderBar.MenuAsked += ShowMenu;
         _ = LookAtApps();
@@ -56,8 +59,18 @@ public partial class NotchWindow
 
     private bool IsRunning(AppItem app) => _windows.Any(w => AppList.Owns(app, w));
 
+    private void OnAppMoved(AppItem moved, List<AppItem> apps)
+    {
+        // An open app put among those that stay wants to stay too
+        var isKept = _others.Contains(moved) && apps.SkipWhile(a => a != moved).Skip(1).Any(a => !_others.Contains(a));
+        AppList.SaveOrder(apps.Where(a => !_others.Contains(a) || (isKept && a == moved)).Select(a => a.Path));
+        if (isKept) AppList.Keep(moved.Path, true);
+    }
+
     private void ShowApps()
     {
+        // One that was just kept is in both until the open apps are looked at again
+        _others.RemoveAll(o => AppList.IsKept(o.Path) && AppList.Items.Any(i => i.Path.Equals(o.Path, StringComparison.OrdinalIgnoreCase)));
         AppsBar.Height = BarHeight;
         AppsBar.Show([.. AppList.Items, .. _others], IsRunning);
         if (_folder != null) OpenFolder(AppList.Items.Find(i => i.Path == _folder.Path), isUpdate: true);

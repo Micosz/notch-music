@@ -43,12 +43,12 @@ public static class AppList
                 var files = Files();
                 var seen = string.Join('\n', files.Concat(kept).Select(f => $"{f.FullName}|{f.LastWriteTimeUtc.Ticks}"));
                 if (seen == _seen) return null;
-                var read = Arrange(files.Select(f => (System.IO.Path.GetRelativePath(Folder, f.FullName), Read(f.FullName))).Concat(kept.Select(f => (f.Name, Read(f.FullName)))), FolderIcon);
+                var read = Arrange(files.Select(f => (System.IO.Path.GetRelativePath(Folder, f.FullName), ReadOnce(f))).Concat(kept.Select(f => (f.Name, ReadOnce(f)))), FolderIcon);
                 _seen = seen;
                 return read;
             });
             if (items == null) return;
-            Items = items;
+            Items = Sort(items, Order);
             Changed?.Invoke();
         }
         catch (Exception e) { Debug.WriteLine(e); } // The apps read before stay
@@ -57,26 +57,53 @@ public static class AppList
 
     // ---- Apps kept in the bar that have no shortcut in the folder
 
-    private static readonly string KeptFile = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NotchMusic", "kept-apps.json");
-    private static List<string> Kept { get; set; } = ReadKept();
+    private static string Saved = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NotchMusic");
+    private static List<string> Kept { get; set; } = ReadList("kept-apps.json");
 
     public static bool IsKept(string path) => Kept.Contains(path, StringComparer.OrdinalIgnoreCase);
 
     public static void Keep(string path, bool isKept)
     {
         Kept = [.. Kept.Where(k => !k.Equals(path, StringComparison.OrdinalIgnoreCase)), .. isKept ? new[] { path } : []];
-        try
-        {
-            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(KeptFile)!);
-            File.WriteAllText(KeptFile, JsonSerializer.Serialize(Kept));
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Debug.WriteLine(e); }
+        WriteList("kept-apps.json", Kept);
         _ = Refresh();
     }
 
-    private static List<string> ReadKept()
+    // ---- The user's own order
+
+    private static List<string> Order { get; set; } = ReadList("app-order.json");
+
+    /// Remembers how the apps of the row or of one folder were put. Only the order within each of them counts.
+    public static void SaveOrder(IEnumerable<string> paths)
     {
-        try { return File.Exists(KeptFile) ? JsonSerializer.Deserialize<List<string>>(File.ReadAllText(KeptFile)) ?? [] : []; }
+        var moved = paths.ToList();
+        Order = [.. Order.Except(moved, StringComparer.OrdinalIgnoreCase), .. moved];
+        WriteList("app-order.json", Order);
+        Items = Sort(Items, Order);
+        Changed?.Invoke();
+    }
+
+    /// Those never moved, such as a new app, come after the others.
+    public static List<AppItem> Sort(List<AppItem> items, List<string> order)
+    {
+        int Place(AppItem item) => order.FindIndex(p => p.Equals(item.Path, StringComparison.OrdinalIgnoreCase)) is var at and >= 0 ? at : int.MaxValue;
+        return [.. items.OrderBy(Place).Select(i => i.Items == null ? i : i with { Items = [.. i.Items.OrderBy(Place)] })];
+    }
+
+    private static void WriteList(string file, List<string> list)
+    {
+        try
+        {
+            Directory.CreateDirectory(Saved);
+            File.WriteAllText(System.IO.Path.Combine(Saved, file), JsonSerializer.Serialize(list));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Debug.WriteLine(e); }
+    }
+
+    private static List<string> ReadList(string file)
+    {
+        var path = System.IO.Path.Combine(Saved, file);
+        try { return File.Exists(path) ? JsonSerializer.Deserialize<List<string>>(File.ReadAllText(path)) ?? [] : []; }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { Debug.WriteLine(e); return []; }
     }
 
@@ -113,6 +140,10 @@ public static class AppList
     private static bool IsUninstaller(AppItem app) =>
         app.Name.StartsWith("Uninstall", StringComparison.OrdinalIgnoreCase) || app.Name.StartsWith("ถอนการติดตั้ง", StringComparison.Ordinal)
         || System.IO.Path.GetFileName(app.Target).StartsWith("unins", StringComparison.OrdinalIgnoreCase);
+
+    /// Reading an icon takes a while, so only new and changed shortcuts are read again.
+    private static readonly ConcurrentDictionary<string, AppItem> Known = new(StringComparer.OrdinalIgnoreCase);
+    private static AppItem ReadOnce(FileInfo file) => Known.GetOrAdd($"{file.FullName}|{file.LastWriteTimeUtc.Ticks}", _ => Read(file.FullName));
 
     private static AppItem Read(string file)
     {
