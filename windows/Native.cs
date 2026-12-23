@@ -5,8 +5,8 @@ namespace NotchMusic;
 
 internal static class Native
 {
-    private const int GwlStyle = -16, GwlExStyle = -20;
-    private const int WsCaption = 0x00C00000, WsExToolWindow = 0x80, WsExTransparent = 0x20, WsExNoActivate = 0x08000000;
+    private const int GwlExStyle = -20;
+    private const int WsExToolWindow = 0x80, WsExNoActivate = 0x08000000;
 
     private const int DwmCloaked = 14;
     private const uint SwpNoSize = 1, SwpNoZOrder = 4, SwpNoActivate = 0x10;
@@ -30,8 +30,6 @@ internal static class Native
     [DllImport("user32.dll")] private static extern uint GetDpiForWindow(nint window);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
     [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(nint window, int attribute, out int value, int size);
-    [DllImport("user32.dll")] private static extern bool GetWindowRect(nint window, out Rect rect);
-    [DllImport("user32.dll")] private static extern nint MonitorFromWindow(nint window, uint flags);
     [DllImport("user32.dll")] private static extern bool GetMonitorInfoW(nint monitor, ref MonitorInfo info);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassNameW(nint window, StringBuilder name, int size);
 
@@ -77,28 +75,13 @@ internal static class Native
         SetWindowPos(window, 0, (m.Left + m.Right - w) / 2, m.Top, w, h, SwpNoZOrder | SwpNoActivate);
     }
 
-    /// Whether a video or a game fills a monitor. Looks at every window, as the user may be typing on the other monitor.
-    public static bool IsFullScreen(nint monitor)
+    public static nint FrontWindow => GetForegroundWindow();
+
+    public static void PutOnTop(nint window)
     {
-        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
-        if (!GetMonitorInfoW(monitor, ref info)) return false;
-        var isFull = false;
-        // From the front to the back. The first window that fills the monitor decides.
-        EnumWindows((window, _) =>
-        {
-            if (!IsWindowVisible(window) || MonitorFromWindow(window, 2) != monitor) return true;
-            // Overlays such as those of graphics drivers are clear and lie over everything
-            if ((GetWindowLongW(window, GwlExStyle) & (WsExToolWindow | WsExNoActivate | WsExTransparent)) != 0) return true;
-            if (DwmGetWindowAttribute(window, DwmCloaked, out var cloaked, 4) == 0 && cloaked != 0) return true;
-            if (!GetWindowRect(window, out var r) || !Covers(r, info.Work)) return true;
-            var name = new StringBuilder(64);
-            GetClassNameW(window, name, name.Capacity);
-            // A maximized window also fills the screen when the taskbar hides itself, but it keeps its title bar
-            isFull = name.ToString() is not ("Progman" or "WorkerW") && Covers(r, info.Monitor)
-                && (GetWindowLongW(window, GwlStyle) & WsCaption) != WsCaption;
-            return false;
-        }, 0);
-        return isFull;
+        const int topmost = -1;
+        const uint noMove = 2;
+        SetWindowPos(window, topmost, 0, 0, 0, 0, SwpNoSize | noMove | SwpNoActivate);
     }
 
     // ---- Other apps' windows
@@ -165,7 +148,4 @@ internal static class Native
         const uint close = 0x10;
         PostMessageW(window, close, 0, 0);
     }
-
-    private static bool Covers(Rect r, Rect area) =>
-        r.Left <= area.Left && r.Top <= area.Top && r.Right >= area.Right && r.Bottom >= area.Bottom;
 }

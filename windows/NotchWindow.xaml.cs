@@ -32,7 +32,7 @@ public partial class NotchWindow : Window
     /// The last song that played, to notice the next one.
     private string? _lastTitle;
     private Page _page = Page.Closed;
-    private nint _handle;
+    private nint _handle, _front;
     private bool _isPolling;
     /// Bumped by every pick, so an answer asked for before it is not shown after it.
     private int _revision;
@@ -105,8 +105,11 @@ public partial class NotchWindow : Window
         if (_page == Page.Home) ShowPosition();
         if (_page == Page.Apps) _ = LookAtApps();
 
-        var isCovered = !IsOpen && Native.IsFullScreen(_monitor);
-        HitArea.Visibility = isCovered ? Visibility.Collapsed : Visibility.Visible;
+        // A game that comes to the front may also want to be on top of everything
+        var front = Native.FrontWindow;
+        if (front == _front || _hasMenu) return;
+        _front = front;
+        Native.PutOnTop(_handle);
     }
 
     private void ShowMusic()
