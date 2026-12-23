@@ -40,6 +40,9 @@ var album = System.Text.Json.JsonDocument.Parse("""
 """).RootElement;
 Check(Pages.List(album, new Pick("Album", "", "art", "v2", "OL", null, null, "MPRE1")).SequenceEqual([new Song(0, "Intro", "Band", "1:03", "art", false, false, "v2", "UC2", "OL")]), "an album's songs get its artist and cover");
 
+// Slider and loudness as YouTube Music itself pairs them
+Check(new[] { (0, 0), (17, 4), (50, 20), (75, 47), (90, 74), (100, 100) }.All(v => Math.Abs(Volume.PlaceOf(v.Item2) - v.Item1) <= 1), "a loudness becomes the slider's place");
+
 static (string, AppItem) Link(string file, string target = "", string arguments = "") => (file, new AppItem(file, System.IO.Path.GetFileNameWithoutExtension(file), null, target, arguments));
 var apps = AppList.Arrange([
     Link(@"Zed.lnk", @"C:\Zed.exe"), Link(@"Alone\One.lnk", @"C:\One.exe"), Link(@"Alone\Uninstall One.lnk"), Link(@"Alone\Remove.lnk", @"C:\unins000.exe"),

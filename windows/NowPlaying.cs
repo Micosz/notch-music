@@ -18,6 +18,7 @@ public class NowPlaying(Dispatcher ui)
     public BitmapSource? Cover { get; private set; }
     public bool IsPlaying { get; private set; }
     public TimeSpan Duration { get; private set; }
+    public bool IsFromYouTubeMusic => _session != null && IsYouTubeMusic(_session);
     public bool HasSong => _session != null && Title != "";
 
     private Manager? _manager;

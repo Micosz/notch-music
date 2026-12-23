@@ -218,10 +218,23 @@
                         <Grid x:Name="Controls">
                             <TextBlock x:Name="Elapsed" Foreground="{StaticResource Faint}" FontSize="11" />
                             <TextBlock x:Name="Total" Foreground="{StaticResource Faint}" FontSize="11" HorizontalAlignment="Right" />
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                            <StackPanel x:Name="Buttons" Orientation="Horizontal" HorizontalAlignment="Center">
                                 <Button Style="{StaticResource Icon}" Content="&#xF8AC;" ToolTip="เพลงก่อนหน้า" Click="OnPrevious" />
                                 <Button x:Name="PlayButton" Style="{StaticResource Icon}" Content="&#xF5B0;" FontSize="22" ToolTip="เล่น / หยุด" Click="OnToggle" />
                                 <Button Style="{StaticResource Icon}" Content="&#xF8AD;" ToolTip="เพลงถัดไป" Click="OnNext" />
+                            </StackPanel>
+                            <StackPanel x:Name="VolumeArea" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,34,0" Visibility="Collapsed"
+                                        MouseEnter="OnVolumeEnter" MouseLeave="OnVolumeLeave" MouseWheel="OnVolumeWheel">
+                                <Grid x:Name="VolumeSlide" Width="176" Background="#01FFFFFF" Cursor="Hand" Opacity="0" IsHitTestVisible="False" RenderTransformOrigin="1,0.5"
+                                      MouseLeftButtonDown="OnVolumeDown" MouseMove="OnVolumeMove" MouseLeftButtonUp="OnVolumeUp" LostMouseCapture="OnVolumeLost">
+                                    <Grid.RenderTransform><ScaleTransform x:Name="VolumeStretch" ScaleX="0.3" /></Grid.RenderTransform>
+                                    <TextBlock x:Name="VolumeText" Foreground="{StaticResource Dim}" FontSize="11" VerticalAlignment="Center" Margin="4,0,0,0" />
+                                    <Grid x:Name="VolumeLine" Width="136" Height="6" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0">
+                                        <Rectangle RadiusX="3" RadiusY="3" Fill="#33FFFFFF" />
+                                        <Rectangle x:Name="VolumeLevel" HorizontalAlignment="Left" Width="0" RadiusX="3" RadiusY="3" Fill="White" />
+                                    </Grid>
+                                </Grid>
+                                <Button x:Name="Speaker" Style="{StaticResource Icon}" Content="&#xE995;" FontSize="14" Width="32" Height="32" ToolTip="ปิด / เปิดเสียง" Click="OnSpeaker" />
                             </StackPanel>
                         </Grid>
                     </StackPanel>

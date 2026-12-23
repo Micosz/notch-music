@@ -63,6 +63,7 @@ public partial class NotchWindow : Window
         Drift();
         SetUpPages();
         SetUpApps();
+        SetUpVolume();
         _drift.Tick += (_, _) => { _driftTime += _drift.Interval.TotalSeconds; Drift(); };
 
         _hover.Tick += (_, _) => { _hover.Stop(); _onHover?.Invoke(); };
@@ -86,7 +87,7 @@ public partial class NotchWindow : Window
     {
         _music.Changed -= ShowMusic;
         AppList.Changed -= ShowApps;
-        foreach (var timer in new[] { _tick, _hover, _newSong, _drift, _railHover, _searchPause, _folderHover }) timer.Stop();
+        foreach (var timer in new[] { _tick, _hover, _newSong, _drift, _railHover, _searchPause, _folderHover, _volumeHover }) timer.Stop();
         _page = Page.Closed; // Ends the polling
         base.OnClosed(e);
     }
@@ -125,6 +126,9 @@ public partial class NotchWindow : Window
             PlayButton.Content = glyph;
             if (IsOpen) Motion.Arrive(PlayButton, y: 0, scale: 0.4);
         }
+
+        // Another player took over, or YouTube Music came back
+        if (_page == Page.Home && _music.IsFromYouTubeMusic != (VolumeArea.Visibility == Visibility.Visible)) _ = ReadVolume();
 
         // Pausing reads the same cover again, which must not turn it over
         var isOther = _music.Title != _coverTitle;
@@ -297,6 +301,7 @@ public partial class NotchWindow : Window
         // Each visit starts at the queue. This also gives the keyboard back
         ShowTab(Tab.Queue, drifts: false);
         Motion.Fade(Aurora, IsOpen ? 1 : 0, IsOpen ? 700 : 200);
+        if (page == Page.Home) _ = ReadVolume();
         MoveLights();
         ShowPosition();
 

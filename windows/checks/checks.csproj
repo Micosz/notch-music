@@ -9,6 +9,7 @@
   <ItemGroup>
     <Compile Include="../Song.cs" />
     <Compile Include="../Pages.cs" />
+    <Compile Include="../QueueClient.cs" />
     <Compile Include="../AppList.cs" />
     <Compile Include="../Shell.cs" />
     <Compile Include="../Native.cs" />

@@ -10,6 +10,14 @@ namespace NotchMusic;
 
 public class NotAllowedException : Exception;
 
+/// <param name="Level">Where YouTube Music's own slider stands, from 0 to 100. Also kept while muted.</param>
+public record Volume(double Level, bool IsMuted)
+{
+    /// The player is told the slider's place but answers with the loudness, which rises slowly at first:
+    /// 17 on the slider is a loudness of 4, and 50 is 20. This turns a loudness back into the slider's place.
+    public static double PlaceOf(double loudness) => Math.Round(100 * Math.Log(1 + 15 * loudness / 100, 16));
+}
+
 /// Talks to the API Server plugin of YouTube Music.
 public class QueueClient
 {
@@ -59,6 +67,16 @@ public class QueueClient
 
     public Task AddNext(string videoId) =>
         Send(HttpMethod.Post, "/queue", new { videoId, insertPosition = "INSERT_AFTER_CURRENT_VIDEO" });
+
+    public async Task<Volume> GetVolume()
+    {
+        using var answer = JsonDocument.Parse(await Send(HttpMethod.Get, "/volume"));
+        var volume = answer.RootElement;
+        return new Volume(Volume.PlaceOf(volume.GetProperty("state").GetDouble()), volume.GetProperty("isMuted").GetBoolean());
+    }
+
+    public Task SetVolume(double level) => Send(HttpMethod.Post, "/volume", new { volume = level });
+    public Task ToggleMute() => Send(HttpMethod.Post, "/toggle-mute");
 
     // /browse and /watch exist only in the player of this repository
 
