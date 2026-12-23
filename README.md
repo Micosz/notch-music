@@ -2,14 +2,15 @@
 
 YouTube Music ใน notch ของ Mac: ดูคิวเพลง ค้นหา ฟังอีกครั้ง และดูเพลงยอดนิยมของศิลปิน โดยไม่ต้องสลับหน้าต่าง
 
-โหลดครั้งเดียวได้สองแอปที่ทำงานคู่กัน:
+ฝั่ง Mac โหลดครั้งเดียวได้สองแอปที่ทำงานคู่กัน ส่วนฝั่ง Windows เป็นรุ่นทดลอง:
 
 | โฟลเดอร์ | แอป | มาจาก |
 |---|---|---|
 | `boring.notch` | Boring Notch (Swift) | [TheBoredTeam/boring.notch](https://github.com/TheBoredTeam/boring.notch) |
 | `pear-desktop` | YouTube Music (TypeScript) | [pear-devs/pear-desktop](https://github.com/pear-devs/pear-desktop) |
+| `windows` | notch สำหรับ Windows (C#) | เขียนใหม่ใน repo นี้ |
 
-โค้ดทั้งสองแอปอยู่ใน repo นี้ครบ รวมส่วนที่แก้เพิ่มแล้ว
+โค้ดทุกแอปอยู่ใน repo นี้ครบ รวมส่วนที่แก้เพิ่มแล้ว
 
 *English: two modified open source apps that put the YouTube Music queue, search and artist pages in the Mac notch. Download the zip from Releases, unzip, and run `bash install.sh`. Unofficial, and not made by Google or either original project.*
 
@@ -68,6 +69,19 @@ dotnet run --project windows -c Release
 - หน้าแอปดึงทางลัดจากโฟลเดอร์ Start Menu ของผู้ใช้ (`%APPDATA%\Microsoft\Windows\Start Menu\Programs`) เพิ่มหรือลบทางลัดในนั้นแล้วหน้าแอปจะเปลี่ยนตาม ชี้โฟลเดอร์ค้างไว้เพื่อดูแอปข้างใน ลากไอคอนเพื่อเรียงใหม่ได้ แอปอื่นที่เปิดอยู่จะต่อท้ายแถว คลิกขวาที่ไอคอนเพื่อปิดแอป หรือเก็บแอปนั้นไว้ในแถบ
 - อยากให้เปิดเองพร้อม Windows ให้ใส่ทางลัดของ `NotchMusic.exe` ในโฟลเดอร์ `shell:startup`
 - แคปซูลอยู่บนจอตลอด แม้มีแอปเต็มจอ ยกเว้นเกมที่ตั้งเป็น Exclusive Fullscreen ปิดแอปได้โดยคลิกขวาที่แคปซูล
+
+## ทำงานหลายเครื่อง
+
+`main` คือตัวหลักที่ทุกเครื่องใช้ตรงกัน งานใหม่แยกเป็น branch แล้วรวมกลับเข้า `main` ผ่าน pull request เสร็จแล้วลบ branch นั้นทิ้ง
+
+ก่อนเริ่มงานในเครื่องไหน ให้ดึงของล่าสุดก่อน
+
+```bash
+git switch main
+git pull --ff-only
+```
+
+ส่งโค้ดข้ามเครื่องผ่าน GitHub เท่านั้น ไม่ก๊อปโฟลเดอร์ไปมา
 
 ## ดึงอัปเดตจากต้นทาง
 
