@@ -34,7 +34,7 @@ public partial class NotchWindow
 
     private NotchShape.Drop? DropNow(double width, double height)
     {
-        var top = _page == Page.Home ? HomeHeight : BelowTabs + BarHeight;
+        var top = _page switch { Page.Home => HomeHeight, Page.Sound => SoundHeight, _ => BelowTabs + BarHeight };
         if (_folder == null && height <= top + 1) _hasDrop = false;
         // Its sides are measured in the page, which is wider than the island on the way
         var from = (Open.Width - width) / 2;
@@ -234,7 +234,7 @@ public partial class NotchWindow
         if (!HitArea.IsMouseOver) After(300, CloseUnlessUsed);
     }
 
-    // ---- The two icons above the pages
+    // ---- The icons above the pages
 
     private void OnTopTabEnter(object sender, MouseEventArgs e)
     {

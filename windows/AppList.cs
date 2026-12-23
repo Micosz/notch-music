@@ -216,6 +216,19 @@ public static class AppList
         });
     }
 
+    /// The names and icons of programs, as the bar shows them.
+    public static Task<Dictionary<string, AppItem>> LooksOf(IEnumerable<string> programs)
+    {
+        var (items, wanted) = (Items.SelectMany(i => i.Items ?? [i]).ToList(), programs.ToList());
+        if (wanted.Count == 0) return Task.FromResult(new Dictionary<string, AppItem>());
+        return OnOwnThread(() => wanted.ToDictionary(p => p, p =>
+        {
+            if (p == Mixer.System) return new AppItem(p, "เสียงระบบ Windows", Look(System.IO.Path.Combine(Environment.SystemDirectory, "SndVol.exe")).Icon);
+            // Some have no file to look at, only a name
+            return items.Find(i => i.Arguments == "" && Runs(i.Target, p)) ?? (File.Exists(p) ? Programs.GetOrAdd(p, ReadProgram) : new AppItem(p, p, null));
+        }));
+    }
+
     private static AppItem ReadProgram(string program)
     {
         string? name = null;
