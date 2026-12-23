@@ -89,6 +89,7 @@ internal static class Native
     [DllImport("user32.dll")] private static extern nint GetWindow(nint window, uint relation);
     [DllImport("user32.dll")] private static extern int GetWindowTextLengthW(nint window);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint window, out uint process);
+    [DllImport("user32.dll")] private static extern nint GetAncestor(nint window, uint which);
     [DllImport("user32.dll")] private static extern bool IsIconic(nint window);
     [DllImport("user32.dll")] private static extern bool ShowWindowAsync(nint window, int how);
     [DllImport("user32.dll")] private static extern bool PostMessageW(nint window, uint message, nint a, nint b);
@@ -134,7 +135,23 @@ internal static class Native
         return isRead ? path.ToString() : "";
     }
 
-    public static bool IsInFront(nint window) => GetForegroundWindow() == window;
+    /// Also when it is a dialog of the window that is in front.
+    public static bool IsInFront(nint window)
+    {
+        const uint rootOwner = 3;
+        var front = GetForegroundWindow();
+        return front == window || GetAncestor(front, rootOwner) == window;
+    }
+
+    public static bool IsFolded(nint window) => IsIconic(window);
+
+    /// Down to the taskbar. The window in front goes last, so that the keyboard goes on to another app and not to the next of these.
+    public static void Fold(IEnumerable<nint> frontToBack)
+    {
+        const int minimize = 6, minimizeQuietly = 7;
+        var windows = frontToBack.ToList();
+        for (var i = windows.Count - 1; i >= 0; i--) ShowWindowAsync(windows[i], i == 0 ? minimize : minimizeQuietly);
+    }
 
     public static void BringForward(nint window)
     {
