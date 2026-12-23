@@ -161,8 +161,35 @@
                 <local:RollingText x:Name="ClosedTime" TextElement.FontWeight="SemiBold" TextElement.FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Grid>
 
+            <!-- Closed, with no window filling the screen: room for the song's name and how far it is -->
+            <Grid x:Name="Roomy" Opacity="0" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <DockPanel x:Name="RoomySong" Width="372" Height="52">
+                    <local:CoverView x:Name="RoomyCover" Width="36" Height="36" Corner="10" Margin="9,0,12,0" />
+                    <StackPanel DockPanel.Dock="Right" Margin="16,0,18,0" VerticalAlignment="Center">
+                        <local:RollingText x:Name="RoomyTime" TextElement.FontWeight="SemiBold" TextElement.FontSize="14" HorizontalAlignment="Right" />
+                        <local:Bars x:Name="RoomyBars" HorizontalAlignment="Right" Margin="0,3,0,0" />
+                    </StackPanel>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="RoomyTitle" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="RoomyArtist" FontSize="11" Foreground="{StaticResource Dim}" TextTrimming="CharacterEllipsis" />
+                        <Grid x:Name="RoomyTrack" Height="2.5" Margin="0,5,0,0">
+                            <Rectangle RadiusX="1.25" RadiusY="1.25" Fill="#2EFFFFFF" />
+                            <Rectangle x:Name="RoomyPlayed" RadiusX="1.25" RadiusY="1.25" Width="0" HorizontalAlignment="Left">
+                                <Rectangle.Fill>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#FF4F9A" Offset="0" /><GradientStop Color="#FF8A3D" Offset="1" /></LinearGradientBrush>
+                                </Rectangle.Fill>
+                            </Rectangle>
+                        </Grid>
+                    </StackPanel>
+                </DockPanel>
+                <StackPanel x:Name="RoomyDay" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <local:RollingText x:Name="RoomyClock" TextElement.FontWeight="SemiBold" TextElement.FontSize="16" VerticalAlignment="Center" />
+                    <TextBlock x:Name="RoomyDate" Foreground="{StaticResource Dim}" FontSize="12" Margin="12,1,0,0" VerticalAlignment="Center" />
+                </StackPanel>
+            </Grid>
+
             <!-- A new song: the capsule grows for a moment to name it -->
-            <DockPanel x:Name="NewSong" Width="360" Height="56" Opacity="0" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Top">
+            <DockPanel x:Name="NewSong" Width="360" Height="56" Opacity="0" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <local:CoverView x:Name="NewCover" Width="40" Height="40" Corner="12" Margin="10,0,12,0" />
                 <local:Bars x:Name="NewBars" DockPanel.Dock="Right" Margin="12,0,20,0" />
                 <StackPanel VerticalAlignment="Center">

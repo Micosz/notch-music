@@ -128,6 +128,11 @@ public class DockBar : Canvas
     /// The middle of an icon, before the pointer moves it.
     public double WhereIs(AppItem app) => CenterOf(Math.Max(0, _tiles.FindIndex(t => t.App.Path == app.Path))).X;
 
+    /// The icon as it stands now, in the screen's own pixels.
+    public Rect? OnScreen(AppItem app) =>
+        IsVisible && _tiles.Find(t => t.App.Path == app.Path) is { } tile
+            ? new Rect(tile.Icon.PointToScreen(new Point(0, 0)), tile.Icon.PointToScreen(new Point(IconSize, IconSize))) : null;
+
     /// From where to where the icons reach, with what they need to grow.
     public (double Left, double Right) Extent => (Middle - Grid.Width / 2 - 34, Middle + Grid.Width / 2 + 34);
 

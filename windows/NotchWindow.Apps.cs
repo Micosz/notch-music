@@ -115,9 +115,11 @@ public partial class NotchWindow
         finally { _isLooking = false; }
     }
 
-    private void PickApp(AppItem app)
+    private void PickApp(AppItem app) => PickApp(app, folds: true);
+
+    private void PickApp(AppItem app, bool folds)
     {
-        if (app.Items == null) { OpenApp(app); return; }
+        if (app.Items == null) { OpenApp(app, folds); return; }
         _folderHover.Stop();
         OpenFolder(app == _folder ? null : app);
     }
@@ -160,15 +162,42 @@ public partial class NotchWindow
             Motion.To(Island, HeightProperty, AppsHeight, Motion.Glide);
     }
 
-    /// Brings an open app forward, the next window of it when it is in front already, or starts it.
-    private void OpenApp(AppItem app)
+    /// The windows that a click folded, from front to back, so that the next click brings back the same ones. For the notches of all monitors.
+    private static readonly Dictionary<string, List<nint>> Folded = [];
+
+    /// Starts an app or brings it forward. Folds it away when it is in front already, as the taskbar does.
+    private void OpenApp(AppItem app, bool folds)
     {
         var open = Native.AppWindows().Where(w => AppList.Owns(app, w)).ToList();
         if (open.Count > 0)
         {
+            var windows = open.Select(w => w.Handle).ToList();
+            // Still on its way from the last click
+            if (windows.Any(Swoop.IsMoving)) return;
+            var icon = (_folder?.Items?.Contains(app) == true ? FolderBar : AppsBar).OnScreen(app);
+            var shown = windows.Where(w => !Native.IsFolded(w)).ToList();
+            var front = shown.Find(Native.IsInFront);
+            if (front != 0 && folds)
+            {
+                Folded[app.Path] = shown;
+                var order = shown.OrderBy(w => w != front).ToList();
+                Move(order, true, () => Native.Fold(order));
+                _ = BounceLater();
+                return;
+            }
             Bounce(1);
-            Native.BringForward((Native.IsInFront(open[0].Handle) ? open[^1] : open[0]).Handle);
+            if (shown.Count > 0) { Native.BringForward(front != 0 ? front : shown[0]); return; }
+            var back = Folded.GetValueOrDefault(app.Path, []).Where(windows.Contains).DefaultIfEmpty(windows[0]).ToList();
+            Move(back, false, () => { foreach (var window in Enumerable.Reverse(back)) Native.BringForward(window); });
             return;
+
+            void Move(List<nint> which, bool isFolding, Action move)
+            {
+                if (icon is { } place && Swoop.Suits(which)) Swoop.Start(which, place, [.. Application.Current.Windows.OfType<NotchWindow>().Select(w => w._handle)], isFolding, move);
+                else move();
+            }
+            // As the window lands in it
+            async Task BounceLater() { await Task.Delay(Swoop.Length - 40); Bounce(1); }
         }
         Bounce(3);
         var path = app.Path;
@@ -192,7 +221,7 @@ public partial class NotchWindow
             item.Click += (_, _) => action();
             menu.Items.Add(item);
         }
-        if (app.Items == null || app != _folder) Add("เปิด", () => PickApp(app));
+        if (app.Items == null || app != _folder) Add("เปิด", () => PickApp(app, folds: false));
         var open = app.Items != null ? [] : Native.AppWindows().Where(w => AppList.Owns(app, w)).ToList();
         if (open.Count > 0)
         {
