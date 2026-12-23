@@ -21,9 +21,6 @@ public record Volume(double Level, bool IsMuted)
 /// Talks to the API Server plugin of YouTube Music.
 public class QueueClient
 {
-    // The name YouTube Music shows when it asks whether to allow the connection
-    private const string ClientId = "notchWindows";
-
     private readonly HttpClient _http = new()
     {
         BaseAddress = new Uri("http://127.0.0.1:26538"),
@@ -34,7 +31,9 @@ public class QueueClient
 
     public static readonly string Folder = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NotchMusic");
-    private static readonly string Marker = Path.Combine(Folder, "connected");
+    // Not "connected", which older versions left behind for a name that is no longer allowed
+    private static readonly string Marker = Path.Combine(Folder, "allowed");
+    private static readonly string Id = ClientId.Load(Path.Combine(Folder, "client-id"), Environment.MachineName);
     /// YouTube Music's own player mixes up the answers of searches that overlap.
     private readonly SemaphoreSlim _oneSearch = new(1);
 
@@ -140,7 +139,7 @@ public class QueueClient
     {
         if (_token == null)
         {
-            using var answer = await _http.PostAsync($"/auth/{ClientId}", null);
+            using var answer = await _http.PostAsync($"/auth/{Id}", null);
             using var json = JsonDocument.Parse(await Read(answer));
             _token = json.RootElement.GetProperty("accessToken").GetString();
         }

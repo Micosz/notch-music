@@ -35,7 +35,8 @@ final class YouTubeMusicQueue: ObservableObject {
     }
 
     /// Set after the first success, so opening the notch never shows YouTube Music's approval prompt by surprise.
-    static let connectedKey = "youTubeMusicQueueConnected"
+    /// Not "youTubeMusicQueueConnected", which older versions set for a name that is no longer allowed.
+    static let connectedKey = "youTubeMusicAllowed"
 
     /// Runs while Home is visible. Stops at the first failure: each new try may show an approval prompt.
     func poll() async {

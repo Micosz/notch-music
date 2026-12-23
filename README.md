@@ -29,7 +29,7 @@ YouTube Music ใน notch ของ Mac: ดูคิวเพลง ค้น�
 
 1. เปิด **YouTube Music** แล้วล็อกอิน
 2. ที่เมนู **Plugins → API Server** กดเปิดใช้ และตั้ง Hostname เป็น `127.0.0.1` เพื่อให้เข้าถึงได้เฉพาะจากเครื่องตัวเอง
-3. เปิด **Boring Notch** เลื่อนเมาส์ไปที่ notch เมื่อ YouTube Music ถามว่าจะให้ `boringNotch` เชื่อมต่อไหม ให้กดอนุญาต
+3. เปิด **Boring Notch** เลื่อนเมาส์ไปที่ notch เมื่อ YouTube Music ถามว่าจะให้ชื่อที่ขึ้นต้นด้วย `boringNotch-` ตามด้วยชื่อเครื่องเชื่อมต่อไหม ให้กดอนุญาต
 
 อย่าอัปเดตจากในแอป เพราะจะได้ตัวต้นฉบับมาทับ ให้โหลดรุ่นใหม่จากหน้า Releases แทน
 
@@ -70,6 +70,21 @@ dotnet run --project windows -c Release
 - หน้าแอปดึงทางลัดจากโฟลเดอร์ Start Menu ของผู้ใช้ (`%APPDATA%\Microsoft\Windows\Start Menu\Programs`) เพิ่มหรือลบทางลัดในนั้นแล้วหน้าแอปจะเปลี่ยนตาม ชี้โฟลเดอร์ค้างไว้เพื่อดูแอปข้างใน ลากไอคอนเพื่อเรียงใหม่ได้ แอปอื่นที่เปิดอยู่จะต่อท้ายแถว คลิกขวาที่ไอคอนเพื่อปิดแอป หรือเก็บแอปนั้นไว้ในแถบ
 - อยากให้เปิดเองพร้อม Windows ให้ใส่ทางลัดของ `NotchMusic.exe` ในโฟลเดอร์ `shell:startup`
 - แคปซูลอยู่บนจอตลอด แม้มีแอปเต็มจอ ยกเว้นเกมที่ตั้งเป็น Exclusive Fullscreen ปิดแอปได้โดยคลิกขวาที่แคปซูล
+
+### เปิดให้ Mac สั่งเพลงที่คอม
+
+ปุ่มเลือกเครื่องใน notch บน Mac ยังไม่มี ([แผนงาน](https://github.com/Micosz/notch-music/issues/16)) ส่วนฝั่งคอมตั้งไว้ก่อนได้ ต้องใช้ YouTube Music และ notch จาก repo นี้รุ่นที่แต่ละเครื่องมีชื่อของตัวเอง
+
+1. ใน **Settings → Network & internet** ของ Windows ตั้งเน็ตบ้านเป็น **Private network**
+2. เปิด PowerShell แบบ Run as administrator แล้วเปิด port ให้เฉพาะเครื่องในเน็ตบ้าน
+
+   ```powershell
+   New-NetFirewallRule -DisplayName "notch-music" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 26538 -Profile Private -RemoteAddress LocalSubnet
+   ```
+
+3. ใน YouTube Music เปิด **Plugins → API Server** ตั้ง Hostname เป็น `0.0.0.0` และ **Authorization strategy** เป็น **Authorize at first request** เท่านั้น ถ้า Windows ถามเรื่อง firewall ให้เลือกเฉพาะ Private
+
+notch บนคอมใช้ได้เหมือนเดิม เครื่องที่ไม่เคยกดอนุญาตจะสั่งเพลงไม่ได้ เลิกใช้เมื่อไหร่ให้ตั้ง Hostname กลับเป็น `127.0.0.1` แล้วรัน `Remove-NetFirewallRule -DisplayName "notch-music"`
 
 ## ทำงานหลายเครื่อง
 

@@ -22,6 +22,22 @@ struct YouTubeMusicConfiguration: Sendable {
     )
 }
 
+// MARK: - Client name
+/// The name this Mac connects to YouTube Music with, also shown when it asks whether to allow it.
+/// An allowed name gets in without a question, so it must be impossible to guess.
+enum YouTubeMusicClientID {
+    static let current = load(from: .standard, computer: Host.current().localizedName ?? "")
+
+    static func load(from defaults: UserDefaults, computer: String) -> String {
+        let key = "youTubeMusicClientID"
+        if let saved = defaults.string(forKey: key) { return saved }
+        let name = computer.filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
+        let id = "boringNotch-\(name)-\(UUID().uuidString)"
+        defaults.set(id, forKey: key)
+        return id
+    }
+}
+
 // MARK: - API Models
 struct AuthResponse: Decodable, Sendable {
     let accessToken: String
