@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -38,10 +39,11 @@ public static class AppList
         {
             var items = await OnOwnThread(() =>
             {
+                var kept = Kept.Where(File.Exists).Select(f => new FileInfo(f)).ToList();
                 var files = Files();
-                var seen = string.Join('\n', files.Select(f => $"{f.FullName}|{f.LastWriteTimeUtc.Ticks}"));
+                var seen = string.Join('\n', files.Concat(kept).Select(f => $"{f.FullName}|{f.LastWriteTimeUtc.Ticks}"));
                 if (seen == _seen) return null;
-                var read = Arrange(files.Select(f => (System.IO.Path.GetRelativePath(Folder, f.FullName), Read(f.FullName))), FolderIcon);
+                var read = Arrange(files.Select(f => (System.IO.Path.GetRelativePath(Folder, f.FullName), Read(f.FullName))).Concat(kept.Select(f => (f.Name, Read(f.FullName)))), FolderIcon);
                 _seen = seen;
                 return read;
             });
@@ -51,6 +53,31 @@ public static class AppList
         }
         catch (Exception e) { Debug.WriteLine(e); } // The apps read before stay
         finally { _isReading = 0; }
+    }
+
+    // ---- Apps kept in the bar that have no shortcut in the folder
+
+    private static readonly string KeptFile = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NotchMusic", "kept-apps.json");
+    private static List<string> Kept { get; set; } = ReadKept();
+
+    public static bool IsKept(string path) => Kept.Contains(path, StringComparer.OrdinalIgnoreCase);
+
+    public static void Keep(string path, bool isKept)
+    {
+        Kept = [.. Kept.Where(k => !k.Equals(path, StringComparison.OrdinalIgnoreCase)), .. isKept ? new[] { path } : []];
+        try
+        {
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(KeptFile)!);
+            File.WriteAllText(KeptFile, JsonSerializer.Serialize(Kept));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Debug.WriteLine(e); }
+        _ = Refresh();
+    }
+
+    private static List<string> ReadKept()
+    {
+        try { return File.Exists(KeptFile) ? JsonSerializer.Deserialize<List<string>>(File.ReadAllText(KeptFile)) ?? [] : []; }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { Debug.WriteLine(e); return []; }
     }
 
     private static List<FileInfo> Files() => new DirectoryInfo(Folder)
@@ -90,6 +117,7 @@ public static class AppList
     private static AppItem Read(string file)
     {
         var (name, icon) = Look(file);
+        if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return ReadProgram(file);
         var (target, arguments) = file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ? Shell.ReadLink(file) : ("", "");
         if (file.EndsWith(".url", StringComparison.OrdinalIgnoreCase)) icon = SteamIcon(file) ?? icon;
         return new AppItem(file, name ?? System.IO.Path.GetFileNameWithoutExtension(file), icon, target, arguments);
@@ -186,13 +214,6 @@ public static class AppList
         Plate(canvas);
         for (var i = 0; i < Math.Min(4, apps.Count); i++)
             if (apps[i].Icon is { } icon) canvas.DrawImage(icon, new Rect(20 + i % 2 * 42, 20 + i / 2 * 42, 38, 38));
-    });
-
-    public static readonly ImageSource BackIcon = Draw(canvas =>
-    {
-        Plate(canvas);
-        var line = new Pen(Brushes.White, 8) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
-        canvas.DrawGeometry(null, line, Geometry.Parse("M 68,38 L 46,60 L 68,82"));
     });
 
     private static void Plate(DrawingContext canvas) => canvas.DrawRoundedRectangle(

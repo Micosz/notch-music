@@ -27,5 +27,16 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style TargetType="ToolTip">
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI, Leelawadee UI" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToolTip">
+                        <Border Background="#FF2A2A2E" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="8" Padding="9,4"><ContentPresenter /></Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Application.Resources>
 </Application>

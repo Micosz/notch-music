@@ -4,26 +4,49 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace NotchMusic;
 
 /// The page that opens apps.
 public partial class NotchWindow
 {
-    private const double AppsHeight = 160, NarrowWidth = 720;
+    private const double BelowTabs = 34, AppsRoom = 1420;
 
     private List<AppWindow> _windows = [];
     private List<AppItem> _others = [];
     private AppItem? _folder;
     private bool _isLooking, _hasMenu;
-    /// Set as a folder opens under the pointer, so a double click does not also start an app in it.
-    private DateTime _folderSince;
+    /// Opens and closes folders a moment after the pointer came to an icon, so passing by does nothing.
+    private readonly DispatcherTimer _folderHover = new();
+    private AppItem? _folderTarget;
 
-    private double AppsWidth => Math.Clamp((AppList.Items.Count + _others.Count) * DockWave.Slot + 2 * DockWave.Push + 46, NarrowWidth, ActualWidth - 20);
+    private int AppCount => AppList.Items.Count + _others.Count;
+    private double AppsWidth => Math.Clamp(DockGrid.For(AppCount, AppsBar.Room).Width + 60, NotchShape.Strip, ActualWidth - 40);
+    private double BarHeight => Math.Max(126, DockGrid.For(AppCount, AppsBar.Room).Height + 60);
+    private double AppsHeight => BelowTabs + BarHeight + (_folder == null ? 0 : FolderBar.Height);
+
+    // An open folder is a part of the notch's outline, and may still be there a moment after it closed
+    private bool _hasDrop;
+    private static readonly DependencyProperty DropLeftProperty = DropSide("DropLeft"), DropRightProperty = DropSide("DropRight");
+    private static DependencyProperty DropSide(string name) => DependencyProperty.Register(
+        name, typeof(double), typeof(NotchWindow), new PropertyMetadata(0.0, (window, _) => ((NotchWindow)window).Reshape()));
+
+    private NotchShape.Drop? DropNow(double width, double height)
+    {
+        var top = _page == Page.Home ? HomeHeight : BelowTabs + BarHeight;
+        if (_folder == null && height <= top + 1) _hasDrop = false;
+        // Its sides are measured in the page, which is wider than the island on the way
+        var from = (Open.Width - width) / 2;
+        return _hasDrop ? new(top, (double)GetValue(DropLeftProperty) - from, (double)GetValue(DropRightProperty) - from) : null;
+    }
 
     private void SetUpApps()
     {
+        AppsBar.Room = FolderBar.Room = Math.Min(AppsRoom, Width - 100);
         AppList.Changed += ShowApps;
+        AppsBar.PointedAt += PointAt;
+        _folderHover.Tick += (_, _) => { _folderHover.Stop(); OpenFolder(_folderTarget); };
         AppsBar.Picked += PickApp;
         FolderBar.Picked += PickApp;
         AppsBar.MenuAsked += ShowMenu;
@@ -35,20 +58,17 @@ public partial class NotchWindow
 
     private void ShowApps()
     {
-        AppsBar.Room = FolderBar.Room = AppsWidth - 28;
-        AppsBar.Show(AppList.Items, _others, IsRunning);
-        if (_folder != null) ShowFolderApps(_folder);
+        AppsBar.Height = BarHeight;
+        AppsBar.Show([.. AppList.Items, .. _others], IsRunning);
+        if (_folder != null) OpenFolder(AppList.Items.Find(i => i.Path == _folder.Path), isUpdate: true);
         if (_page != Page.Apps) return;
-        Motion.To(Island, WidthProperty, AppsWidth, Motion.Glide);
+        Motion.To(Island, WidthProperty, AppsWidth, Motion.Close);
+        Motion.To(Island, HeightProperty, AppsHeight, Motion.Close);
     }
-
-    private void ShowFolderApps(AppItem folder) =>
-        FolderBar.Show([new AppItem("\\back", "กลับ", AppList.BackIcon), .. folder.Items!], [], IsRunning);
 
     private void EnterApps(bool drifts)
     {
-        _folder = null;
-        SwapBars(false);
+        OpenFolder(null);
         ShowApps();
         Apps.IsHitTestVisible = true;
         Motion.Fade(Apps, 1, drifts ? 160 : 0);
@@ -59,17 +79,10 @@ public partial class NotchWindow
 
     private void LeaveApps(bool drifts)
     {
+        _folderHover.Stop();
+        OpenFolder(null);
         Apps.IsHitTestVisible = false;
         Motion.Fade(Apps, 0, drifts ? 120 : 0);
-    }
-
-    private void SwapBars(bool isFolder)
-    {
-        var (shown, hidden) = isFolder ? (FolderBar, AppsBar) : (AppsBar, FolderBar);
-        shown.IsHitTestVisible = true;
-        hidden.IsHitTestVisible = false;
-        Motion.Fade(shown, 1, 0);
-        Motion.Fade(hidden, 0, 110);
     }
 
     /// Which apps are open. Only asked while the page shows.
@@ -90,36 +103,62 @@ public partial class NotchWindow
 
     private void PickApp(AppItem app)
     {
-        if (DateTime.Now - _folderSince < TimeSpan.FromMilliseconds(300)) return;
-        if (app.Path == "\\back") { OpenFolder(null); return; }
-        if (app.Items != null) { OpenFolder(app); return; }
-        OpenApp(app);
+        if (app.Items == null) { OpenApp(app); return; }
+        _folderHover.Stop();
+        OpenFolder(app == _folder ? null : app);
     }
 
-    private void OpenFolder(AppItem? folder)
+    private void PointAt(AppItem? app)
     {
-        _folderSince = DateTime.Now;
+        _folderHover.Stop();
+        // Nothing: the pointer may be on its way down into the folder
+        if (app == null || app == _folder || (app.Items == null && _folder == null)) return;
+        _folderTarget = app.Items == null ? null : app;
+        // Longer to close than to open, as the way down can lead over the next icon
+        _folderHover.Interval = TimeSpan.FromMilliseconds(app.Items == null ? 450 : 220);
+        _folderHover.Start();
+    }
+
+    /// Drops a folder's apps out below the bar, or takes them away.
+    private void OpenFolder(AppItem? folder, bool isUpdate = false)
+    {
+        var wasOpen = _folder != null;
         _folder = folder;
-        SwapBars(folder != null);
-        if (folder == null) { AppsBar.Arrive(); return; }
-        FolderBar.Anchor = AppsBar.PointerAt.X;
-        ShowFolderApps(folder);
-        FolderBar.Arrive();
+        AppsBar.Hold(folder);
+        FolderArea.IsHitTestVisible = folder != null;
+        if (folder == null) Motion.Fade(FolderArea, 0, 120);
+        else
+        {
+            if (!isUpdate) FolderBar.Anchor = AppsBar.WhereIs(folder);
+            FolderArea.Margin = new Thickness(0, BarHeight, 0, 0);
+            FolderBar.Height = DockGrid.For(folder.Items!.Count, FolderBar.Room).Height + 46;
+            FolderArea.Height = FolderBar.Height;
+            FolderBar.Show(folder.Items!, IsRunning);
+            var (left, right) = FolderBar.Extent;
+            var time = _hasDrop ? Motion.Glide.Duration : TimeSpan.Zero;
+            _hasDrop = true;
+            Motion.Run(this, DropLeftProperty, left, time, Motion.Glide);
+            Motion.Run(this, DropRightProperty, right, time, Motion.Glide);
+            Motion.Fade(FolderArea, 1, 160);
+            if (!isUpdate) FolderBar.Arrive(drops: true);
+        }
+        if (_page == Page.Apps && !isUpdate)
+            Motion.To(Island, HeightProperty, AppsHeight, Motion.Glide);
     }
 
     /// Brings an open app forward, the next window of it when it is in front already, or starts it.
     private void OpenApp(AppItem app)
     {
-        var bar = _folder == null ? AppsBar : FolderBar;
         var open = Native.AppWindows().Where(w => AppList.Owns(app, w)).ToList();
         if (open.Count > 0)
         {
-            bar.Bounce(app, 1);
+            Bounce(1);
             Native.BringForward((Native.IsInFront(open[0].Handle) ? open[^1] : open[0]).Handle);
             return;
         }
-        bar.Bounce(app, 3);
+        Bounce(3);
         var path = app.Path;
+        void Bounce(int times) { AppsBar.Bounce(app, times); FolderBar.Bounce(app, times); }
         // Starting may take a second, and the bounce should not wait for it
         _ = Task.Run(() =>
         {
@@ -139,7 +178,7 @@ public partial class NotchWindow
             item.Click += (_, _) => action();
             menu.Items.Add(item);
         }
-        Add("เปิด", () => PickApp(app));
+        if (app.Items == null || app != _folder) Add("เปิด", () => PickApp(app));
         var open = app.Items != null ? [] : Native.AppWindows().Where(w => AppList.Owns(app, w)).ToList();
         if (open.Count > 0)
         {
@@ -148,6 +187,9 @@ public partial class NotchWindow
             // Explorer is also the desktop and the taskbar
             if (!open[0].IsFolder) Add("บังคับปิด", () => Quit(open));
         }
+        if (_others.Contains(app)) Add("เก็บไว้ในแถบ", () => AppList.Keep(app.Path, true));
+        if (AppList.IsKept(app.Path)) Add("เอาออกจากแถบ", () => AppList.Keep(app.Path, false));
+        if (menu.Items.Count == 0) return;
         menu.Opened += OnMenuOpened;
         menu.Closed += OnMenuClosed;
         menu.IsOpen = true;

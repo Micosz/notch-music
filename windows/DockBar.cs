@@ -7,28 +7,54 @@ using System.Windows.Shapes;
 
 namespace NotchMusic;
 
-/// How the icons move, with the same numbers as the Mac's. The spot under the pointer itself never moves,
+/// How the icons move, after the Mac's. The spot under the pointer itself never moves,
 /// so the icon being pointed at does not slide away.
 public static class DockWave
 {
-    public const double Slot = 62, Growth = 0.4, Reach = 150, Push = Growth * Reach / 2;
+    public const double Growth = 0.38, Reach = 110, Push = Growth * Reach / 2;
+    private const double RowReach = 78;
 
-    public static double Scale(double distance) =>
-        Math.Abs(distance) < Reach ? 1 + Growth / 2 * (1 + Math.Cos(Math.PI * distance / Reach)) : 1;
+    /// How much of the growth the distance to the pointer leaves, along the row and from row to row.
+    public static double Scale(double x, double y) =>
+        Math.Abs(x) < Reach ? 1 + Growth / 2 * (1 + Math.Cos(Math.PI * x / Reach)) * Row(y) : 1;
 
     /// The growth added up between the pointer and the icon.
-    public static double Shift(double distance) => Math.Abs(distance) < Reach
-        ? Growth / 2 * (distance + Reach / Math.PI * Math.Sin(Math.PI * distance / Reach))
-        : distance < 0 ? -Push : Push;
+    public static double Shift(double x, double y) => Row(y) * (Math.Abs(x) < Reach
+        ? Growth / 2 * (x + Reach / Math.PI * Math.Sin(Math.PI * x / Reach))
+        : x < 0 ? -Push : Push);
 
-    /// Like a dock, the icons shrink when there are many.
-    public static double SlotFor(int count, double width) => Math.Min(Slot, (width - 2 * Push) / Math.Max(1, count));
+    private static double Row(double y) => Math.Abs(y) < RowReach ? (1 + Math.Cos(Math.PI * y / RowReach)) / 2 : 0;
 }
 
-/// A row of icons that grow near the pointer. Moves them by transforms in one loop, so nothing is laid out again.
+/// Icons in as few rows as there is room for, which is one unless there are very many. Each row is centred.
+public readonly record struct DockGrid(int Count, int Columns, int Rows, double Slot)
+{
+    private const double Largest = 60, Smallest = 38, Between = 8;
+
+    public static DockGrid For(int count, double room)
+    {
+        var rows = Math.Max(1, (int)Math.Ceiling(count / Math.Floor(room / Smallest)));
+        var columns = Math.Max(1, (count + rows - 1) / rows);
+        return new DockGrid(count, columns, rows, Math.Min(Largest, room / columns));
+    }
+
+    public double Width => Columns * Slot;
+    public double RowHeight => Slot + Between;
+    public double Height => Rows * RowHeight;
+
+    /// The middle of an icon, from the middle of the first row's top.
+    public Point At(int index)
+    {
+        var (row, column) = (index / Columns, index % Columns);
+        var inRow = Math.Min(Columns, Count - row * Columns);
+        return new Point((column + 0.5 - inRow / 2.0) * Slot, (row + 0.5) * RowHeight);
+    }
+}
+
+/// Icons that grow near the pointer. Moves them by transforms in one loop, so nothing is laid out again.
 public class DockBar : Canvas
 {
-    private const double IconSize = DockWave.Slot * 0.9 * (1 + DockWave.Growth), Floor = 106, Gap = 18;
+    private const double IconSize = 64;
 
     private class Tile
     {
@@ -36,64 +62,79 @@ public class DockBar : Canvas
         public required Canvas View;
         public required Image Icon;
         public required Ellipse Dot;
-        public readonly TranslateTransform Place = new(), Hop = new();
+        public readonly TranslateTransform Place = new(), Hop = new(), DotPlace = new();
         public readonly ScaleTransform Size = new(), Press = new();
         /// Where it stands without the pointer, on the way to its new spot when the icons change.
-        public double Center = double.NaN;
+        public double X = double.NaN, Y;
         public bool IsRunning;
     }
 
-    private readonly TextBlock _name = new() { FontSize = 13, FontWeight = FontWeights.SemiBold, IsHitTestVisible = false, Opacity = 0 };
+    private readonly TextBlock _nameText = new() { FontWeight = FontWeights.SemiBold };
+    private readonly Border _name;
     private readonly TranslateTransform _namePlace = new(), _glowPlace = new();
-    private readonly Ellipse _glow = new() { Width = 150, Height = 90, IsHitTestVisible = false, Opacity = 0 };
-    private readonly Rectangle _line = new() { Width = 1, Height = 38, RadiusX = 0.5, RadiusY = 0.5, Fill = new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)) };
-    private readonly TranslateTransform _linePlace = new();
+    private readonly Ellipse _glow = new() { Width = 120, Height = 90, IsHitTestVisible = false, Opacity = 0 };
     private List<Tile> _tiles = [];
-    private int _firstOther = -1;
-    private Tile? _pointedAt, _pressed;
-    private double _pointer, _at, _strength, _slot = DockWave.Slot;
+    /// The icon the name and the light are on. Held stays so while the pointer is elsewhere.
+    private Tile? _pointedAt, _held, _pressed;
+    /// Whether the icon pointed at was told, and is not only held.
+    private bool _wasTold;
+    private Point _pointer, _at;
+    private double _strength, _slot = 50;
     private bool _isInside, _isRunning;
     private TimeSpan _last;
 
     public DockBar()
     {
         Background = new SolidColorBrush(Color.FromArgb(1, 255, 255, 255));
-        _glow.Fill = new RadialGradientBrush(Color.FromArgb(120, 0xFF, 0x4F, 0x9A), Color.FromArgb(0, 0xFF, 0x8A, 0x3D));
+        _glow.Fill = new RadialGradientBrush(Color.FromArgb(130, 0xFF, 0x4F, 0x9A), Color.FromArgb(0, 0xFF, 0x8A, 0x3D));
         _glow.RenderTransform = _glowPlace;
-        _name.RenderTransform = _namePlace;
-        _line.RenderTransform = _linePlace;
-        SetLeft(_glow, -75);
-        SetTop(_glow, Floor - 76);
-        SetTop(_line, Floor - 44);
-        SetZIndex(_name, 1);
+        SetLeft(_glow, -60);
+        SetTop(_glow, -45);
+        // On a plate of its own, as it lies over the row above
+        _name = new Border
+        {
+            Child = _nameText, Background = new SolidColorBrush(Color.FromRgb(0x2A, 0x2A, 0x2E)), CornerRadius = new CornerRadius(9), Padding = new Thickness(9, 2, 9, 3),
+            IsHitTestVisible = false, Opacity = 0, RenderTransform = _namePlace,
+        };
+        SetZIndex(_name, 2);
         Children.Add(_glow);
-        Children.Add(_line);
         Children.Add(_name);
         Unloaded += (_, _) => Stop();
     }
 
     public event Action<AppItem>? Picked;
     public event Action<AppItem>? MenuAsked;
-    /// Where the icons gather. The middle, unless a folder opens under the pointer.
+    /// Told the icon the pointer came to, or null when it left them.
+    public event Action<AppItem?>? PointedAt;
+    /// The most the icons may take of the width.
+    public double Room { get; set; } = 1420;
+    /// Where the icons gather. The middle, unless they belong to a folder that is elsewhere.
     public double? Anchor { get; set; }
-    /// Room for the icons. The bar itself is as wide as the window.
-    public double Room { get; set; } = 720;
-    public Point PointerAt => new(_pointer, 0);
 
-    /// Others stand behind a line, after the apps.
-    public void Show(List<AppItem> apps, List<AppItem> others, Func<AppItem, bool> runs)
+    /// Keeps the name of an open folder and its light while the pointer is elsewhere.
+    public void Hold(AppItem? app)
+    {
+        _held = app == null ? null : _tiles.Find(t => t.App.Path == app.Path);
+        if (!_isInside) Point(_held);
+    }
+
+    /// The middle of an icon, before the pointer moves it.
+    public double WhereIs(AppItem app) => CenterOf(Math.Max(0, _tiles.FindIndex(t => t.App.Path == app.Path))).X;
+
+    /// From where to where the icons reach, with what they need to grow.
+    public (double Left, double Right) Extent => (Middle - Grid.Width / 2 - 34, Middle + Grid.Width / 2 + 34);
+
+    public void Show(List<AppItem> apps, Func<AppItem, bool> runs)
     {
         var isShown = _tiles.Count > 0;
         var before = _tiles.ToDictionary(t => t.App.Path, StringComparer.OrdinalIgnoreCase);
-        _tiles = [.. apps.Concat(others).Select(app =>
+        _tiles = [.. apps.Select(app =>
         {
             if (before.Remove(app.Path, out var tile)) { tile.App = app; tile.Icon.Source = app.Icon; return tile; }
             return Add(app);
         })];
         foreach (var gone in before.Values) Children.Remove(gone.View);
-        if (isShown && !Motion.IsOff) foreach (var tile in _tiles.Where(t => double.IsNaN(t.Center))) Rise(tile, 0);
-        _firstOther = others.Count > 0 ? apps.Count : -1;
-        _line.Visibility = _firstOther > 0 ? Visibility.Visible : Visibility.Hidden;
+        if (isShown && !Motion.IsOff) foreach (var tile in _tiles.Where(t => double.IsNaN(t.X))) Rise(tile, 0, 24);
         foreach (var tile in _tiles)
         {
             var isRunning = runs(tile.App);
@@ -103,33 +144,34 @@ public class DockBar : Canvas
         Start();
     }
 
-    /// The icons rise one after another, from the middle or the pointer outwards.
-    public void Arrive()
+    /// The icons rise one after another from the middle outwards, or all drop out of the anchor.
+    public void Arrive(bool drops = false)
     {
         _isInside = false;
         _strength = 0;
-        _pointedAt = null;
-        Motion.Fade(_name, 0, 0);
-        Motion.Fade(_glow, 0, 0);
-        (_slot, var start) = Spread();
+        Point(null);
+        _slot = Grid.Slot;
         var middle = Anchor ?? ActualWidth / 2;
         for (var i = 0; i < _tiles.Count; i++)
         {
             var tile = _tiles[i];
-            tile.Center = CenterOf(i, _slot, start);
-            if (!Motion.IsOff) Rise(tile, Math.Min(0.3, Math.Abs(tile.Center - middle) / _slot * 0.022));
+            var center = CenterOf(i);
+            (tile.X, tile.Y) = (center.X, center.Y);
+            if (Motion.IsOff) continue;
+            Rise(tile, Math.Min(0.24, (Math.Abs(center.X - middle) + center.Y) / _slot * 0.022), drops ? -60 : 28);
+            if (drops) (tile.X, tile.Y) = (middle, 0);
         }
-        if (IsMouseOver) Follow(Mouse.GetPosition(this).X);
-        Move(1);
+        if (IsMouseOver) Follow(Mouse.GetPosition(this));
+        Move(0);
         Start();
     }
 
-    private static void Rise(Tile tile, double delay)
+    private static void Rise(Tile tile, double delay, double from)
     {
         tile.View.BeginAnimation(OpacityProperty, null);
         tile.View.Opacity = 0;
         tile.Hop.BeginAnimation(TranslateTransform.YProperty, null);
-        tile.Hop.Y = 34;
+        tile.Hop.Y = from;
         Motion.To(tile.Hop, TranslateTransform.YProperty, 0, Motion.Glide, delay);
         Motion.Fade(tile.View, 1, 200, delay);
     }
@@ -138,7 +180,7 @@ public class DockBar : Canvas
     public void Bounce(AppItem app, int times)
     {
         if (Motion.IsOff || _tiles.Find(t => t.App.Path == app.Path) is not { } tile) return;
-        var jump = new DoubleAnimation(0, -16, TimeSpan.FromMilliseconds(260))
+        var jump = new DoubleAnimation(0, -14, TimeSpan.FromMilliseconds(260))
         {
             AutoReverse = true, RepeatBehavior = new RepeatBehavior(times), EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
         };
@@ -150,18 +192,18 @@ public class DockBar : Canvas
         var tile = new Tile
         {
             App = app, View = new Canvas(),
-            Icon = new Image { Source = app.Icon, Width = IconSize, Height = IconSize, RenderTransformOrigin = new Point(0.5, 1) },
+            Icon = new Image { Source = app.Icon, Width = IconSize, Height = IconSize, RenderTransformOrigin = new Point(0.5, 0.5) },
             Dot = new Ellipse { Width = 4, Height = 4, Fill = Brushes.White, Opacity = 0 },
         };
         System.Windows.Automation.AutomationProperties.SetName(tile.Icon, app.Name);
         // The icon is drawn small already. The finer mode would draw it anew for every size on the way
         RenderOptions.SetBitmapScalingMode(tile.Icon, BitmapScalingMode.LowQuality);
         tile.Icon.RenderTransform = new TransformGroup { Children = { tile.Size, tile.Press, tile.Hop } };
+        tile.Dot.RenderTransform = tile.DotPlace;
         tile.View.RenderTransform = tile.Place;
         SetLeft(tile.Icon, -IconSize / 2);
-        SetTop(tile.Icon, Floor - IconSize);
+        SetTop(tile.Icon, -IconSize / 2);
         SetLeft(tile.Dot, -2);
-        SetTop(tile.Dot, Floor + 6);
         tile.View.Children.Add(tile.Icon);
         tile.View.Children.Add(tile.Dot);
         Children.Insert(Children.IndexOf(_name), tile.View);
@@ -170,55 +212,67 @@ public class DockBar : Canvas
 
     // ---- Pointer
 
-    private Tile? At(double x)
+    private Tile? TileAt(Point point)
     {
-        var (slot, start) = Spread();
         for (var i = 0; i < _tiles.Count; i++)
-            if (Math.Abs(x - CenterOf(i, slot, start)) <= slot / 2) return _tiles[i];
+        {
+            var center = CenterOf(i);
+            if (Math.Abs(point.X - center.X) <= Grid.Slot / 2 && Math.Abs(point.Y - center.Y) <= Grid.RowHeight / 2) return _tiles[i];
+        }
         return null;
     }
 
-    private void Follow(double x)
+    private void Follow(Point point)
     {
         // Grows where the pointer came in, not on the way from where it last left
-        if (!_isInside && _strength < 0.05) _at = x;
+        if (!_isInside && _strength < 0.05) _at = point;
         _isInside = true;
-        _pointer = x;
-        var tile = At(x);
+        _pointer = point;
+        var tile = TileAt(point);
         Cursor = tile == null ? Cursors.Arrow : Cursors.Hand;
-        if (tile != null) _name.Text = tile.App.Name;
+        var isOther = tile != _pointedAt || !_wasTold;
+        Point(tile);
+        _wasTold = true;
+        if (isOther) PointedAt?.Invoke(tile?.App);
+        Start();
+    }
+
+    private void Point(Tile? tile)
+    {
+        if (tile != null) _nameText.Text = tile.App.Name;
         if (tile == null != (_pointedAt == null))
         {
             Motion.Fade(_name, tile == null ? 0 : 1, 140);
             Motion.Fade(_glow, tile == null ? 0 : 1, 260);
         }
+        if (_pointedAt != null) SetZIndex(_pointedAt.View, 0);
+        if (tile != null) SetZIndex(tile.View, 1);
         _pointedAt = tile;
+        _wasTold = false;
         Start();
     }
 
-    protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); Follow(e.GetPosition(this).X); }
+    protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); Follow(e.GetPosition(this)); }
 
     protected override void OnMouseLeave(MouseEventArgs e)
     {
         base.OnMouseLeave(e);
         _isInside = false;
-        _pointedAt = null;
         Release();
-        Motion.Fade(_name, 0, 140);
-        Motion.Fade(_glow, 0, 260);
-        Start();
+        Point(_held);
+        PointedAt?.Invoke(null);
     }
 
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
         Release();
-        _pressed = At(e.GetPosition(this).X);
+        _pressed = TileAt(e.GetPosition(this));
         Squeeze(_pressed, 0.86);
     }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
-        var tile = At(e.GetPosition(this).X);
+        var tile = TileAt(e.GetPosition(this));
         var isClick = tile != null && tile == _pressed;
         Release();
         if (isClick) Picked?.Invoke(tile!.App);
@@ -226,7 +280,7 @@ public class DockBar : Canvas
 
     protected override void OnMouseRightButtonUp(MouseButtonEventArgs e)
     {
-        if (At(e.GetPosition(this).X) is not { } tile || MenuAsked == null) return;
+        if (TileAt(e.GetPosition(this)) is not { } tile || MenuAsked == null) return;
         e.Handled = true; // Not the notch's own menu
         MenuAsked(tile.App);
     }
@@ -242,18 +296,23 @@ public class DockBar : Canvas
 
     // ---- Movement
 
-    /// Leaves a gap for the line before the others.
-    private double CenterOf(int index, double slot, double start) =>
-        start + (index + 0.5) * slot + (_firstOther > 0 && index >= _firstOther ? Gap : 0);
+    private DockGrid Grid => DockGrid.For(_tiles.Count, Room);
 
-    private (double Slot, double Start) Spread()
+    private double Middle
     {
-        var gap = _firstOther > 0 ? Gap : 0;
-        var slot = DockWave.SlotFor(_tiles.Count, Room - gap);
-        var (half, side) = ((slot * _tiles.Count + gap) / 2, Room / 2 - DockWave.Push);
-        var middle = ActualWidth / 2;
-        var center = Math.Clamp(Anchor ?? middle, Math.Min(middle, middle - side + half), Math.Max(middle, middle + side - half));
-        return (slot, center - half);
+        get
+        {
+            var middle = ActualWidth / 2;
+            var free = Math.Max(0, (Room - Grid.Width) / 2);
+            return Math.Clamp(Anchor ?? middle, middle - free, middle + free);
+        }
+    }
+
+    private Point CenterOf(int index)
+    {
+        var place = Grid.At(index);
+        // A little below the middle: the name needs its room above
+        return new Point(Middle + place.X, (Height - Grid.Height) / 2 + 6 + place.Y);
     }
 
     private void Start()
@@ -277,7 +336,7 @@ public class DockBar : Canvas
         var time = _last == TimeSpan.Zero ? 1 / 60.0 : Math.Min(0.05, (now - _last).TotalSeconds);
         _last = now;
         // The same pace at any number of frames
-        if (Move(1 - Math.Exp(-20 * time))) Stop();
+        if (Move(1 - Math.Exp(-18 * time))) Stop();
     }
 
     /// Goes a part of the way to where everything belongs. Says whether it is there.
@@ -290,26 +349,28 @@ public class DockBar : Canvas
             isThere = false;
             return from + (to - from) * part;
         }
-        var (slot, start) = Spread();
-        _slot = Near(_slot, slot, 0.02);
-        _at = Near(_at, _pointer, 0.05);
+        _slot = Near(_slot, Grid.Slot, 0.02);
+        _at = new Point(Near(_at.X, _pointer.X, 0.05), Near(_at.Y, _pointer.Y, 0.05));
         _strength = Near(_strength, _isInside && !Motion.IsOff ? 1 : 0, 0.002);
         for (var i = 0; i < _tiles.Count; i++)
         {
             var tile = _tiles[i];
-            tile.Center = Near(tile.Center, CenterOf(i, slot, start), 0.05);
-            var distance = tile.Center - _at;
-            var x = tile.Center + DockWave.Shift(distance) * _strength;
-            var scale = 1 + (DockWave.Scale(distance) - 1) * _strength;
-            tile.Place.X = x;
-            tile.Size.ScaleX = tile.Size.ScaleY = _slot * 0.9 * scale / IconSize;
-            if (i == _firstOther) _linePlace.X = x - _slot * scale / 2 - Gap / 2;
+            var center = CenterOf(i);
+            tile.Y = double.IsNaN(tile.X) ? center.Y : Near(tile.Y, center.Y, 0.05);
+            tile.X = Near(tile.X, center.X, 0.05);
+            var (x, y) = (tile.X - _at.X, tile.Y - _at.Y);
+            var size = _slot * 0.88 * (1 + (DockWave.Scale(x, y) - 1) * _strength);
+            tile.Place.X = tile.X + DockWave.Shift(x, y) * _strength;
+            tile.Place.Y = tile.Y;
+            tile.Size.ScaleX = tile.Size.ScaleY = size / IconSize;
+            tile.DotPlace.Y = size / 2 + 1;
             if (tile != _pointedAt) continue;
             _name.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            var (width, height) = (_name.DesiredSize.Width, _name.DesiredSize.Height);
             // Whole pixels keep the letters sharp
-            _namePlace.X = Math.Round(x - _name.DesiredSize.Width / 2);
-            _namePlace.Y = Math.Round(Floor - _slot * 0.9 * scale - 23);
-            _glowPlace.X = x;
+            _namePlace.X = Math.Round(Math.Clamp(tile.Place.X - width / 2, 8, Math.Max(8, ActualWidth - width - 8)));
+            _namePlace.Y = Math.Round(tile.Y - size / 2 - height - 3);
+            (_glowPlace.X, _glowPlace.Y) = (tile.Place.X, tile.Y);
         }
         return isThere;
     }

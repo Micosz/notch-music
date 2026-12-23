@@ -41,10 +41,12 @@ Check(apps[2].Items!.Select(a => a.Name).SequenceEqual(["A", "B"]) && apps[3].It
 Check(AppList.Runs(@"C:\D\Discord.exe", @"c:\d\app-1.0\discord.exe"), "a program started from its version's folder is found");
 Check(!AppList.Runs(@"C:\D\Discord.exe", @"C:\Dx\Discord.exe") && !AppList.Runs("", @"C:\a.exe"), "another folder's program is not");
 
-Check(DockWave.Shift(0) == 0, "the spot under the pointer stays");
-var places = Enumerable.Range(-200, 401).Select(x => x + DockWave.Shift(x)).ToList();
+Check(DockWave.Shift(0, 0) == 0, "the spot under the pointer stays");
+var places = Enumerable.Range(-200, 401).Select(x => x + DockWave.Shift(x, 0)).ToList();
 Check(places.Zip(places.Skip(1)).All(p => p.First < p.Second), "icons never swap places");
-Check(Math.Abs(DockWave.Shift(DockWave.Reach - 0.001) - DockWave.Push) < 0.01, "no jump at the edge");
+Check(Math.Abs(DockWave.Shift(DockWave.Reach - 0.001, 0) - DockWave.Push) < 0.01, "no jump at the edge");
+Check(DockGrid.For(30, 1420).Rows == 1 && DockGrid.For(40, 1420) is { Rows: 2, Columns: 20 }, "one row unless there are very many");
+Check(Enumerable.Range(1, 99).All(n => Enumerable.Range(0, n).All(i => Math.Abs(DockGrid.For(n, 1420).At(i).X) <= 710)), "every icon is within the notch");
 Console.WriteLine("ok");
 
 static void Check(bool isTrue, string what)

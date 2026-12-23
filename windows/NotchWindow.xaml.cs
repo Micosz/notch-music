@@ -86,12 +86,12 @@ public partial class NotchWindow : Window
     {
         _music.Changed -= ShowMusic;
         AppList.Changed -= ShowApps;
-        foreach (var timer in new[] { _tick, _hover, _newSong, _drift, _railHover, _searchPause }) timer.Stop();
+        foreach (var timer in new[] { _tick, _hover, _newSong, _drift, _railHover, _searchPause, _folderHover }) timer.Stop();
         _page = Page.Closed; // Ends the polling
         base.OnClosed(e);
     }
 
-    public void Place() => Native.PlaceAtTop(_handle, _monitor, 1500, Height);
+    public void Place() => Native.PlaceAtTop(_handle, _monitor, 1520, Height);
 
     private void OnQuit(object sender, RoutedEventArgs e) => Application.Current.Shutdown();
 
@@ -278,6 +278,7 @@ public partial class NotchWindow : Window
         LeanOut(1);
         Motion.To(Island, WidthProperty, width, spring);
         Motion.To(Island, HeightProperty, height, spring);
+        Motion.To(this, AttachedProperty, IsOpen ? 1 : 0, spring);
         Fade(Capsule, page == Page.Closed);
         Fade(NewSong, page == Page.NewSong);
         Fade(Open, IsOpen);
@@ -353,13 +354,27 @@ public partial class NotchWindow : Window
             if (list.ItemContainerGenerator.ContainerFromIndex(i) is UIElement item) Motion.Arrive(item, order + i);
     }
 
-    private void OnIslandSize(object sender, SizeChangedEventArgs e)
+    /// How far the island has gone from a capsule that floats, 0, to a notch that hangs from the screen's edge, 1.
+    private static readonly DependencyProperty AttachedProperty = DependencyProperty.Register(
+        "Attached", typeof(double), typeof(NotchWindow), new PropertyMetadata(0.0, (window, _) => ((NotchWindow)window).Reshape()));
+
+    private void OnIslandSize(object sender, SizeChangedEventArgs e) => Reshape();
+
+    private void Reshape()
     {
-        // A capsule while small, with corners that stop growing once it is a page
-        var radius = Math.Min(28, e.NewSize.Height / 2);
-        foreach (var shape in Aurora.Children.OfType<Rectangle>().Concat([Back, Edge, LightGlow, LightCore])) shape.RadiusX = shape.RadiusY = radius;
-        Open.Clip = new RectangleGeometry(new Rect((Open.Width - e.NewSize.Width) / 2, 0, e.NewSize.Width, e.NewSize.Height), radius, radius);
+        var (width, height, part) = (Island.ActualWidth, Island.ActualHeight, Math.Clamp((double)GetValue(AttachedProperty), 0, 1));
+        if (width <= 0 || height <= 0) return;
+        HitArea.Padding = new Thickness(0, 6 * (1 - part), 0, 0);
+        // Reaches the screen's edge above the capsule. The open notch is only where it can be seen
+        HitArea.Background = part > 0.5 ? null : Barely;
+        var drop = DropNow(width, height);
+        var shape = NotchShape.Draw(width, height, part, drop);
+        foreach (var path in new[] { Back, Edge, LightGlow, LightCore }) path.Data = shape;
+        Aurora.Clip = shape;
+        Open.Clip = NotchShape.Draw(width, height, part, drop, (Open.Width - width) / 2);
     }
+
+    private static readonly Brush Barely = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0));
 
     // ---- The song
 
