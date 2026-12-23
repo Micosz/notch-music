@@ -13,6 +13,7 @@
     <Compile Include="../AppList.cs" />
     <Compile Include="../Shell.cs" />
     <Compile Include="../Native.cs" />
+    <Compile Include="../Mixer.cs" />
     <Compile Include="../DockBar.cs" />
     <Compile Include="../Motion.cs" />
   </ItemGroup>

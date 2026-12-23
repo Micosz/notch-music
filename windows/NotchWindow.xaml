@@ -181,6 +181,7 @@
                     <StackPanel x:Name="TopTabs" Orientation="Horizontal">
                         <Button Tag="Home" Style="{StaticResource Icon}" Content="&#xE8D6;" FontSize="14" Width="38" Height="26" ToolTip="เพลง" MouseEnter="OnTopTabEnter" MouseLeave="OnTopTabLeave" Click="OnTopTabClick" />
                         <Button Tag="Apps" Style="{StaticResource Icon}" Content="&#xF0E2;" FontSize="14" Width="38" Height="26" Margin="4,0,0,0" ToolTip="แอป" MouseEnter="OnTopTabEnter" MouseLeave="OnTopTabLeave" Click="OnTopTabClick" />
+                        <Button Tag="Sound" Style="{StaticResource Icon}" Content="&#xE9E9;" FontSize="14" Width="38" Height="26" Margin="4,0,0,0" ToolTip="เสียงแต่ละแอป" MouseEnter="OnTopTabEnter" MouseLeave="OnTopTabLeave" Click="OnTopTabClick" />
                     </StackPanel>
                     <TextBlock x:Name="LongDay" Foreground="{StaticResource Dim}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,52,0" />
                     <local:RollingText x:Name="OpenTime" TextElement.FontWeight="SemiBold" TextElement.FontSize="13" HorizontalAlignment="Right" VerticalAlignment="Center" />
@@ -418,6 +419,48 @@
                             </StackPanel>
                         </Grid>
                     </Grid>
+                </Grid>
+
+                <Grid x:Name="Sound" Width="684" Margin="0,38,0,0" VerticalAlignment="Top" Opacity="0" IsHitTestVisible="False">
+                    <Border CornerRadius="16" Background="#FF1B1B1E" BorderBrush="#1FFFFFFF" BorderThickness="1" />
+                    <TextBlock x:Name="NoSound" Text="ยังไม่มีแอปที่ใช้เสียง" Foreground="{StaticResource Dim}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                    <!-- 5.5 rows of 44: SoundRowsShown and SoundRow in the code -->
+                    <local:SmoothScroller x:Name="SoundList" Margin="5" MinHeight="44" MaxHeight="242">
+                        <ItemsControl x:Name="SoundRows" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border x:Name="Row" Height="42" Margin="0,1" Padding="10,0,4,0" CornerRadius="11" Background="#01FFFFFF">
+                                        <DockPanel>
+                                            <Image x:Name="Picture" Source="{Binding Icon}" Width="28" Height="28" Margin="0,0,12,0" RenderOptions.BitmapScalingMode="HighQuality" />
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource Icon}" Content="{Binding Glyph}" FontSize="14" Width="36" Height="34" ToolTip="ปิด / เปิดเสียง" Click="OnSoundMute" />
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding Text}" Foreground="{StaticResource Dim}" Width="30" TextAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                            <Grid x:Name="Slide" DockPanel.Dock="Right" Width="324" Background="#01FFFFFF" Cursor="Hand" MouseWheel="OnSoundWheel"
+                                                  MouseLeftButtonDown="OnSoundDown" MouseMove="OnSoundMove" MouseLeftButtonUp="OnSoundUp" LostMouseCapture="OnSoundLost">
+                                                <!-- 300 wide: AppSound.Line -->
+                                                <Grid Width="300" Height="6" RenderTransformOrigin="0.5,0.5">
+                                                    <Grid.RenderTransform><ScaleTransform x:Name="LineSize" /></Grid.RenderTransform>
+                                                    <Rectangle RadiusX="3" RadiusY="3" Fill="#33FFFFFF" />
+                                                    <Rectangle HorizontalAlignment="Left" Width="{Binding Filled}" RadiusX="3" RadiusY="3" Fill="White" />
+                                                </Grid>
+                                            </Grid>
+                                            <TextBlock x:Name="AppName" Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                    </Border>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding IsMuted}" Value="True">
+                                            <Setter TargetName="Picture" Property="Opacity" Value="0.45" />
+                                            <Setter TargetName="AppName" Property="Opacity" Value="0.6" />
+                                        </DataTrigger>
+                                        <Trigger SourceName="Row" Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="#14FFFFFF" /></Trigger>
+                                        <Trigger SourceName="Slide" Property="IsMouseOver" Value="True">
+                                            <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="LineSize" Storyboard.TargetProperty="ScaleY" To="1.6" Duration="0:0:0.25" EasingFunction="{StaticResource Bounce}" /></Storyboard></BeginStoryboard></Trigger.EnterActions>
+                                            <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="LineSize" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.25" EasingFunction="{StaticResource Soft}" /></Storyboard></BeginStoryboard></Trigger.ExitActions>
+                                        </Trigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </local:SmoothScroller>
                 </Grid>
 
                 <Grid x:Name="Apps" Margin="0,34,0,0" Height="310" VerticalAlignment="Top" Opacity="0" IsHitTestVisible="False">

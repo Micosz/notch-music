@@ -61,6 +61,7 @@ dotnet run --project windows -c Release
 
 - เพลงที่เล่นอยู่มาจาก Windows เอง ใช้ได้กับทุกแอปโดยไม่ต้องตั้งค่า
 - ชี้รูปลำโพงข้างปุ่มเล่นเพื่อปรับเสียงของ YouTube Music ลากเส้นหรือหมุนล้อเมาส์ก็ได้ กดลำโพงเพื่อปิดเสียง
+- ไอคอนที่สามด้านบนปรับเสียงแยกแต่ละแอป เช่น ลดเสียงเกมแต่เพิ่ม Discord ค่าเดียวกับ Volume mixer ของ Windows ซึ่งจำไว้ให้ แอปจะขึ้นเมื่อเริ่มใช้เสียง
 - กดเพลย์ลิสต์หรืออัลบั้มในฟังอีกครั้งเพื่อดูรายชื่อเพลงก่อน แล้วเลือกเล่นจากเพลงไหนก็ได้ (แสดง 100 เพลงแรก)
 - คิวและค้นหาใช้แอป YouTube Music ([pear-desktop](https://github.com/pear-devs/pear-desktop/releases)) ตัวปกติได้ แต่ฟังอีกครั้งกับหน้าศิลปินต้องใช้ตัวใน repo นี้ build ได้จากโฟลเดอร์ `pear-desktop` (ต้องมี Node.js 22 ขึ้นไป) ด้วย `npx pnpm@12 install`, `npx pnpm@12 build` แล้ว `npx pnpm@12 exec electron-builder --win dir:x64 -p never` แอปจะอยู่ที่ `pear-desktop\pack\win-unpacked`
 - ตั้งค่าใน YouTube Music: เปิด **Plugins → API Server** ตั้ง Hostname เป็น `127.0.0.1` และ Port เป็น `26538` แล้วกด **เชื่อมต่อ** ใน notch

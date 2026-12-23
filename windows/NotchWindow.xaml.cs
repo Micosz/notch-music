@@ -15,7 +15,7 @@ namespace NotchMusic;
 
 public partial class NotchWindow : Window
 {
-    private enum Page { Closed, NewSong, Home, Queue, Apps }
+    private enum Page { Closed, NewSong, Home, Queue, Apps, Sound }
 
     private const double RowHeight = 42, HomeHeight = 176;
     private static readonly CultureInfo Thai = new("th-TH");
@@ -46,7 +46,7 @@ public partial class NotchWindow : Window
     private double _driftTime;
     private bool _isDragging;
 
-    private bool IsOpen => _page is Page.Home or Page.Queue or Page.Apps;
+    private bool IsOpen => _page is Page.Home or Page.Queue or Page.Apps or Page.Sound;
 
     public NotchWindow(nint monitor, NowPlaying music, QueueClient queue)
     {
@@ -54,6 +54,7 @@ public partial class NotchWindow : Window
         (_monitor, _music, _queue) = (monitor, music, queue);
         _music.Changed += ShowMusic;
         Rows.ItemsSource = _songs;
+        SoundRows.ItemsSource = _sounds;
         foreach (var (blob, color) in Blobs.Zip(Warm))
         {
             Color Faded(byte alpha) => Color.FromArgb(alpha, color.R, color.G, color.B);
@@ -105,6 +106,7 @@ public partial class NotchWindow : Window
         LongDay.Text = now.ToString("dddd d MMMM", Thai);
         if (_page == Page.Home) ShowPosition();
         if (_page == Page.Apps) _ = LookAtApps();
+        if (_page == Page.Sound) _ = ReadSounds();
 
         // A game that comes to the front may also want to be on top of everything
         var front = Native.FrontWindow;
@@ -280,7 +282,7 @@ public partial class NotchWindow : Window
         if (page == _page) return;
         var (wasOpen, wasApps) = (IsOpen, _page == Page.Apps);
         _page = page;
-        var (width, height) = page switch { Page.Home => (720, HomeHeight), Page.Queue => (720.0, 300.0), Page.Apps => (AppsWidth, AppsHeight), Page.NewSong => (360, 56), _ => (64.0, 30.0) };
+        var (width, height) = page switch { Page.Home => (720, HomeHeight), Page.Queue => (720.0, 300.0), Page.Apps => (AppsWidth, AppsHeight), Page.Sound => (720, SoundHeight), Page.NewSong => (360, 56), _ => (64.0, 30.0) };
         var spring = page == Page.Closed ? Motion.Close : Motion.Open;
         LeanOut(1);
         Motion.To(Island, WidthProperty, width, spring);
@@ -294,14 +296,16 @@ public partial class NotchWindow : Window
         {
             Swap(Home, page == Page.Home, wasOpen, -40);
             Swap(Queue, page == Page.Queue, wasOpen, 40);
+            Swap(Sound, page == Page.Sound, wasOpen, 40);
             if (page == Page.Apps) EnterApps(wasOpen);
             else if (wasApps || Apps.IsHitTestVisible) LeaveApps(wasOpen);
-            Motion.To(TopMark, TranslateTransform.XProperty, page == Page.Apps ? 42 : 0, Motion.Glide);
+            Motion.To(TopMark, TranslateTransform.XProperty, page switch { Page.Apps => 42, Page.Sound => 84, _ => 0 }, Motion.Glide);
         }
         // Each visit starts at the queue. This also gives the keyboard back
         ShowTab(Tab.Queue, drifts: false);
         Motion.Fade(Aurora, IsOpen ? 1 : 0, IsOpen ? 700 : 200);
         if (page == Page.Home) _ = ReadVolume();
+        if (page == Page.Sound) EnterSound();
         MoveLights();
         ShowPosition();
 
