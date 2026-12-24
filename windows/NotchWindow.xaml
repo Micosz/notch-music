@@ -9,8 +9,6 @@
     <Window.Resources>
         <SolidColorBrush x:Key="Dim" Color="#BFFFFFFF" />
         <SolidColorBrush x:Key="Faint" Color="#A6FFFFFF" />
-        <BackEase x:Key="Bounce" Amplitude="0.9" EasingMode="EaseOut" />
-        <QuadraticEase x:Key="Soft" EasingMode="EaseOut" />
         <LinearGradientBrush x:Key="Current" StartPoint="0,0" EndPoint="1,0">
             <GradientStop Color="#A8FF4F9A" Offset="0" />
             <GradientStop Color="#50FF8A3D" Offset="1" />
@@ -21,15 +19,11 @@
             <Border x:Name="Row" Height="40" Margin="0,0,0,2" Padding="8,0" CornerRadius="10" Background="#01FFFFFF"
                     Cursor="Hand" ToolTip="{Binding Title}" MouseLeftButtonUp="OnPick">
                 <DockPanel LastChildFill="True">
-                    <Border Width="28" Height="28" CornerRadius="5" Margin="0,0,10,0" RenderTransformOrigin="0.5,0.5">
-                        <Border.RenderTransform><ScaleTransform x:Name="RowCover" /></Border.RenderTransform>
-                        <Border.Background><ImageBrush ImageSource="{Binding Cover}" Stretch="UniformToFill" /></Border.Background>
-                    </Border>
+                    <Border x:Name="RowCover" Width="28" Height="28" CornerRadius="5" Margin="0,0,10,0" local:CoverArt.Url="{Binding Cover}" />
                     <TextBlock DockPanel.Dock="Right" Text="{Binding Length}" Foreground="{StaticResource Faint}" FontSize="11" VerticalAlignment="Center" Margin="10,0,0,0" />
                     <!-- Room for the bars of the highlight -->
                     <Border x:Name="Room" DockPanel.Dock="Right" Width="24" Visibility="Collapsed" />
-                    <StackPanel VerticalAlignment="Center">
-                        <StackPanel.RenderTransform><TranslateTransform x:Name="RowText" /></StackPanel.RenderTransform>
+                    <StackPanel x:Name="RowText" VerticalAlignment="Center">
                         <TextBlock Text="{Binding Title}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
                         <TextBlock x:Name="ArtistText" Text="{Binding Artist}" Foreground="{StaticResource Dim}" FontSize="11" TextTrimming="CharacterEllipsis"
                                        HorizontalAlignment="Left" MouseLeftButtonUp="OnArtist" />
@@ -51,8 +45,8 @@
                 <Trigger SourceName="Row" Property="IsMouseOver" Value="True">
                     <Setter TargetName="Row" Property="Background" Value="#1FFFFFFF" />
                     <Setter TargetName="Row" Property="Opacity" Value="1" />
-                    <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="RowCover" Storyboard.TargetProperty="ScaleX" To="1.14" Duration="0:0:0.25" EasingFunction="{StaticResource Bounce}" /><DoubleAnimation Storyboard.TargetName="RowCover" Storyboard.TargetProperty="ScaleY" To="1.14" Duration="0:0:0.25" EasingFunction="{StaticResource Bounce}" /><DoubleAnimation Storyboard.TargetName="RowText" Storyboard.TargetProperty="X" To="4" Duration="0:0:0.25" EasingFunction="{StaticResource Bounce}" /></Storyboard></BeginStoryboard></Trigger.EnterActions>
-                    <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="RowCover" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.25" EasingFunction="{StaticResource Soft}" /><DoubleAnimation Storyboard.TargetName="RowCover" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.25" EasingFunction="{StaticResource Soft}" /><DoubleAnimation Storyboard.TargetName="RowText" Storyboard.TargetProperty="X" To="0" Duration="0:0:0.25" EasingFunction="{StaticResource Soft}" /></Storyboard></BeginStoryboard></Trigger.ExitActions>
+                    <Setter TargetName="RowCover" Property="local:Hover.Size" Value="1.14" />
+                    <Setter TargetName="RowText" Property="local:Hover.Shift" Value="4" />
                 </Trigger>
                 <DataTrigger Binding="{Binding IsCurrent}" Value="True">
                     <Setter TargetName="Row" Property="Background" Value="#01FFFFFF" />
@@ -79,20 +73,16 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Grid Background="#01FFFFFF" RenderTransformOrigin="0.5,0.5">
-                            <Grid.RenderTransform><ScaleTransform x:Name="Size" /></Grid.RenderTransform>
+                        <Grid x:Name="Root" Background="#01FFFFFF">
                             <Border x:Name="Back" CornerRadius="19" Background="#30FFFFFF" Opacity="0" />
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Back" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.15" /><DoubleAnimation Storyboard.TargetName="Size" Storyboard.TargetProperty="ScaleX" To="1.1" Duration="0:0:0.25" EasingFunction="{StaticResource Bounce}" /><DoubleAnimation Storyboard.TargetName="Size" Storyboard.TargetProperty="ScaleY" To="1.1" Duration="0:0:0.25" EasingFunction="{StaticResource Bounce}" /></Storyboard></BeginStoryboard></Trigger.EnterActions>
-                                <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Back" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.25" /><DoubleAnimation Storyboard.TargetName="Size" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.25" EasingFunction="{StaticResource Soft}" /><DoubleAnimation Storyboard.TargetName="Size" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.25" EasingFunction="{StaticResource Soft}" /></Storyboard></BeginStoryboard></Trigger.ExitActions>
+                                <Setter TargetName="Back" Property="local:Hover.Light" Value="1" />
+                                <Setter TargetName="Root" Property="local:Hover.Size" Value="1.1" />
                             </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Size" Storyboard.TargetProperty="ScaleX" To="0.8" Duration="0:0:0.09" EasingFunction="{StaticResource Soft}" /><DoubleAnimation Storyboard.TargetName="Size" Storyboard.TargetProperty="ScaleY" To="0.8" Duration="0:0:0.09" EasingFunction="{StaticResource Soft}" /></Storyboard></BeginStoryboard></Trigger.EnterActions>
-                                <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Size" Storyboard.TargetProperty="ScaleX" To="1.1" Duration="0:0:0.40" EasingFunction="{StaticResource Bounce}" /><DoubleAnimation Storyboard.TargetName="Size" Storyboard.TargetProperty="ScaleY" To="1.1" Duration="0:0:0.40" EasingFunction="{StaticResource Bounce}" /></Storyboard></BeginStoryboard></Trigger.ExitActions>
-                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Root" Property="local:Hover.Size" Value="0.8" /></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -104,19 +94,10 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border CornerRadius="12" Background="#3DFFFFFF" Padding="14,4" RenderTransformOrigin="0.5,0.5">
-                            <Border.RenderTransform><ScaleTransform x:Name="Size" /></Border.RenderTransform>
-                            <ContentPresenter HorizontalAlignment="Center" />
-                        </Border>
+                        <Border x:Name="Root" CornerRadius="12" Background="#3DFFFFFF" Padding="14,4"><ContentPresenter HorizontalAlignment="Center" /></Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Size" Storyboard.TargetProperty="ScaleX" To="1.08" Duration="0:0:0.25" EasingFunction="{StaticResource Bounce}" /><DoubleAnimation Storyboard.TargetName="Size" Storyboard.TargetProperty="ScaleY" To="1.08" Duration="0:0:0.25" EasingFunction="{StaticResource Bounce}" /></Storyboard></BeginStoryboard></Trigger.EnterActions>
-                                <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Size" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.25" EasingFunction="{StaticResource Soft}" /><DoubleAnimation Storyboard.TargetName="Size" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.25" EasingFunction="{StaticResource Soft}" /></Storyboard></BeginStoryboard></Trigger.ExitActions>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Size" Storyboard.TargetProperty="ScaleX" To="0.88" Duration="0:0:0.09" EasingFunction="{StaticResource Soft}" /><DoubleAnimation Storyboard.TargetName="Size" Storyboard.TargetProperty="ScaleY" To="0.88" Duration="0:0:0.09" EasingFunction="{StaticResource Soft}" /></Storyboard></BeginStoryboard></Trigger.EnterActions>
-                                <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Size" Storyboard.TargetProperty="ScaleX" To="1.08" Duration="0:0:0.40" EasingFunction="{StaticResource Bounce}" /><DoubleAnimation Storyboard.TargetName="Size" Storyboard.TargetProperty="ScaleY" To="1.08" Duration="0:0:0.40" EasingFunction="{StaticResource Bounce}" /></Storyboard></BeginStoryboard></Trigger.ExitActions>
-                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Root" Property="local:Hover.Size" Value="1.08" /></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Root" Property="local:Hover.Size" Value="0.88" /></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -273,15 +254,11 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border x:Name="Cover" Width="52" Height="52" CornerRadius="9" Margin="3" Opacity="0.7" RenderTransformOrigin="0.5,0.5">
-                                        <Border.RenderTransform><ScaleTransform x:Name="CoverSize" /></Border.RenderTransform>
-                                        <Border.Background><ImageBrush ImageSource="{Binding Cover}" Stretch="UniformToFill" /></Border.Background>
-                                    </Border>
+                                    <Border x:Name="Cover" Width="52" Height="52" CornerRadius="9" Margin="3" Opacity="0.7" local:CoverArt.Url="{Binding Cover}" />
                                     <DataTemplate.Triggers>
                                         <Trigger SourceName="Cover" Property="IsMouseOver" Value="True">
                                             <Setter TargetName="Cover" Property="Opacity" Value="1" />
-                                            <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="CoverSize" Storyboard.TargetProperty="ScaleX" To="1.12" Duration="0:0:0.25" EasingFunction="{StaticResource Bounce}" /><DoubleAnimation Storyboard.TargetName="CoverSize" Storyboard.TargetProperty="ScaleY" To="1.12" Duration="0:0:0.25" EasingFunction="{StaticResource Bounce}" /></Storyboard></BeginStoryboard></Trigger.EnterActions>
-                                            <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="CoverSize" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.25" EasingFunction="{StaticResource Soft}" /><DoubleAnimation Storyboard.TargetName="CoverSize" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.25" EasingFunction="{StaticResource Soft}" /></Storyboard></BeginStoryboard></Trigger.ExitActions>
+                                            <Setter TargetName="Cover" Property="local:Hover.Size" Value="1.12" />
                                         </Trigger>
                                         <DataTrigger Binding="{Binding IsCurrent}" Value="True">
                                             <Setter TargetName="Cover" Property="Opacity" Value="1" />
@@ -334,9 +311,8 @@
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
                                                 <StackPanel x:Name="Card" Width="140" Margin="6,0" Background="#01FFFFFF" Cursor="Hand" ToolTip="{Binding Title}" MouseLeftButtonUp="OnShelfPick">
-                                                    <Grid Width="140" Height="140" RenderTransformOrigin="0.5,0.5">
-                                                        <Grid.RenderTransform><ScaleTransform x:Name="CardSize" /></Grid.RenderTransform>
-                                                        <Border x:Name="CardCover" CornerRadius="20"><Border.Background><ImageBrush ImageSource="{Binding Cover}" Stretch="UniformToFill" /></Border.Background></Border>
+                                                    <Grid x:Name="CardPicture" Width="140" Height="140">
+                                                        <Border x:Name="CardCover" Width="140" CornerRadius="20" local:CoverArt.Url="{Binding Cover}" />
                                                         <Border x:Name="Shade" CornerRadius="20" Background="#66000000" Opacity="0">
                                                             <TextBlock x:Name="CardIcon" Text="&#xF5B0;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="28" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                         </Border>
@@ -351,8 +327,8 @@
                                                         <Setter TargetName="Shade" Property="CornerRadius" Value="70" />
                                                     </DataTrigger>
                                                     <Trigger SourceName="Card" Property="IsMouseOver" Value="True">
-                                                        <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Shade" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.15" /><DoubleAnimation Storyboard.TargetName="CardSize" Storyboard.TargetProperty="ScaleX" To="1.04" Duration="0:0:0.25" EasingFunction="{StaticResource Bounce}" /><DoubleAnimation Storyboard.TargetName="CardSize" Storyboard.TargetProperty="ScaleY" To="1.04" Duration="0:0:0.25" EasingFunction="{StaticResource Bounce}" /></Storyboard></BeginStoryboard></Trigger.EnterActions>
-                                                        <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Shade" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.2" /><DoubleAnimation Storyboard.TargetName="CardSize" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.25" EasingFunction="{StaticResource Soft}" /><DoubleAnimation Storyboard.TargetName="CardSize" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.25" EasingFunction="{StaticResource Soft}" /></Storyboard></BeginStoryboard></Trigger.ExitActions>
+                                                        <Setter TargetName="Shade" Property="local:Hover.Light" Value="1" />
+                                                        <Setter TargetName="CardPicture" Property="local:Hover.Size" Value="1.04" />
                                                     </Trigger>
                                                 </DataTemplate.Triggers>
                                             </DataTemplate>
@@ -407,7 +383,7 @@
                                     <DockPanel>
                                         <Border x:Name="TopArtist" DockPanel.Dock="Top" Height="40" Margin="0,0,0,2" Padding="8,0" CornerRadius="10" Background="#14FFFFFF" Cursor="Hand" Visibility="Collapsed" MouseLeftButtonUp="OnTopArtist">
                                             <DockPanel>
-                                                <Border Width="28" Height="28" CornerRadius="14" Margin="0,0,10,0"><Border.Background><ImageBrush ImageSource="{Binding Cover}" Stretch="UniformToFill" /></Border.Background></Border>
+                                                <Border Width="28" Height="28" CornerRadius="14" Margin="0,0,10,0" local:CoverArt.Url="{Binding Cover}" />
                                                 <TextBlock DockPanel.Dock="Right" Text="&#xE76C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10" Foreground="{StaticResource Dim}" VerticalAlignment="Center" />
                                                 <StackPanel VerticalAlignment="Center">
                                                     <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
@@ -464,8 +440,7 @@
                                             <Grid x:Name="Slide" DockPanel.Dock="Right" Width="324" Background="#01FFFFFF" Cursor="Hand" MouseWheel="OnSoundWheel"
                                                   MouseLeftButtonDown="OnSoundDown" MouseMove="OnSoundMove" MouseLeftButtonUp="OnSoundUp" LostMouseCapture="OnSoundLost">
                                                 <!-- 300 wide: AppSound.Line -->
-                                                <Grid Width="300" Height="6" RenderTransformOrigin="0.5,0.5">
-                                                    <Grid.RenderTransform><ScaleTransform x:Name="LineSize" /></Grid.RenderTransform>
+                                                <Grid x:Name="Line" Width="300" Height="6">
                                                     <Rectangle RadiusX="3" RadiusY="3" Fill="#33FFFFFF" />
                                                     <Rectangle HorizontalAlignment="Left" Width="{Binding Filled}" RadiusX="3" RadiusY="3" Fill="White" />
                                                 </Grid>
@@ -479,10 +454,7 @@
                                             <Setter TargetName="AppName" Property="Opacity" Value="0.6" />
                                         </DataTrigger>
                                         <Trigger SourceName="Row" Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="#14FFFFFF" /></Trigger>
-                                        <Trigger SourceName="Slide" Property="IsMouseOver" Value="True">
-                                            <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="LineSize" Storyboard.TargetProperty="ScaleY" To="1.6" Duration="0:0:0.25" EasingFunction="{StaticResource Bounce}" /></Storyboard></BeginStoryboard></Trigger.EnterActions>
-                                            <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="LineSize" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.25" EasingFunction="{StaticResource Soft}" /></Storyboard></BeginStoryboard></Trigger.ExitActions>
-                                        </Trigger>
+                                        <Trigger SourceName="Slide" Property="IsMouseOver" Value="True"><Setter TargetName="Line" Property="local:Hover.Thickness" Value="1.6" /></Trigger>
                                     </DataTemplate.Triggers>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>

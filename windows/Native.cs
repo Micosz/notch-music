@@ -5,7 +5,7 @@ namespace NotchMusic;
 
 internal static class Native
 {
-    private const int GwlExStyle = -20;
+    internal const int GwlExStyle = -20;
     private const int WsExToolWindow = 0x80, WsExNoActivate = 0x08000000;
 
     private const int DwmCloaked = 14;
@@ -15,13 +15,13 @@ internal static class Native
     private delegate bool OnWindow(nint window, nint data);
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct Rect { public int Left, Top, Right, Bottom; }
+    internal struct Rect { public int Left, Top, Right, Bottom; }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct MonitorInfo { public int Size; public Rect Monitor, Work; public uint Flags; }
+    internal struct MonitorInfo { public int Size; public Rect Monitor, Work; public uint Flags; }
 
-    [DllImport("user32.dll")] private static extern int GetWindowLongW(nint window, int index);
-    [DllImport("user32.dll")] private static extern int SetWindowLongW(nint window, int index, int value);
+    [DllImport("user32.dll")] internal static extern int GetWindowLongW(nint window, int index);
+    [DllImport("user32.dll")] internal static extern int SetWindowLongW(nint window, int index, int value);
     [DllImport("user32.dll")] private static extern bool EnumDisplayMonitors(nint device, nint clip, OnMonitor action, nint data);
     [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(nint window);
@@ -30,7 +30,7 @@ internal static class Native
     [DllImport("user32.dll")] private static extern uint GetDpiForWindow(nint window);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
     [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(nint window, int attribute, out int value, int size);
-    [DllImport("user32.dll")] private static extern bool GetMonitorInfoW(nint monitor, ref MonitorInfo info);
+    [DllImport("user32.dll")] internal static extern bool GetMonitorInfoW(nint monitor, ref MonitorInfo info);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassNameW(nint window, StringBuilder name, int size);
 
     /// Keeps the notch out of Alt+Tab, and the keyboard in the app the user is typing in.
@@ -92,7 +92,7 @@ internal static class Native
     [DllImport("user32.dll")] private static extern nint GetAncestor(nint window, uint which);
     [DllImport("user32.dll")] private static extern bool IsZoomed(nint window);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(nint window, out Rect rect);
-    [DllImport("user32.dll")] private static extern nint MonitorFromWindow(nint window, uint otherwise);
+    [DllImport("user32.dll")] internal static extern nint MonitorFromWindow(nint window, uint otherwise);
     [DllImport("user32.dll")] private static extern bool IsIconic(nint window);
     [DllImport("user32.dll")] private static extern bool ShowWindowAsync(nint window, int how);
     [DllImport("user32.dll")] private static extern bool PostMessageW(nint window, uint message, nint a, nint b);

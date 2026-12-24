@@ -349,12 +349,7 @@ public class DockBar : Canvas
 
     private void Release() { Squeeze(_pressed, 1); _pressed = null; }
 
-    private static void Squeeze(Tile? tile, double size)
-    {
-        if (tile == null) return;
-        Motion.To(tile.Press, ScaleTransform.ScaleXProperty, size, Motion.Pop);
-        Motion.To(tile.Press, ScaleTransform.ScaleYProperty, size, Motion.Pop);
-    }
+    private static void Squeeze(Tile? tile, double size) { if (tile != null) Motion.Size(tile.Press, size, Motion.Pop); }
 
     // ---- Movement
 

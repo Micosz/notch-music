@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
+using System.Windows.Threading;
 
 namespace NotchMusic;
 
@@ -38,6 +39,12 @@ public static class Motion
     public static void To(IAnimatable target, DependencyProperty property, double to, Spring spring, double delay = 0) =>
         Run(target, property, to, spring.Duration, spring, delay);
 
+    public static void Size(ScaleTransform target, double to, Spring spring, double delay = 0)
+    {
+        To(target, ScaleTransform.ScaleXProperty, to, spring, delay);
+        To(target, ScaleTransform.ScaleYProperty, to, spring, delay);
+    }
+
     public static void Fade(UIElement target, double to, int milliseconds, double delay = 0) =>
         Run(target, UIElement.OpacityProperty, to, TimeSpan.FromMilliseconds(milliseconds), null, delay);
 
@@ -59,12 +66,19 @@ public static class Motion
         // The value to wait with: until its delay is over an animation shows what was there before
         target.BeginAnimation(UIElement.OpacityProperty, null);
         target.Opacity = 0;
-        To(size, ScaleTransform.ScaleXProperty, 1, Glide, delay);
-        To(size, ScaleTransform.ScaleYProperty, 1, Glide, delay);
+        Size(size, 1, Glide, delay);
         To(place, TranslateTransform.XProperty, 0, Glide, delay);
         To(place, TranslateTransform.YProperty, 0, Glide, delay);
         Fade(target, 1, 260, delay);
         Unblur(target, delay);
+    }
+
+    /// Waits anew, however long it has waited already.
+    public static void Restart(this DispatcherTimer timer, int milliseconds)
+    {
+        timer.Stop();
+        timer.Interval = TimeSpan.FromMilliseconds(milliseconds);
+        timer.Start();
     }
 
     /// Leaves into a blur.

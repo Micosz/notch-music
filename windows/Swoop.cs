@@ -1,5 +1,8 @@
 using System.Runtime.InteropServices;
 using System.Windows;
+using static NotchMusic.Native;
+using Box = NotchMusic.Native.Rect;
+using Rect = System.Windows.Rect;
 
 namespace NotchMusic;
 
@@ -12,16 +15,10 @@ internal static class Swoop
     /// How long Windows' own movement takes. The window must not be seen before.
     private const int Hidden = 480;
 
-    private const int GwlStyle = -16, GwlExStyle = -20, WsCaption = 0xC00000, WsExLayered = 0x80000;
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct Box { public int Left, Top, Right, Bottom; }
+    private const int GwlStyle = -16, WsCaption = 0xC00000, WsExLayered = 0x80000;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct Picture { public uint Flags; public Box To, From; public byte Opacity; public int IsVisible, OnlyInside; }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MonitorInfo { public int Size; public Box Monitor, Work; public uint Flags; }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct Placement { public int Size, Flags, Show, MinX, MinY, MaxX, MaxY; public Box Normal; }
@@ -29,14 +26,10 @@ internal static class Swoop
     [StructLayout(LayoutKind.Sequential)]
     private struct Message { public nint Window; public uint Id; public nint A, B; public uint Time; public int X, Y, Private; }
 
-    [DllImport("user32.dll")] private static extern int GetWindowLongW(nint window, int index);
-    [DllImport("user32.dll")] private static extern int SetWindowLongW(nint window, int index, int value);
     [DllImport("user32.dll")] private static extern bool SetLayeredWindowAttributes(nint window, uint color, byte opacity, uint flags);
     [DllImport("user32.dll")] private static extern bool GetLayeredWindowAttributes(nint window, out uint color, out byte opacity, out uint flags);
     [DllImport("user32.dll")] private static extern bool IsHungAppWindow(nint window);
     [DllImport("user32.dll")] private static extern bool GetWindowPlacement(nint window, ref Placement placement);
-    [DllImport("user32.dll")] private static extern nint MonitorFromWindow(nint window, uint otherwise);
-    [DllImport("user32.dll")] private static extern bool GetMonitorInfoW(nint monitor, ref MonitorInfo info);
     [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern nint CreateWindowExW(int exStyle, string kind, string name, uint style, int x, int y, int width, int height, nint parent, nint menu, nint instance, nint data);
     [DllImport("user32.dll")] private static extern bool DestroyWindow(nint window);
@@ -102,7 +95,7 @@ internal static class Swoop
             left, top, GetSystemMetrics(78), GetSystemMetrics(79), 0, 0, 0, 0);
         // One behind the notch, where a large window belongs, and one before it, where the icon is
         var behind = Stage();
-        notches.ForEach(Native.PutOnTop);
+        notches.ForEach(PutOnTop);
         var before = Stage();
         var pictures = new List<(nint Window, nint Behind, nint Before)>();
         var hidden = new List<(nint Window, bool WasLayered)>();
@@ -120,7 +113,7 @@ internal static class Swoop
             bool Look(nint window)
             {
                 const int frame = 9;
-                if (Native.IsFolded(window) || DwmGetWindowAttribute(window, frame, out Box box, 16) != 0 || box.Right <= box.Left || box.Bottom <= box.Top) return false;
+                if (IsFolded(window) || DwmGetWindowAttribute(window, frame, out Box box, 16) != 0 || box.Right <= box.Left || box.Bottom <= box.Top) return false;
                 places[window] = new Rect(box.Left, box.Top, box.Right - box.Left, box.Bottom - box.Top);
                 return true;
             }
