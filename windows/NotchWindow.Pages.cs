@@ -26,6 +26,7 @@ public partial class NotchWindow
     /// The album or playlist that is open, also while an artist opened from it is shown.
     private Pick? _list;
     private bool _showsList;
+    private bool _fromHome;
     private readonly DispatcherTimer _railHover = new();
     private Tab _railTarget;
     private readonly DispatcherTimer _searchPause = new();
@@ -57,7 +58,9 @@ public partial class NotchWindow
     private void OnRailClick(object sender, RoutedEventArgs e) { _railHover.Stop(); ShowTab(TagOf<Tab>(sender)); }
     private void OnBack(object sender, RoutedEventArgs e)
     {
-        if (_list != null && !_showsList) _ = OpenList(_list); else ShowTab(_railTab);
+        if (_list != null && !_showsList) _ = OpenList(_list);
+        else if (_fromHome) Show(Page.Home);
+        else ShowTab(_railTab);
     }
 
     private void ShowTab(Tab tab, bool drifts = true)
@@ -65,7 +68,7 @@ public partial class NotchWindow
         if (tab == _tab && drifts) return;
         var from = tab > _tab ? 40 : -40;
         _tab = tab;
-        if (tab != Tab.Artist) (_railTab, _list) = (tab, null);
+        if (tab != Tab.Artist) (_railTab, _list, _fromHome) = (tab, null, false);
         _visit++;
         Swap(QueuePage, tab == Tab.Queue, drifts, 0, tab == Tab.Queue ? from : -from);
         Swap(AgainPage, tab == Tab.Again, drifts, 0, tab == Tab.Again ? from : -from);
@@ -132,10 +135,10 @@ public partial class NotchWindow
 
     // ---- Artist, album or playlist
 
-    private Task OpenArtist(Artist artist)
+    private Task OpenArtist(Artist artist, bool drifts = true)
     {
         _showsList = false;
-        return OpenSongs(artist.Name, () => _queue.PopularSongs(artist.Id), "ไม่มีเพลงยอดนิยม");
+        return OpenSongs(artist.Name, () => _queue.PopularSongs(artist.Id), "ไม่มีเพลงยอดนิยม", drifts);
     }
 
     private Task OpenList(Pick list)
@@ -145,14 +148,14 @@ public partial class NotchWindow
         return OpenSongs(list.Title, () => _queue.ListSongs(list), "ไม่มีรายชื่อเพลงให้ดู");
     }
 
-    private async Task OpenSongs(string name, Func<Task<List<Song>>> request, string ifNone)
+    private async Task OpenSongs(string name, Func<Task<List<Song>>> request, string ifNone, bool drifts = true)
     {
         ArtistName.Text = name;
         PopularLabel.Visibility = _showsList ? Visibility.Collapsed : Visibility.Visible;
         PlayAll.Visibility = _showsList ? Visibility.Visible : Visibility.Collapsed;
         ArtistSongs.ItemsSource = null;
         ArtistList.JumpTo(0);
-        ShowTab(Tab.Artist);
+        ShowTab(Tab.Artist, drifts);
         Note(null, isLoading: true);
         var songs = await Load(request);
         if (songs == null) return;
@@ -178,6 +181,27 @@ public partial class NotchWindow
         if (TopArtist.DataContext is not Artist artist) return;
         Remember();
         _ = OpenArtist(artist);
+    }
+
+    private Artist? HomeArtist() =>
+        _music.HasSong && _music.IsFromYouTubeMusic && Side.Visibility == Visibility.Visible && Message.Visibility != Visibility.Visible
+            ? Song.ArtistOf(_songs, _music.Title, _music.Artist)
+            : null;
+
+    private void UpdateHomeArtist()
+    {
+        var canOpen = HomeArtist() != null;
+        SongArtist.Cursor = canOpen ? Cursors.Hand : null;
+        SongArtist.Tag = canOpen ? "Link" : null;
+    }
+
+    private void OnHomeArtist(object sender, MouseButtonEventArgs e)
+    {
+        if (HomeArtist() is not { } artist) return;
+        _hover.Stop();
+        Show(Page.Queue, startTab: Tab.Artist);
+        _fromHome = true;
+        _ = OpenArtist(artist, drifts: false);
     }
 
     // ---- Search
