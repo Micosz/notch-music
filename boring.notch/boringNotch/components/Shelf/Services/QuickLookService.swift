@@ -19,9 +19,7 @@ final class QuickLookService: ObservableObject {
     @Published var isQuickLookOpen: Bool = false
 
     private var previewPanel: QLPreviewPanel?
-    private var dataSource: QuickLookDataSource?
     private var accessingURLs: [URL] = []
-    private var previewPanelObserver: Any?
 
     func show(urls: [URL], selectFirst: Bool = true, slideshow: Bool = false) {
         guard !urls.isEmpty else { return }
@@ -74,10 +72,6 @@ final class QuickLookService: ObservableObject {
         }
     }
     
-    func showQuickLook(urls: [URL]) {
-        show(urls: urls, selectFirst: true, slideshow: false)
-    }
-
     func updateSelection(urls: [URL]) {
         guard isQuickLookOpen else { return }
     show(urls: urls, selectFirst: true)
@@ -115,20 +109,3 @@ extension View {
     }
 }
 
-
-final class QuickLookDataSource: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDelegate {
-    private let urls: [URL]
-
-    init(urls: [URL]) {
-        self.urls = urls
-        super.init()
-    }
-
-    nonisolated func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int {
-        return urls.count
-    }
-    nonisolated func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> QLPreviewItem! {
-        guard index >= 0 && index < urls.count else { return nil }
-        return urls[index] as QLPreviewItem
-    }
-}

@@ -12,7 +12,6 @@ import UniformTypeIdentifiers
 enum TempFileType {
     case data(Data, suggestedName: String?)
     case text(String)
-    case url(URL)
 }
 
 class TemporaryFileStorageService {
@@ -58,74 +57,31 @@ class TemporaryFileStorageService {
     // MARK: - Private Implementation
     
     private func createTempFile(for type: TempFileType) -> URL? {
-        let tempDir = URL(fileURLWithPath: NSTemporaryDirectory())
         let uuid = UUID().uuidString
-        
+        let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(uuid, isDirectory: true)
+        let name: String
+        let data: Data
         switch type {
-        case .data(let data, let suggestedName):
-            let filename = suggestedName ?? ".dat"
-            let dirURL = tempDir.appendingPathComponent(uuid, isDirectory: true)
-            let fileURL = dirURL.appendingPathComponent(filename)
-            
-            do {
-                try FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
-                try data.write(to: fileURL)
-                return fileURL
-            } catch {
-                print("Error: \(error)")
-                return nil
-            }
-            
+        case .data(let content, let suggestedName):
+            // The app the file is dragged from picks the name, which must not lead out of the folder
+            name = ((suggestedName ?? ".dat") as NSString).lastPathComponent
+            data = content
         case .text(let string):
-            let filename = "\(uuid).txt"
-            let dirURL = tempDir.appendingPathComponent(uuid, isDirectory: true)
-            let fileURL = dirURL.appendingPathComponent(filename)
-            
-            guard let data = string.data(using: .utf8) else {
-                print("❌ Failed to convert text to data")
-                return nil
-            }
-            
-            do {
-                try FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
-                try data.write(to: fileURL)
-                return fileURL
-            } catch {
-                print("Error: \(error)")
-                return nil
-            }
-            
-        case .url(let url):
-            let filename = "\(url.host ?? uuid).webloc"
-            let dirURL = tempDir.appendingPathComponent(uuid, isDirectory: true)
-            let fileURL = dirURL.appendingPathComponent(filename)
-            
-            let weblocContent = createWeblocContent(for: url)
-            guard let data = weblocContent.data(using: String.Encoding.utf8) else {
-                print("❌ Failed to create webloc data")
-                return nil
-            }
-            
-            do {
-                try FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
-                try data.write(to: fileURL)
-                return fileURL
-            } catch {
-                print("Error: \(error)")
-                return nil
-            }
+            name = "\(uuid).txt"
+            data = Data(string.utf8)
         }
-    }
-    
-    private func createFile(at url: URL, data: Data) -> URL? {
+
         do {
-            try data.write(to: url)
-            return url
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let file = folder.appendingPathComponent(name)
+            try data.write(to: file)
+            return file
         } catch {
-            print("❌ Failed to create temp file at \(url.path): \(error)")
+            print("Error: \(error)")
             return nil
         }
     }
+
     func createZip(from urls: [URL], suggestedName: String? = nil) async -> URL? {
         let tempDir = URL(fileURLWithPath: NSTemporaryDirectory())
         let uuid = UUID().uuidString
@@ -156,36 +112,11 @@ class TemporaryFileStorageService {
 
         // Single-item optimization: do not copy contents into the working dir.
         if urls.count == 1, let src = urls.first {
-            let isDir = (try? src.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
-            let baseName = src.lastPathComponent
-            let archiveName: String
-            if isDir {
-                // Folder: name as FolderName.zip and include the folder itself in the archive
-                archiveName = "\(baseName).zip"
-                let archiveURL = workingDir.appendingPathComponent(archiveName)
-                // Run zip from the parent directory so the folder is stored as top-level entry
-                let parent = src.deletingLastPathComponent()
-                let args = ["-r", "-q", archiveURL.path, baseName]
-                let ok = runZip(arguments: args, currentDirectory: parent)
-                if ok {
-                    return archiveURL
-                } else {
-                    return nil
-                }
-            } else {
-                // File: include the file only (no parent folders). Name should include original extension.
-                archiveName = "\(baseName).zip"
-                let archiveURL = workingDir.appendingPathComponent(archiveName)
-                let parent = src.deletingLastPathComponent()
-                // -j to junk paths and store only the file
-                let args = ["-j", "-q", archiveURL.path, baseName]
-                let ok = runZip(arguments: args, currentDirectory: parent)
-                if ok {
-                    return archiveURL
-                } else {
-                    return nil
-                }
-            }
+            // Without "./" a name that starts with "-" is read as an option
+            let archiveURL = workingDir.appendingPathComponent("\(src.lastPathComponent).zip")
+            let ok = runZip(arguments: ["-r", "-q", archiveURL.path, "./\(src.lastPathComponent)"],
+                            currentDirectory: src.deletingLastPathComponent())
+            return ok ? archiveURL : nil
         }
 
         // Multi-item: copy items into working dir (so their relative structure is preserved), zip, then remove copies.
@@ -224,21 +155,5 @@ class TemporaryFileStorageService {
         } else {
             return nil
         }
-    }
-    
-    // MARK: - Content Creation Helpers
-    
-    
-    private func createWeblocContent(for url: URL) -> String {
-        return """
-        <?xml version="1.0" encoding="UTF-8"?>
-        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-        <plist version="1.0">
-        <dict>
-            <key>URL</key>
-            <string>\(url.absoluteString)</string>
-        </dict>
-        </plist>
-        """
     }
 }

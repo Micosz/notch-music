@@ -9,9 +9,6 @@ import Defaults
 import Foundation
 import SwiftUI
 
-let downloadSneakSize: CGSize = .init(width: 65, height: 1)
-let batterySneakSize: CGSize = .init(width: 160, height: 1)
-
 let shadowPadding: CGFloat = 20
 /// The part of the open notch in the menu bar's row. Pages reach out further below it, so the menus stay free.
 let notchHeadWidth: CGFloat = 640
