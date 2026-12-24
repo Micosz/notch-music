@@ -13,6 +13,9 @@ public class NotAllowedException : Exception;
 /// <param name="Level">Where YouTube Music's own slider stands, from 0 to 100. Also kept while muted.</param>
 public record Volume(double Level, bool IsMuted)
 {
+    /// The speaker that goes with a level.
+    public static string Glyph(double level) => level switch { 0 => "\uE74F", < 33 => "\uE993", < 66 => "\uE994", _ => "\uE995" };
+
     /// The player is told the slider's place but answers with the loudness, which rises slowly at first:
     /// 17 on the slider is a loudness of 4, and 50 is 20. This turns a loudness back into the slider's place.
     public static double PlaceOf(double loudness) => Math.Round(100 * Math.Log(1 + 15 * loudness / 100, 16));
@@ -21,7 +24,8 @@ public record Volume(double Level, bool IsMuted)
 /// Talks to the API Server plugin of YouTube Music.
 public class QueueClient
 {
-    private readonly HttpClient _http = new()
+    // The player is on this computer, so a proxy would only be in the way and see the token
+    private readonly HttpClient _http = new(new HttpClientHandler { UseProxy = false })
     {
         BaseAddress = new Uri("http://127.0.0.1:26538"),
         // The first request waits while the user reads the approval prompt
@@ -29,11 +33,9 @@ public class QueueClient
     };
     private string? _token;
 
-    public static readonly string Folder = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NotchMusic");
     // Not "connected", which older versions left behind for a name that is no longer allowed
-    private static readonly string Marker = Path.Combine(Folder, "allowed");
-    private static readonly string Id = ClientId.Load(Path.Combine(Folder, "client-id"), Environment.MachineName);
+    private static readonly string Marker = Path.Combine(Saved.Folder, "allowed");
+    private static readonly string Id = ClientId.Load(Path.Combine(Saved.Folder, "client-id"), Environment.MachineName);
     /// YouTube Music's own player mixes up the answers of searches that overlap.
     private readonly SemaphoreSlim _oneSearch = new(1);
 
@@ -52,7 +54,8 @@ public class QueueClient
 
     public async Task<List<Song>> GetQueue()
     {
-        var songs = Song.ParseQueue(await Send(HttpMethod.Get, "/queue"));
+        var answer = await Send(HttpMethod.Get, "/queue");
+        var songs = await Task.Run(() => Song.ParseQueue(answer)); // A long queue is about a megabyte
         Remember(true);
         return songs;
     }
@@ -126,7 +129,7 @@ public class QueueClient
     private static Dictionary<string, string> Body(params (string Name, string? Value)[] parts) =>
         parts.Where(p => p.Value != null).ToDictionary(p => p.Name, p => p.Value!);
 
-    private async Task<string> Send(HttpMethod method, string path, object? body = null)
+    private async Task<byte[]> Send(HttpMethod method, string path, object? body = null)
     {
         var hadToken = _token != null;
         try { return await SendOnce(method, path, body); }
@@ -135,7 +138,7 @@ public class QueueClient
         catch (NotAllowedException) { Remember(false); throw; }
     }
 
-    private async Task<string> SendOnce(HttpMethod method, string path, object? body)
+    private async Task<byte[]> SendOnce(HttpMethod method, string path, object? body)
     {
         if (_token == null)
         {
@@ -150,7 +153,7 @@ public class QueueClient
         return await Read(response);
     }
 
-    private async Task<string> Read(HttpResponseMessage response)
+    private async Task<byte[]> Read(HttpResponseMessage response)
     {
         if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
         {
@@ -158,7 +161,7 @@ public class QueueClient
             throw new NotAllowedException();
         }
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadAsStringAsync();
+        return await response.Content.ReadAsByteArrayAsync();
     }
 
     private void Remember(bool connected)
@@ -168,7 +171,7 @@ public class QueueClient
         try
         {
             if (!connected) { File.Delete(Marker); return; }
-            Directory.CreateDirectory(Folder);
+            Directory.CreateDirectory(Saved.Folder);
             File.WriteAllText(Marker, "");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

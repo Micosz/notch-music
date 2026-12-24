@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Song.cs" />
+    <Compile Include="../Saved.cs" />
     <Compile Include="../Pages.cs" />
     <Compile Include="../QueueClient.cs" />
     <Compile Include="../ClientId.cs" />

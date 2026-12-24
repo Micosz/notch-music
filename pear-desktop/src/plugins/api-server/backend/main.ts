@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer as createHttpServer } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
@@ -37,6 +38,11 @@ export const backend = createBackend<BackendType, APIServerConfig>({
     const authorizedClients = withoutSharedNames(config.authorizedClients);
     if (authorizedClients.length < config.authorizedClients.length) {
       await ctx.setConfig({ authorizedClients });
+    }
+    // Older versions used the time of the first start, which can be guessed.
+    // Allowed clients stay allowed and only fetch a new token
+    if (config.secret.length < 32) {
+      await ctx.setConfig({ secret: randomUUID() });
     }
 
     this.init(ctx);

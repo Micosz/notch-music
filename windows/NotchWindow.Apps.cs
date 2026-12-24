@@ -131,8 +131,7 @@ public partial class NotchWindow
         if (app == null || app == _folder || (app.Items == null && _folder == null)) return;
         _folderTarget = app.Items == null ? null : app;
         // Longer to close than to open, as the way down can lead over the next icon
-        _folderHover.Interval = TimeSpan.FromMilliseconds(app.Items == null ? 450 : 220);
-        _folderHover.Start();
+        _folderHover.Restart(app.Items == null ? 450 : 220);
     }
 
     /// Drops a folder's apps out below the bar, or takes them away.
@@ -268,12 +267,14 @@ public partial class NotchWindow
 
     // ---- The icons above the pages
 
+    private static T TagOf<T>(object sender) where T : struct => Enum.Parse<T>((string)((FrameworkElement)sender).Tag);
+
     private void OnTopTabEnter(object sender, MouseEventArgs e)
     {
-        var page = Enum.Parse<Page>((string)((FrameworkElement)sender).Tag);
+        var page = TagOf<Page>(sender);
         After(140, () => Show(page));
     }
 
     private void OnTopTabLeave(object sender, MouseEventArgs e) { if (HitArea.IsMouseOver) _hover.Stop(); }
-    private void OnTopTabClick(object sender, RoutedEventArgs e) { _hover.Stop(); Show(Enum.Parse<Page>((string)((FrameworkElement)sender).Tag)); }
+    private void OnTopTabClick(object sender, RoutedEventArgs e) { _hover.Stop(); Show(TagOf<Page>(sender)); }
 }

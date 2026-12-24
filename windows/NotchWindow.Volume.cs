@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -43,7 +42,7 @@ public partial class NotchWindow
     {
         _volume = volume;
         var level = volume.IsMuted ? 0 : volume.Level;
-        Speaker.Content = level switch { 0 => "\uE74F", < 33 => "\uE993", < 66 => "\uE994", _ => "\uE995" };
+        Speaker.Content = Volume.Glyph(level);
         VolumeText.Text = $"{level:0}";
         Motion.Run(VolumeLevel, WidthProperty, VolumeLine.Width * level / 100, TimeSpan.FromMilliseconds(90), null);
     }
@@ -60,15 +59,8 @@ public partial class NotchWindow
     }
 
     // Short waits, so just passing over the speaker does not hide the play button
-    private void OnVolumeEnter(object sender, MouseEventArgs e) => WaitForVolume(120);
-    private void OnVolumeLeave(object sender, MouseEventArgs e) => WaitForVolume(200);
-
-    private void WaitForVolume(int milliseconds)
-    {
-        _volumeHover.Stop();
-        _volumeHover.Interval = TimeSpan.FromMilliseconds(milliseconds);
-        _volumeHover.Start();
-    }
+    private void OnVolumeEnter(object sender, MouseEventArgs e) => _volumeHover.Restart(120);
+    private void OnVolumeLeave(object sender, MouseEventArgs e) => _volumeHover.Restart(200);
 
     private void OnVolumeDown(object sender, MouseButtonEventArgs e)
     {
@@ -86,7 +78,7 @@ public partial class NotchWindow
     private void OnVolumeLost(object sender, MouseEventArgs e)
     {
         _isVolumeDragging = false;
-        WaitForVolume(200);
+        _volumeHover.Restart(200);
     }
 
     private void OnVolumeWheel(object sender, MouseWheelEventArgs e)
