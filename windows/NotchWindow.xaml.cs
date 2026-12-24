@@ -143,6 +143,9 @@ public partial class NotchWindow : Window
             var turns = isOther && _coverTitle != null;
             (_cover, _coverTitle) = (_music.Cover, _music.Title);
             foreach (var view in new[] { SmallCover, RoomyCover, NewCover, BigCover }) view.Show(_cover, turns);
+            // The closed notch makes room for a wide cover, and the names keep theirs
+            (RoomySong.Width, NewSong.Width) = (372 + RoomyCover.Extra, 360 + NewCover.Extra);
+            if (!IsOpen) Resize(Motion.Close);
         }
 
         ClosedSong.Visibility = RoomySong.Visibility = hasSong ? Visibility.Visible : Visibility.Collapsed;
@@ -286,8 +289,8 @@ public partial class NotchWindow : Window
     private (double Width, double Height) SizeNow => _page switch
     {
         Page.Home => (720, HomeHeight), Page.Queue => (720, 300), Page.Apps => (AppsWidth, AppsHeight), Page.Sound => (720, SoundHeight),
-        Page.NewSong => _hasRoom ? (404, 64) : (360, 56),
-        _ => !_hasRoom ? (64, 30) : _music.HasSong ? (372, 52) : (250, 38),
+        Page.NewSong => _hasRoom ? (404 + NewCover.Extra, 64) : (360 + NewCover.Extra, 56),
+        _ => !_hasRoom ? (_music.HasSong ? 64 + SmallCover.Extra : 64, 30) : _music.HasSong ? (372 + RoomyCover.Extra, 52) : (250, 38),
     };
 
     private void Resize(Spring spring)
@@ -555,7 +558,7 @@ public partial class NotchWindow : Window
 
         async Task ShowCover()
         {
-            var cover = await CoverArt.Load(song.Cover, (int)QueueCover.Width * 2);
+            var cover = await CoverArt.Load(song.Cover, (int)QueueCover.Side * 2);
             if (ReferenceEquals(song, _queueSong)) QueueCover.Show(cover, turns);
         }
     }
