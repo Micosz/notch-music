@@ -217,7 +217,8 @@ final class YouTubeMusicQueue: ObservableObject {
 
     private func fail(with error: Error) {
         guard !Task.isCancelled else { return }
-        NSLog("[YouTubeMusicQueue] \(error)")
+        // The whole error can hold the address with the name that gets this Mac in without a question
+        NSLog("[YouTubeMusicQueue] \(error.localizedDescription)")
         isFirstAnswer = true
         let failure = YouTubeMusicFailure(error)
         if failure == .notAllowed { setAllowed(false) }

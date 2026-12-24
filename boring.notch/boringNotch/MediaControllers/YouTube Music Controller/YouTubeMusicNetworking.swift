@@ -103,10 +103,6 @@ final class YouTubeMusicHTTPClient: ObservableObject {
         return try await sendCommand(endpoint: "/like", method: "POST", token: token)
     }
 
-    func toggleDislike(token: String) async throws -> Data {
-        return try await sendCommand(endpoint: "/dislike", method: "POST", token: token)
-    }
-    
     // MARK: - Commands
     func sendCommand(
         endpoint: String,
@@ -174,8 +170,6 @@ actor YouTubeMusicWebSocketClient {
     private let onDisconnect: @Sendable () async -> Void
     
     private var lastHeard = Date.distantPast
-    
-    var isConnected: Bool { task != nil }
     
     init(
         onMessage: @escaping @Sendable (Data) async -> Void,

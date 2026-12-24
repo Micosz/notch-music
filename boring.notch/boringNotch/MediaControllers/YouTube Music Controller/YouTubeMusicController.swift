@@ -39,7 +39,7 @@ final class YouTubeMusicController: MediaControllerProtocol {
             try? await Task.sleep(for: .milliseconds(150))
             await updatePlaybackInfo()
         } catch {
-            print("[YouTubeMusicController] Failed to set favorite: \(error)")
+            print("[YouTubeMusicController] Failed to set favorite: \(error.localizedDescription)")
         }
     }
 
@@ -179,7 +179,7 @@ final class YouTubeMusicController: MediaControllerProtocol {
         } catch YouTubeMusicError.authenticationRequired {
             await authManager.invalidateToken()
         } catch {
-            print("[YouTubeMusicController] Failed to update playback info: \(error)")
+            print("[YouTubeMusicController] Failed to update playback info: \(error.localizedDescription)")
         }
     }
     
@@ -273,7 +273,7 @@ final class YouTubeMusicController: MediaControllerProtocol {
             await pollPlaybackState()
         } catch {
             isConnecting = false
-            print("[YouTubeMusicController] Failed to initialize: \(error)")
+            print("[YouTubeMusicController] Failed to initialize: \(error.localizedDescription)")
             if configuration.isRemote && playbackState.isPlaying { playbackState.isPlaying = false }
             // Trying again after a refusal would show the question again. The notch has a button for it.
             if case YouTubeMusicError.authenticationRequired = error { return }
@@ -462,7 +462,7 @@ final class YouTubeMusicController: MediaControllerProtocol {
         } catch YouTubeMusicError.authenticationRequired {
             await authManager.invalidateToken()
         } catch {
-            print("[YouTubeMusicController] Command failed: \(error)")
+            print("[YouTubeMusicController] Command failed: \(error.localizedDescription)")
         }
     }
     

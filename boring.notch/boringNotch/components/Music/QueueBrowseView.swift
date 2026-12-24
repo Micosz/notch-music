@@ -16,7 +16,7 @@ private enum Loading<Value> {
         } catch YouTubeMusicError.httpError(404) {
             return .failed("ต้องใช้ YouTube Music ตัวที่เพิ่มคำสั่งแล้ว")
         } catch {
-            NSLog("[QueueBrowseView] \(error)")
+            NSLog("[QueueBrowseView] \(error.localizedDescription)")
             return .failed("โหลดไม่สำเร็จ")
         }
     }
