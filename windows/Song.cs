@@ -8,10 +8,10 @@ public record Song(int Index, string Title, string Artist, string Length, string
     string? VideoId = null, string? ArtistId = null, string? PlaylistId = null)
 {
     /// Reads the answer of GET /queue. Follows QueueResponse in the Mac app.
-    public static List<Song> ParseQueue(string json)
+    public static List<Song> ParseQueue(byte[] json)
     {
         var songs = new List<Song>();
-        if (string.IsNullOrWhiteSpace(json)) return songs; // 204: the player has no queue yet
+        if (json.Length == 0) return songs; // 204: the player has no queue yet
         using var document = JsonDocument.Parse(json);
 
         var index = -1;

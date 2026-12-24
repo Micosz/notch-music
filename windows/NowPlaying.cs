@@ -25,6 +25,8 @@ public class NowPlaying(Dispatcher ui)
     private Session? _session;
     private List<Session> _watched = [];
     private int _revision;
+    /// The last cover read, with the file it came from.
+    private (byte[] File, BitmapSource Image)? _read;
     private TimeSpan _position;
     private DateTimeOffset _positionAt;
 
@@ -128,21 +130,18 @@ public class NowPlaying(Dispatcher ui)
         (_position, _positionAt) = (timeline.Position - timeline.StartTime, timeline.LastUpdatedTime);
     }
 
-    private static async Task<BitmapSource?> ReadCover(GlobalSystemMediaTransportControlsSessionMediaProperties song)
+    /// Players report the same cover again for every pause, and unpacking it takes a while.
+    private async Task<BitmapSource?> ReadCover(GlobalSystemMediaTransportControlsSessionMediaProperties song)
     {
         try
         {
             using var source = await song.Thumbnail.OpenReadAsync();
             using var copy = new MemoryStream();
             await source.AsStreamForRead().CopyToAsync(copy);
-            copy.Position = 0;
-            var image = new BitmapImage();
-            image.BeginInit();
-            image.CacheOption = BitmapCacheOption.OnLoad;
-            image.StreamSource = copy;
-            image.EndInit();
-            image.Freeze();
-            return image;
+            var file = copy.ToArray();
+            if (_read is not { } last || !file.AsSpan().SequenceEqual(last.File))
+                _read = last = (file, await Task.Run(() => CoverArt.Unpack(file)));
+            return last.Image;
         }
         catch (Exception e)
         {

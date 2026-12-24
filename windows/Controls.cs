@@ -185,8 +185,7 @@ public class CoverView : Grid
     {
         Motion.To(_lean, SkewTransform.AngleXProperty, x, Motion.Pop);
         Motion.To(_lean, SkewTransform.AngleYProperty, y, Motion.Pop);
-        Motion.To(_size, ScaleTransform.ScaleXProperty, size, Motion.Pop);
-        Motion.To(_size, ScaleTransform.ScaleYProperty, size, Motion.Pop);
+        Motion.Size(_size, size, Motion.Pop);
         Motion.Fade(_light, light, 160);
     }
 }

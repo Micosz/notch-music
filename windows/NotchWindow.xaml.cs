@@ -28,7 +28,7 @@ public partial class NotchWindow : Window
     /// Changes the page a moment after the pointer moved, so passing by does nothing.
     private readonly DispatcherTimer _hover = new();
     private Action? _onHover;
-    private readonly DispatcherTimer _newSong = new() { Interval = TimeSpan.FromSeconds(4) };
+    private readonly DispatcherTimer _newSong = new();
     /// The last song that played, to notice the next one.
     private string? _lastTitle;
     private Page _page = Page.Closed;
@@ -161,17 +161,19 @@ public partial class NotchWindow : Window
         _lastTitle = _music.Title;
         if (isFirst || IsOpen) return;
         Show(Page.NewSong);
-        _newSong.Stop();
-        _newSong.Start();
+        _newSong.Restart(4000);
     }
 
     private void ShowPosition()
     {
         if (_isDragging) return;
         var total = _music.Duration.TotalSeconds;
-        // Glides to where the song will be at the next look, so the bar never ticks
-        var next = _music.Position + (_music.IsPlaying ? _tick.Interval : TimeSpan.Zero);
-        MoveKnob(total > 0 ? Math.Min(1, next.TotalSeconds / total) : 0, _tick.Interval);
+        if (_page == Page.Home)
+        {
+            // Glides to where the song will be at the next look, so the bar never ticks. Unseen, it would still draw every frame
+            var next = _music.Position + (_music.IsPlaying ? _tick.Interval : TimeSpan.Zero);
+            MoveKnob(total > 0 ? Math.Min(1, next.TotalSeconds / total) : 0, _tick.Interval);
+        }
         // In steps too small to see. Gliding would draw every frame, all day long
         RoomyTrack.Visibility = total > 0 ? Visibility.Visible : Visibility.Collapsed;
         RoomyPlayed.Width = total > 0 ? RoomyTrack.ActualWidth * Math.Clamp(_music.Position.TotalSeconds / total, 0, 1) : 0;
@@ -244,9 +246,7 @@ public partial class NotchWindow : Window
     private void After(int milliseconds, Action action)
     {
         _onHover = action;
-        _hover.Interval = TimeSpan.FromMilliseconds(milliseconds);
-        _hover.Stop();
-        _hover.Start();
+        _hover.Restart(milliseconds);
     }
 
     private void OnEnter(object sender, MouseEventArgs e)
@@ -268,11 +268,7 @@ public partial class NotchWindow : Window
         if (!HitArea.IsMouseOver && !_isTyping && !_hasMenu) Show(Page.Closed);
     }
 
-    private void LeanOut(double size)
-    {
-        Motion.To(IslandSize, ScaleTransform.ScaleXProperty, size, Motion.Pop);
-        Motion.To(IslandSize, ScaleTransform.ScaleYProperty, size, Motion.Pop);
-    }
+    private void LeanOut(double size) => Motion.Size(IslandSize, size, Motion.Pop);
 
     private void OnCoversEnter(object sender, MouseEventArgs e) => After(120, () => Show(Page.Queue));
     private void OnCoversLeave(object sender, MouseEventArgs e) { if (_page == Page.Home && HitArea.IsMouseOver) _hover.Stop(); }
@@ -367,9 +363,12 @@ public partial class NotchWindow : Window
         ArriveAll(Rail);
     }
 
+    /// Of the song in the queue that plays, or -1.
+    private int CurrentRow => _songs.ToList().FindIndex(s => s.IsCurrent);
+
     private int ScrollToCurrent()
     {
-        var current = Math.Max(0, _songs.ToList().FindIndex(s => s.IsCurrent));
+        var current = Math.Max(0, CurrentRow);
         List.JumpTo(current * RowHeight - (List.ActualHeight - RowHeight) / 2);
         List.UpdateLayout();
         return current;
@@ -442,8 +441,7 @@ public partial class NotchWindow : Window
     private void ShowKnob(bool isShown)
     {
         Motion.Fade(Knob, isShown ? 1 : 0, 160);
-        Motion.To(KnobSize, ScaleTransform.ScaleXProperty, isShown ? 1 : 0.4, Motion.Pop);
-        Motion.To(KnobSize, ScaleTransform.ScaleYProperty, isShown ? 1 : 0.4, Motion.Pop);
+        Motion.Size(KnobSize, isShown ? 1 : 0.4, Motion.Pop);
         Motion.To(TrackSize, ScaleTransform.ScaleYProperty, isShown ? 1.6 : 1, Motion.Pop);
     }
 
@@ -534,7 +532,6 @@ public partial class NotchWindow : Window
         if (Covers.ItemsSource is not List<Song> shown || !shown.SequenceEqual(next))
         {
             Covers.ItemsSource = next;
-            Covers.Visibility = Visibility.Visible;
             if (_page == Page.Home) ArriveItems(Covers);
         }
         Message.Visibility = Visibility.Collapsed;
@@ -552,8 +549,15 @@ public partial class NotchWindow : Window
         var song = songs[row];
         if (_queueSong is { } last && last.Title == song.Title && last.Cover == song.Cover) return;
         QueueTitle.Text = song.Title;
-        QueueCover.Show(Uri.TryCreate(song.Cover, UriKind.Absolute, out var url) ? new BitmapImage(url) : null, _queueSong != null);
+        var turns = _queueSong != null;
         _queueSong = song;
+        _ = ShowCover();
+
+        async Task ShowCover()
+        {
+            var cover = await CoverArt.Load(song.Cover, (int)QueueCover.Width * 2);
+            if (ReferenceEquals(song, _queueSong)) QueueCover.Show(cover, turns);
+        }
     }
 
     private void OnScrolled(object sender, ScrollChangedEventArgs e) => HighlightScroll.Y = -e.VerticalOffset;

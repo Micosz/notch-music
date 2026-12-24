@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
-using System.Text.Json;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -57,28 +56,27 @@ public static class AppList
 
     // ---- Apps kept in the bar that have no shortcut in the folder
 
-    private static string Saved = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NotchMusic");
-    private static List<string> Kept { get; set; } = ReadList("kept-apps.json");
+    private static List<string> Kept = Saved.Read("kept-apps.json");
 
     public static bool IsKept(string path) => Kept.Contains(path, StringComparer.OrdinalIgnoreCase);
 
     public static void Keep(string path, bool isKept)
     {
         Kept = [.. Kept.Where(k => !k.Equals(path, StringComparison.OrdinalIgnoreCase)), .. isKept ? new[] { path } : []];
-        WriteList("kept-apps.json", Kept);
+        Saved.Write("kept-apps.json", Kept);
         _ = Refresh();
     }
 
     // ---- The user's own order
 
-    private static List<string> Order { get; set; } = ReadList("app-order.json");
+    private static List<string> Order = Saved.Read("app-order.json");
 
     /// Remembers how the apps of the row or of one folder were put. Only the order within each of them counts.
     public static void SaveOrder(IEnumerable<string> paths)
     {
         var moved = paths.ToList();
         Order = [.. Order.Except(moved, StringComparer.OrdinalIgnoreCase), .. moved];
-        WriteList("app-order.json", Order);
+        Saved.Write("app-order.json", Order);
         Items = Sort(Items, Order);
         Changed?.Invoke();
     }
@@ -88,23 +86,6 @@ public static class AppList
     {
         int Place(AppItem item) => order.FindIndex(p => p.Equals(item.Path, StringComparison.OrdinalIgnoreCase)) is var at and >= 0 ? at : int.MaxValue;
         return [.. items.OrderBy(Place).Select(i => i.Items == null ? i : i with { Items = [.. i.Items.OrderBy(Place)] })];
-    }
-
-    private static void WriteList(string file, List<string> list)
-    {
-        try
-        {
-            Directory.CreateDirectory(Saved);
-            File.WriteAllText(System.IO.Path.Combine(Saved, file), JsonSerializer.Serialize(list));
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Debug.WriteLine(e); }
-    }
-
-    private static List<string> ReadList(string file)
-    {
-        var path = System.IO.Path.Combine(Saved, file);
-        try { return File.Exists(path) ? JsonSerializer.Deserialize<List<string>>(File.ReadAllText(path)) ?? [] : []; }
-        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { Debug.WriteLine(e); return []; }
     }
 
     private static List<FileInfo> Files() => new DirectoryInfo(Folder)

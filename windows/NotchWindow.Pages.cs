@@ -1,8 +1,6 @@
 using System.Diagnostics;
-using System.IO;
 using System.Net;
 using System.Net.Http;
-using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -17,7 +15,7 @@ public partial class NotchWindow
     private enum Tab { Queue, Again, Search, Artist }
 
     private const double RailStep = 56;
-    private static readonly string RecentsFile = Path.Combine(QueueClient.Folder, "recent-searches.json");
+    private const string RecentsFile = "recent-searches.json";
     /// Kept between visits and shared by both monitors.
     private static List<string>? _recents;
     private static List<Pick> _lastPicks = [];
@@ -28,9 +26,9 @@ public partial class NotchWindow
     /// The album or playlist that is open, also while an artist opened from it is shown.
     private Pick? _list;
     private bool _showsList;
-    private readonly DispatcherTimer _railHover = new() { Interval = TimeSpan.FromMilliseconds(200) };
+    private readonly DispatcherTimer _railHover = new();
     private Tab _railTarget;
-    private readonly DispatcherTimer _searchPause = new() { Interval = TimeSpan.FromMilliseconds(350) };
+    private readonly DispatcherTimer _searchPause = new();
     /// Bumped by every page and search, so a late answer is not shown on another page.
     private int _visit;
     /// Typed and not yet used: the notch then stays open without the pointer.
@@ -51,13 +49,12 @@ public partial class NotchWindow
     private void OnRailEnter(object sender, MouseEventArgs e)
     {
         // A short wait, so crossing the icons does not switch pages or take the keyboard
-        _railTarget = Enum.Parse<Tab>((string)((FrameworkElement)sender).Tag);
-        _railHover.Stop();
-        _railHover.Start();
+        _railTarget = TagOf<Tab>(sender);
+        _railHover.Restart(200);
     }
 
     private void OnRailLeave(object sender, MouseEventArgs e) => _railHover.Stop();
-    private void OnRailClick(object sender, RoutedEventArgs e) { _railHover.Stop(); ShowTab(Enum.Parse<Tab>((string)((FrameworkElement)sender).Tag)); }
+    private void OnRailClick(object sender, RoutedEventArgs e) { _railHover.Stop(); ShowTab(TagOf<Tab>(sender)); }
     private void OnBack(object sender, RoutedEventArgs e)
     {
         if (_list != null && !_showsList) _ = OpenList(_list); else ShowTab(_railTab);
@@ -210,7 +207,7 @@ public partial class NotchWindow
         _searchPause.Stop();
         ShowRecents();
         if (SearchBox.Text.Trim() == "") { ShowResults(null, null); Note(null); }
-        else _searchPause.Start(); // Waits for a pause in typing
+        else _searchPause.Restart(350); // Waits for a pause in typing
     }
 
     private void OnSearchKey(object sender, KeyEventArgs e)
@@ -244,7 +241,7 @@ public partial class NotchWindow
 
     private void ShowRecents()
     {
-        _recents ??= ReadRecents();
+        _recents ??= Saved.Read(RecentsFile);
         Recents.ItemsSource = _recents;
         RecentPanel.Visibility = SearchBox.Text.Trim() == "" && _recents.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -266,22 +263,11 @@ public partial class NotchWindow
         if (query != "") SaveRecents([query, .. (_recents ?? []).Where(r => !r.Equals(query, StringComparison.OrdinalIgnoreCase)).Take(7)]);
     }
 
-    private static List<string> ReadRecents()
-    {
-        try { return File.Exists(RecentsFile) ? JsonSerializer.Deserialize<List<string>>(File.ReadAllText(RecentsFile)) ?? [] : []; }
-        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { Debug.WriteLine(e); return []; }
-    }
-
     private void SaveRecents(List<string> recents)
     {
         _recents = recents;
         ShowRecents();
-        try
-        {
-            Directory.CreateDirectory(QueueClient.Folder);
-            File.WriteAllText(RecentsFile, JsonSerializer.Serialize(recents));
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Debug.WriteLine(e); }
+        Saved.Write(RecentsFile, recents);
     }
 
     // ---- Playing
@@ -325,7 +311,7 @@ public partial class NotchWindow
             var count = _songs.Count;
             await _queue.AddNext(song.VideoId);
             if (!await WaitForQueue(songs => songs.Count > count)) return;
-            var current = _songs.ToList().FindIndex(s => s.IsCurrent);
+            var current = CurrentRow;
             if (current >= 0 && current + 1 < _songs.Count) await PlayFromQueue(_songs[current + 1]);
         }
         catch (Exception e) { Debug.WriteLine(e); Note("เล่นไม่สำเร็จ"); }

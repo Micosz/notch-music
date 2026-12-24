@@ -23,7 +23,7 @@ public class AppSound(string id, string name, ImageSource? icon) : INotifyProper
 
     public double Filled => _isMuted ? 0 : Line * _level / 100;
     public string Text => $"{(_isMuted ? 0 : _level):0}";
-    public string Glyph => (_isMuted ? 0 : _level) switch { 0 => "\uE74F", < 33 => "\uE993", < 66 => "\uE994", _ => "\uE995" };
+    public string Glyph => Volume.Glyph(_isMuted ? 0 : _level);
 
     internal List<Mixer.IVolume> Streams = [];
     /// Asked for and not yet passed on to Windows.

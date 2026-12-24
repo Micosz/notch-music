@@ -9,12 +9,12 @@ var songs = Song.ParseQueue("""
   {"automixPreviewVideoRenderer":{}},
   {"playlistPanelVideoWrapperRenderer":{"primaryRenderer":{"playlistPanelVideoRenderer":{"title":{"runs":[{"text":"Third"}]},"selected":true}}}}
 ]}
-""");
+"""u8.ToArray());
 
 Check(songs.Count == 2, "unreadable items are dropped");
 Check(songs[0] == new Song(0, "First", "A & B", "3:21", "big", false, true), "a full song is read");
 Check(songs[1] == new Song(2, "Third", "", "", null, true, false), "a wrapped song keeps the player's index");
-Check(Song.ParseQueue("").Count == 0 && Song.ParseQueue("{}").Count == 0, "no queue is an empty list");
+Check(Song.ParseQueue([]).Count == 0 && Song.ParseQueue("{}"u8.ToArray()).Count == 0, "no queue is an empty list");
 var page = System.Text.Json.JsonDocument.Parse("""
 {"contents":[
   {"musicCardShelfRenderer":{"title":{"runs":[{"text":"Someone","navigationEndpoint":{"browseEndpoint":{"browseId":"UC1"}}}]}}},
