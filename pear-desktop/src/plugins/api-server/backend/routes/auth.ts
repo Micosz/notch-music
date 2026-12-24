@@ -6,7 +6,7 @@ import { sign } from 'hono/jwt';
 import { t } from '@/i18n';
 
 import { type APIServerConfig, AuthStrategy } from '../../config';
-import { oncePerClient } from '../clients';
+import { isReadableName, oncePerClient } from '../clients';
 
 import type { JWTPayload } from '../scheme';
 import type { HonoApp } from '../types';
@@ -21,7 +21,7 @@ const routes = {
     security: [],
     request: {
       params: z.object({
-        id: z.string(),
+        id: z.string().refine(isReadableName),
       }),
     },
     responses: {
@@ -70,21 +70,23 @@ export const register = (
     if (config.authorizedClients.includes(id)) {
       // SKIP CHECK
     } else if (config.authStrategy === AuthStrategy.AUTH_AT_FIRST) {
-      if (!(await isAllowed(id, getConnInfo(ctx).remote.address))) {
+      // A web page asks from this computer's own address, so name the page too
+      const from = [getConnInfo(ctx).remote.address, ctx.req.header('Origin')]
+        .filter(Boolean)
+        .join(', ');
+      if (!(await isAllowed(id, from))) {
         ctx.status(403);
         return ctx.body(null);
       }
       // Another client may have been allowed while the question was open
       config = await getConfig();
-    } else if (config.authStrategy === AuthStrategy.NONE) {
-      // SKIP CHECK
+      if (!config.authorizedClients.includes(id)) {
+        setConfig({
+          authorizedClients: [...config.authorizedClients, id],
+        });
+      }
     }
-
-    if (!config.authorizedClients.includes(id)) {
-      setConfig({
-        authorizedClients: [...config.authorizedClients, id],
-      });
-    }
+    // Without a question nobody allowed it, so it is not kept as allowed
 
     const token = await sign(
       {
