@@ -108,7 +108,7 @@
     <!-- Reaches the screen's edge above the capsule, so a pointer thrown to the top still lands on it -->
     <Border x:Name="HitArea" Background="#01000000" Padding="0,6,0,0"
             HorizontalAlignment="Center" VerticalAlignment="Top"
-            MouseEnter="OnEnter" MouseLeave="OnLeave">
+            MouseEnter="OnEnter" MouseLeave="OnLeave" MouseMove="OnMove">
         <Border.ContextMenu>
             <ContextMenu Opened="OnMenuOpened" Closed="OnMenuClosed">
                 <MenuItem Header="ปิด Notch Music" Click="OnQuit" />
@@ -356,7 +356,8 @@
                                     </DockPanel>
                                 </Border>
                                 <Grid>
-                                    <StackPanel x:Name="RecentPanel">
+                                    <!-- Before the results, whose list takes the clicks even when it is empty -->
+                                    <StackPanel x:Name="RecentPanel" Panel.ZIndex="1">
                                         <DockPanel Margin="10,0,4,2">
                                             <Button DockPanel.Dock="Right" Style="{StaticResource Pill}" Content="ล้าง" FontSize="11" Click="OnClearRecents" />
                                             <TextBlock Text="ค้นหาล่าสุด" Foreground="{StaticResource Dim}" FontSize="11" VerticalAlignment="Center" />

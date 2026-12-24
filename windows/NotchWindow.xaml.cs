@@ -17,7 +17,7 @@ public partial class NotchWindow : Window
 {
     private enum Page { Closed, NewSong, Home, Queue, Apps, Sound }
 
-    private const double RowHeight = 42, HomeHeight = 176;
+    private const double RowHeight = 42, HomeHeight = 176, QueueHeight = 300;
     private static readonly CultureInfo Thai = new("th-TH");
 
     private readonly NowPlaying _music;
@@ -45,6 +45,8 @@ public partial class NotchWindow : Window
     private readonly DispatcherTimer _drift = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(40) };
     private double _driftTime;
     private bool _isDragging;
+    /// Whether the room the list had below the song still counts as the notch.
+    private bool _holdsBelow;
     /// Whether no window fills the monitor, so that the closed notch may be larger and tell more.
     private bool _hasRoom;
     private bool _hadSong;
@@ -263,6 +265,7 @@ public partial class NotchWindow : Window
     private void OnLeave(object sender, MouseEventArgs e)
     {
         LeanOut(1);
+        HoldBelow(false);
         After(_page == Page.Home ? 300 : 700, CloseUnlessUsed);
     }
 
@@ -277,18 +280,36 @@ public partial class NotchWindow : Window
     private void OnCoversLeave(object sender, MouseEventArgs e) { if (_page == Page.Home && HitArea.IsMouseOver) _hover.Stop(); }
 
     private void OnListEnter(object sender, MouseEventArgs e) => _hover.Stop();
-    private void OnListLeave(object sender, MouseEventArgs e)
+    private void OnListLeave(object sender, MouseEventArgs e) => LeaveList();
+
+    /// Back to the song once the pointer is no longer on the list.
+    private void LeaveList()
     {
-        if (_page == Page.Queue && HitArea.IsMouseOver) After(250, () =>
+        if (_page == Page.Queue && HitArea.IsMouseOver && !PageArea.IsMouseOver) After(250, () =>
         {
-            // Home is lower. Shrinking away from the pointer would close the notch, so the queue stays then
-            if (!PageArea.IsMouseOver && !_isTyping && Mouse.GetPosition(HitArea).Y < HomeHeight) Show(Page.Home);
+            if (_page != Page.Queue || PageArea.IsMouseOver || _isTyping || _hasMenu) return;
+            // Home ends higher up. Shrinking away from the pointer would close the notch, so what was below still counts until it moves on
+            var isBelow = Mouse.GetPosition(HitArea).Y >= HomeHeight;
+            Show(Page.Home);
+            HoldBelow(isBelow);
         });
+    }
+
+    private void HoldBelow(bool holds)
+    {
+        if (holds == _holdsBelow) return;
+        _holdsBelow = holds;
+        Reshape();
+    }
+
+    private void OnMove(object sender, MouseEventArgs e)
+    {
+        if (_holdsBelow && e.GetPosition(HitArea).Y < HomeHeight) HoldBelow(false);
     }
 
     private (double Width, double Height) SizeNow => _page switch
     {
-        Page.Home => (720, HomeHeight), Page.Queue => (720, 300), Page.Apps => (AppsWidth, AppsHeight), Page.Sound => (720, SoundHeight),
+        Page.Home => (720, HomeHeight), Page.Queue => (720, QueueHeight), Page.Apps => (AppsWidth, AppsHeight), Page.Sound => (720, SoundHeight),
         Page.NewSong => _hasRoom ? (404 + NewCover.Extra, 64) : (360 + NewCover.Extra, 56),
         _ => !_hasRoom ? (_music.HasSong ? 64 + SmallCover.Extra : 64, 30) : _music.HasSong ? (372 + RoomyCover.Extra, 52) : (250, 38),
     };
@@ -323,6 +344,7 @@ public partial class NotchWindow : Window
     private void Show(Page page)
     {
         if (page == _page) return;
+        HoldBelow(false);
         if (page == Page.Closed) _hasRoom = !Native.IsFilled(_monitor);
         var (wasOpen, wasApps) = (IsOpen, _page == Page.Apps);
         _page = page;
@@ -420,9 +442,9 @@ public partial class NotchWindow : Window
     {
         var (width, height, part) = (Island.ActualWidth, Island.ActualHeight, Math.Clamp((double)GetValue(AttachedProperty), 0, 1));
         if (width <= 0 || height <= 0) return;
-        HitArea.Padding = new Thickness(0, 6 * (1 - part), 0, 0);
+        HitArea.Padding = new Thickness(0, 6 * (1 - part), 0, _holdsBelow ? Math.Max(0, QueueHeight - height) : 0);
         // Reaches the screen's edge above the capsule. The open notch is only where it can be seen
-        HitArea.Background = part > 0.5 ? null : Barely;
+        HitArea.Background = part > 0.5 && !_holdsBelow ? null : Barely;
         var drop = DropNow(width, height);
         var shape = NotchShape.Draw(width, height, part, drop);
         foreach (var path in new[] { Back, Edge, LightGlow, LightCore }) path.Data = shape;
