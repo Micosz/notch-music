@@ -194,7 +194,7 @@ class BoringViewModel: NSObject, ObservableObject {
     }
 
     func open() {
-        self.notchSize = openNotchSize
+        self.notchSize = pageSize
         self.notchState = .open
         
         // Force music information update when notch is opened
@@ -207,6 +207,13 @@ class BoringViewModel: NSObject, ObservableObject {
         let oldSize = notchSize
         notchSize = size
         if isMouseHovering(in: oldSize) && !isMouseHovering() { shrunkFrom = oldSize }
+    }
+
+    /// How large the open notch is on the current page, apart from the queue and the apps.
+    var pageSize: CGSize {
+        let music = MusicManager.shared
+        let showsClock = coordinator.currentView == .home && !music.isPlaying && music.isPlayerIdle
+        return showsClock && !Defaults[.showCalendar] && !isCameraExpanded ? clockNotchSize : openNotchSize
     }
 
     /// The queue pages belong to Home, and only they make it taller.

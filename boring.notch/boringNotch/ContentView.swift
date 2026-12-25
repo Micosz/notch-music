@@ -228,7 +228,7 @@ struct ContentView: View {
         .preferredColorScheme(.dark)
         .environmentObject(vm)
         .onChange(of: coordinator.currentView) { oldView, _ in
-            if oldView == .dock { withAnimation(Motion.glide) { vm.resize(to: openNotchSize) } }
+            if oldView == .dock { withAnimation(Motion.glide) { vm.resize(to: vm.pageSize) } }
         }
         .onChange(of: vm.anyDropZoneTargeting) { _, isTargeted in
             anyDropDebounceTask?.cancel()
