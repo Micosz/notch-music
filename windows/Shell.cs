@@ -109,6 +109,29 @@ internal static class Shell
         return image;
     }
 
+    /// Where Windows lists every app. Followed by an app's id it can be opened like a file.
+    public const string Apps = @"shell:AppsFolder\";
+
+    /// The apps from the Store, which have no shortcut anywhere.
+    public static List<(string Id, string Name)> StoreApps()
+    {
+        var found = new List<(string, string)>();
+        dynamic? shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")!);
+        try
+        {
+            foreach (var app in shell!.NameSpace(Apps.TrimEnd('\\')).Items())
+            {
+                string id = app.Path;
+                // The others go by their program or a name of their own, and have a shortcut
+                if (id.Contains('!') && !id.Contains('\\')) found.Add((id, (string)app.Name));
+                Marshal.ReleaseComObject(app);
+            }
+        }
+        catch (Exception e) when (e is COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { System.Diagnostics.Debug.WriteLine(e); } // Only the shortcuts then
+        finally { Marshal.ReleaseComObject(shell!); }
+        return found;
+    }
+
     public static (string Target, string Arguments) ReadLink(string file)
     {
         var link = Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("00021401-0000-0000-C000-000000000046"))!)!;

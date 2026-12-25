@@ -238,7 +238,7 @@ public partial class NotchWindow
             if (!open[0].IsFolder) Add("บังคับปิด", () => Quit(open));
         }
         if (_others.Contains(app)) Add("เก็บไว้ในแถบ", () => AppList.Keep(app.Path, true));
-        if (AppList.IsKept(app.Path)) Add("เอาออกจากแถบ", () => AppList.Keep(app.Path, false));
+        if (AppList.IsOnlyKept(app.Path)) Add("เอาออกจากแถบ", () => AppList.Keep(app.Path, false));
         if (menu.Items.Count == 0) return;
         menu.Opened += OnMenuOpened;
         menu.Closed += OnMenuClosed;
