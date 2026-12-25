@@ -37,7 +37,8 @@ private final class PetPainter {
         guard let scene else { return nil }
         let day = (Int(date.timeIntervalSince1970) + calendar.timeZone.secondsFromGMT(for: date)) / 86400
         let seconds = date.timeIntervalSince(calendar.startOfDay(for: date))
-        scene.draw(at: isStill ? 5.2 : seconds, month: calendar.component(.month, from: date), game: PetScene.game(onDay: day))
+        let month = calendar.component(.month, from: date)
+        if isStill { scene.drawStill(day: day, month: month) } else { scene.draw(at: seconds, day: day, month: month) }
         guard let data = CGDataProvider(data: scene.pixels.withUnsafeBytes { Data($0) } as CFData) else { return nil }
         return CGImage(
             width: width, height: PetScene.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,

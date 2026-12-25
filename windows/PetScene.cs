@@ -1,7 +1,8 @@
 namespace NotchMusic;
 
 /// The cat and the dog, drawn pixel by pixel. The date decides everything: the month gives the scene,
-/// the day one of seven games. The Mac draws the same in PetScene.swift; the checks compare the two.
+/// the day one of seven games. Between the two they rest in their houses at the sides.
+/// The Mac draws the same in PetScene.swift; the checks compare the two.
 public sealed class PetScene(int width)
 {
     public const int Height = 18;
@@ -19,36 +20,145 @@ public sealed class PetScene(int width)
     private readonly int _middle = width / 2;
     private double _time;
     private Hat _hat;
+    private int _month, _game;
+
+    /// What the two do between leaving their houses and being back, in seconds after midnight.
+    private record struct Outing(double Start, double CatLeaves, double DogLeaves, double Begin, double End, double Done,
+        double CatFrom, double DogFrom, double CatTo, double DogTo);
+    private Outing _outing;
+    private int _day = -1, _count;
+    /// Where the two were drawn last. Looking ahead moves them without drawing.
+    private double _catX, _dogX;
+    private bool _isLookingAhead;
+    /// Between the house and the play, when the house hides what is in it.
+    private bool _isWalking;
+
+    private const double Speed = 30, CatHome = -12;
+    private double DogHome => width + 12;
 
     /// The seven games in this week's order, a different one each day.
-    public static int GameOn(DateTime day)
+    public static int GameOn(int days)
     {
-        var days = (int)(day.Date - DateTime.UnixEpoch).TotalDays;
         var (week, weekday) = (Math.DivRem(days + 3, 7).Quotient, (days + 3) % 7);
         return Enumerable.Range(0, 7).OrderBy(game => Chance(week * 7 + game)).ElementAt(weekday);
     }
 
-    /// Eight seconds of the month's scene, eight of the day's game, then out at the sides and back in.
-    public void Draw(double time, int month, int game)
+    /// One outing with the month's scene, the next with the day's game. How long each part takes is up to chance,
+    /// but the same for everyone on that day. time in seconds since midnight.
+    public void Draw(double time, int day, int month)
     {
+        SetDay(day, month);
+        if (day != _day || time < _outing.Start)
+        {
+            (_day, _count) = (day, 0);
+            _outing = Plan(0, 0);
+        }
+        while (time >= _outing.Done) _outing = Plan(++_count, _outing.Done);
+
+        _time = time;
         Array.Clear(Pixels);
-        var way = width / 2.0 - 20;
-        var walk = way / 30;
-        _time = time % (walk * 2 + 16);
-        _hat = Hats[month - 1];
-        DrawBack(month, _time + 30);
-        if (_time < 8) DrawScene(month, _time);
-        else if (_time < 16) DrawGame(game, _time - 8);
+        DrawBack(month, time);
+        var plan = _outing;
+        var isCatHome = time < plan.CatLeaves || time >= plan.End + Way(plan.CatTo, CatHome);
+        var isDogHome = time < plan.DogLeaves || time >= plan.End + Way(plan.DogTo, DogHome);
+        DrawDoors();
+        if (time >= plan.Begin && time < plan.End) Play(_count, time - plan.Begin, plan.End - plan.Begin);
         else
         {
-            var since = _time - 16;
-            var leaves = since < walk;
-            var part = leaves ? since / walk : (since - walk) / walk;
-            var away = 34 + way * (leaves ? part : 1 - part);
-            Cat(_middle - away, leaves ? -1 : 1, Pose.Walk);
-            Dog(_middle + away, leaves ? 1 : -1, Pose.Walk);
+            _isWalking = true;
+            if (!isCatHome) Walk(true, time, plan.CatLeaves, CatHome, plan.CatFrom, plan.CatTo);
+            if (!isDogHome) Walk(false, time, plan.DogLeaves, DogHome, plan.DogFrom, plan.DogTo);
+            _isWalking = false;
         }
+        DrawHouses(isCatHome, isDogHome);
     }
+
+    /// For those who want no animations: most of the month's scene done.
+    public void DrawStill(int day, int month)
+    {
+        SetDay(day, month);
+        _time = 0.6;
+        Array.Clear(Pixels);
+        DrawBack(month, 30);
+        DrawDoors();
+        Play(0, 35, 50);
+        DrawHouses(false, false);
+    }
+
+    private void SetDay(int day, int month) => (_month, _game, _hat) = (month, GameOn(day), Hats[month - 1]);
+
+    private static double Way(double from, double to) => Math.Abs(from - to) / Speed;
+
+    private void Play(int count, double t, double length)
+    {
+        if (count % 2 == 0) DrawScene(_month, t, t / length); else DrawGame(_game, t);
+    }
+
+    /// Ten to fifteen seconds in the house, each its own, then 45 to 60 of play.
+    private Outing Plan(int count, double start)
+    {
+        double Luck(int which) => Chance((_day % 1000 * 2000 + count) * 3 + which);
+        var length = 45 + 15 * Luck(0);
+        _isLookingAhead = true;
+        Play(count, 0, length);
+        var (catFrom, dogFrom) = (_catX, _dogX);
+        Play(count, length, length);
+        _isLookingAhead = false;
+        var (catLeaves, dogLeaves) = (start + 10 + 5 * Luck(1), start + 10 + 5 * Luck(2));
+        var begin = Math.Max(catLeaves + Way(CatHome, catFrom), dogLeaves + Way(DogHome, dogFrom));
+        var end = begin + length;
+        return new(start, catLeaves, dogLeaves, begin, end, end + Math.Max(Way(_catX, CatHome), Way(_dogX, DogHome)), catFrom, dogFrom, _catX, _dogX);
+    }
+
+    /// Out of the house and to where the play begins, where the first one waits for the other, or back.
+    private void Walk(bool isCat, double time, double leaves, double home, double from, double to)
+    {
+        var goesHome = time >= _outing.End;
+        var (start, target, since) = goesHome ? (to, home, time - _outing.End) : (home, from, time - leaves);
+        var inwards = isCat ? 1 : -1;
+        if (since >= Way(start, target)) Pet(isCat, target, inwards, Pose.Sit, 0);
+        else Pet(isCat, start + Math.Sign(target - start) * since * Speed, target > start ? 1 : -1, Pose.Walk, 0);
+    }
+
+    // ---- The houses, 22 wide: the cat's at the left edge, the dog's at the right
+
+    /// Behind the two, so that they walk in and out of the dark.
+    private void DrawDoors()
+    {
+        Box(11, Ground - 9, 10, 10, 0x3B2A3F);
+        Box(width - 21, Ground - 9, 10, 10, 0x3A2A22);
+    }
+
+    /// In front of the two. The window is lit while someone is home.
+    private void DrawHouses(bool isCatHome, bool isDogHome)
+    {
+        const uint light = 0xFFE27A, unlit = 0x33415C;
+        // A roof with ears
+        Box(1, Ground - 9, 10, 10, 0xB79AE8);
+        Box(20, Ground - 9, 1, 10, 0xB79AE8);
+        Box(0, Ground - 12, 22, 4, 0x8A63CF);
+        foreach (var ear in new[] { 1, 16 })
+        {
+            Box(ear, Ground - 13, 5, 1, 0x8A63CF);
+            Box(ear + 1, Ground - 14, 3, 1, 0x8A63CF);
+            Box(ear + 2, Ground - 15, 1, 1, 0x8A63CF);
+            Box(ear + 2, Ground - 13, 1, 1, 0xFF9FC0);
+        }
+        Box(4, Ground - 6, 4, 3, isCatHome ? light : unlit);
+        // A gable with a bone
+        Box(width - 11, Ground - 9, 10, 10, 0xD9A066);
+        Box(width - 21, Ground - 9, 1, 10, 0xD9A066);
+        for (var row = 0; row < 7; row++) Box(width - 13 - row * 1.5, Ground - 15 + row, 4 + row * 3, 1, 0xD0433B);
+        Picture(width - 14, Ground - 12, ["x...x", "xxxxx", "x...x"], ('x', White));
+        Box(width - 8, Ground - 6, 4, 3, isDogHome ? light : unlit);
+        if (_month != 12) return;
+        Box(6, Ground - 13, 10, 1, White);
+        Box(width - 13, Ground - 16, 4, 1, White);
+        Box(width - 15, Ground - 15, 8, 1, White);
+    }
+
+    /// Counted from 1970.
+    public static int DayOf(DateTime date) => (int)(date.Date - DateTime.UnixEpoch).TotalDays;
 
     // ---- Drawing
 
@@ -64,10 +174,18 @@ public sealed class PetScene(int width)
 
     private void Box(double x, double y, int w, int h, uint color)
     {
+        if (_isLookingAhead) return;
         var (left, top) = (Round(x), Round(y));
         for (var row = Math.Max(0, top); row < Math.Min(Height, top + h); row++)
             for (var column = Math.Max(0, left); column < Math.Min(width, left + w); column++)
-                Pixels[row * width + column] = 0xFF000000 | color;
+                if (!_isWalking || IsOutside(column, row)) Pixels[row * width + column] = 0xFF000000 | color;
+    }
+
+    /// Not behind a house's wall or roof. The edge of a roof is lower than a hat.
+    private bool IsOutside(int column, int row)
+    {
+        var inside = Math.Min(column, width - 1 - column);
+        return inside >= 21 || inside >= 11 && row >= Ground - 9;
     }
 
     private void Picture(double x, double y, string[] rows, params (char Key, uint Color)[] colors)
@@ -103,6 +221,7 @@ public sealed class PetScene(int width)
 
     private void Pet(bool isCat, double x, int direction, Pose pose, double up)
     {
+        if (isCat) _catX = x; else _dogX = x;
         var frame = Step((_time + (isCat ? 0 : 0.4)) * 8);
         var (middle, bottom) = (Round(x), Ground - Round(up));
         void Part(int left, int top, int w, int h, uint color) =>
@@ -174,11 +293,11 @@ public sealed class PetScene(int width)
             case 1: Fall(t, 14, 7, [0xFFE066, 0xFF4F9A, 0x46C8FF, 0x7BE08A], 2); break;
             case 2: Fall(t, 16, 6, [0xFFB3CD, 0xFF86AD], 5, 2); break;
             case 3:
-                Ball(width - 16, 7, 3, 0xFFD23F);
+                Ball(width - 34, 7, 3, 0xFFD23F);
                 for (var i = 0; i < 8; i++)
                 {
                     var angle = i * 0.785 + Step(t * 3) * 0.39;
-                    Box(width - 16 + Math.Cos(angle) * 6, 7 + Math.Sin(angle) * 6, 1, 1, 0xFFB02E);
+                    Box(width - 34 + Math.Cos(angle) * 6, 7 + Math.Sin(angle) * 6, 1, 1, 0xFFB02E);
                 }
                 Box(0, Ground, width, 1, 0xE8C07A);
                 break;
@@ -234,7 +353,8 @@ public sealed class PetScene(int width)
         }
     }
 
-    private void DrawScene(int month, double t)
+    /// t in seconds, part how much of it is over.
+    private void DrawScene(int month, double t, double part)
     {
         var c = _middle;
         switch (month)
@@ -267,10 +387,10 @@ public sealed class PetScene(int width)
             case 3: // A beach ball
             {
                 var turn = t % 2;
-                var part = turn < 1 ? turn : 2 - turn;
-                var (x, y) = (c - 24 + part * 48, Ground - 6 - Math.Sin(part * 3.14) * 7);
-                Cat(c - 36, 1, Pose.Stand, part < 0.12 ? 3 : 0);
-                Dog(c + 36, -1, Pose.Stand, part > 0.88 ? 3 : 0);
+                var along = turn < 1 ? turn : 2 - turn;
+                var (x, y) = (c - 24 + along * 48, Ground - 6 - Math.Sin(along * 3.14) * 7);
+                Cat(c - 36, 1, Pose.Stand, along < 0.12 ? 3 : 0);
+                Dog(c + 36, -1, Pose.Stand, along > 0.88 ? 3 : 0);
                 Ball(x, y, 2, White);
                 Box(x - 1, y - 2, 1, 5, 0xFF4F5E);
                 Box(x + 1, y - 1, 1, 3, 0x46A8FF);
@@ -291,15 +411,15 @@ public sealed class PetScene(int width)
                 }
                 for (var i = 0; since > 0.2 && i < 9; i++)
                 {
-                    var part = (since * 1.6 + i / 9.0) % 1;
-                    Box(c - side * 12 + side * part * 32, Ground - 5 - Math.Sin(part * 3.1) * 4, 2, 1, i % 2 == 1 ? 0x8FE3FF : 0xDFF7FFu);
+                    var along = (since * 1.6 + i / 9.0) % 1;
+                    Box(c - side * 12 + side * along * 32, Ground - 5 - Math.Sin(along * 3.1) * 4, 2, 1, i % 2 == 1 ? 0x8FE3FF : 0xDFF7FFu);
                 }
                 for (var i = 0; since > 0.5 && i < 6; i++)
                     Box(c + side * 26 + Chance(i + Step(t * 8)) * 12 - 6, Ground - Chance(i + 7 + Step(t * 8)) * 12, 1, 2, 0xBFF0FF);
                 break;
             }
             case 5: // One ice cream
-                var eaten = Math.Min(6, Step(t));
+                var eaten = Step(part * 7);
                 Cat(c - 15, 1, Step(t * 2) % 2 == 1 ? Pose.Paw : Pose.Sit);
                 Dog(c + 16, -1, Step(t * 2 + 1) % 2 == 1 ? Pose.Paw : Pose.Sit);
                 for (var row = 0; row < 5; row++) Box(c - 2 + row / 2, Ground - 5 + row, 5 - row / 2 * 2, 1, row % 2 == 1 ? 0xD99A52 : 0xF0BD78u);
@@ -338,10 +458,10 @@ public sealed class PetScene(int width)
                 break;
             case 8: // A frog
             {
-                var part = Math.Min(1, t % 1.6 / 0.7);
+                var leap = Math.Min(1, t % 1.6 / 0.7);
                 var side = Step(t / 1.6) % 2 == 1 ? -1 : 1;
-                var up = Math.Sin(part * 3.14) * 8;
-                Picture(c - side * 8 + side * 16 * part - 2, Ground - 4 - up, ["wk.wk", "ggggg", "grrrg", "g...g"],
+                var up = Math.Sin(leap * 3.14) * 8;
+                Picture(c - side * 8 + side * 16 * leap - 2, Ground - 4 - up, ["wk.wk", "ggggg", "grrrg", "g...g"],
                     ('g', 0x6FDC5A), ('k', 0x111111), ('w', White), ('r', 0xD6FFB8));
                 Cat(c - 30, 1, Pose.Paw);
                 Dog(c + 30, -1, up > 4 ? Pose.Stand : Pose.Sit, up > 4 ? 2 : 0);
@@ -383,17 +503,18 @@ public sealed class PetScene(int width)
             case 11: // Loy Krathong
                 Cat(c - 32, 1, t < 2 ? Pose.Paw : Pose.Sit, 2);
                 Dog(c + 33, -1, Pose.Sit, 2);
-                Picture(c - 17 + t * 3.2, Ground - 6 - Step(t * 2) % 2, ["....y....", "....w....", ".p.pwp.p.", "pppppppppp", "ggggggggg", ".ggggggg."],
+                Picture(part * (width + 10) - 10, Ground - 6 - Step(t * 2) % 2, ["....y....", "....w....", ".p.pwp.p.", "pppppppppp", "ggggggggg", ".ggggggg."],
                     ('y', 0xFFE066), ('w', White), ('p', 0xFF86C0), ('g', 0x4FAE4A));
                 break;
             case 12: // A snowman
                 const uint snow = 0xF4F9FF, shade = 0xBCD6F2;
-                var (low, belly, top) = (Math.Min(1, t / 1.6), Math.Min(1, (t - 1.6) / 1.3), Math.Min(1, (t - 2.9) / 1.1));
-                var isDone = t > 4.6;
+                // Rolled, stacked and dressed for more than half of the time, then danced around
+                var (low, belly, top) = (Math.Min(1, part / 0.24), Math.Min(1, (part - 0.24) / 0.18), Math.Min(1, (part - 0.42) / 0.12));
+                var isDone = part > 0.62;
                 Ball(c - (1 - low) * 12, Ground - 3 + (1 - low) * 2, Round(1 + low * 2), snow, shade);
                 if (belly > 0) Ball(c, Ground - 8 - (1 - belly) * 4, Round(1 + belly), snow, shade);
                 if (top > 0) Ball(c, Ground - 12 - (1 - top) * 3, 1, snow);
-                if (t > 4)
+                if (part > 0.55)
                 {
                     Box(c - 1, Ground - 12, 1, 1, 0x111111);
                     Box(c + 1, Ground - 12, 1, 1, 0x111111);

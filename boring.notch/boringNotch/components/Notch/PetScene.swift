@@ -1,7 +1,8 @@
 import Foundation
 
 /// The cat and the dog, drawn pixel by pixel. The date decides everything: the month gives the scene,
-/// the day one of seven games. Windows draws the same in PetScene.cs; the checks compare the two.
+/// the day one of seven games. Between the two they rest in their houses at the sides.
+/// Windows draws the same in PetScene.cs; the checks compare the two.
 final class PetScene {
     static let height = 18
     private let ground = height - 1
@@ -20,6 +21,24 @@ final class PetScene {
     private let middle: Double
     private var time = 0.0
     private var hat: Hat?
+    private var month = 1, game = 0
+
+    /// What the two do between leaving their houses and being back, in seconds after midnight.
+    private struct Outing {
+        var start = 0.0, catLeaves = 0.0, dogLeaves = 0.0, begin = 0.0, end = 0.0, done = 0.0
+        var catFrom = 0.0, dogFrom = 0.0, catTo = 0.0, dogTo = 0.0
+    }
+    private var outing = Outing()
+    private var day = -1, count = 0
+    /// Where the two were drawn last. Looking ahead moves them without drawing.
+    private var catX = 0.0, dogX = 0.0
+    private var isLookingAhead = false
+    /// Between the house and the play, when the house hides what is in it.
+    private var isWalking = false
+
+    private static let speed = 30.0
+    private let catHome = -12.0
+    private var dogHome: Double { Double(width + 12) }
 
     init(width: Int) {
         self.width = width
@@ -34,26 +53,126 @@ final class PetScene {
         return order[(day + 3) % 7].game
     }
 
-    /// Eight seconds of the month's scene, eight of the day's game, then out at the sides and back in.
-    func draw(at moment: Double, month: Int, game: Int) {
-        for index in pixels.indices { pixels[index] = 0 }
-        let way = Double(width) / 2 - 20
-        let walk = way / 30
-        time = moment.truncatingRemainder(dividingBy: walk * 2 + 16)
-        hat = Self.hats[month - 1]
-        drawBack(month, time + 30)
-        if time < 8 {
-            drawScene(month, time)
-        } else if time < 16 {
-            drawGame(game, time - 8)
-        } else {
-            let since = time - 16
-            let leaves = since < walk
-            let part = leaves ? since / walk : (since - walk) / walk
-            let away = 34 + way * (leaves ? part : 1 - part)
-            cat(middle - away, leaves ? -1 : 1, .walk)
-            dog(middle + away, leaves ? 1 : -1, .walk)
+    /// One outing with the month's scene, the next with the day's game. How long each part takes is up to chance,
+    /// but the same for everyone on that day. moment in seconds since midnight.
+    func draw(at moment: Double, day: Int, month: Int) {
+        set(day, month)
+        if day != self.day || moment < outing.start {
+            (self.day, count) = (day, 0)
+            outing = plan(0, 0)
         }
+        while moment >= outing.done {
+            count += 1
+            outing = plan(count, outing.done)
+        }
+
+        time = moment
+        clear()
+        drawBack(month, time)
+        let isCatHome = time < outing.catLeaves || time >= outing.end + way(outing.catTo, catHome)
+        let isDogHome = time < outing.dogLeaves || time >= outing.end + way(outing.dogTo, dogHome)
+        drawDoors()
+        if time >= outing.begin && time < outing.end {
+            play(count, time - outing.begin, outing.end - outing.begin)
+        } else {
+            isWalking = true
+            if !isCatHome { walk(true, outing.catLeaves, catHome, outing.catFrom, outing.catTo) }
+            if !isDogHome { walk(false, outing.dogLeaves, dogHome, outing.dogFrom, outing.dogTo) }
+            isWalking = false
+        }
+        drawHouses(isCatHome, isDogHome)
+    }
+
+    /// For those who want no animations: most of the month's scene done.
+    func drawStill(day: Int, month: Int) {
+        set(day, month)
+        time = 0.6
+        clear()
+        drawBack(month, 30)
+        drawDoors()
+        play(0, 35, 50)
+        drawHouses(false, false)
+    }
+
+    private func set(_ day: Int, _ month: Int) {
+        if day != self.day { game = Self.game(onDay: day) }
+        self.month = month
+        hat = Self.hats[month - 1]
+    }
+
+    private func clear() {
+        for index in pixels.indices { pixels[index] = 0 }
+    }
+
+    private func way(_ from: Double, _ to: Double) -> Double { abs(from - to) / Self.speed }
+
+    private func play(_ count: Int, _ t: Double, _ length: Double) {
+        if count % 2 == 0 { drawScene(month, t, t / length) } else { drawGame(game, t) }
+    }
+
+    /// Ten to fifteen seconds in the house, each its own, then 45 to 60 of play.
+    private func plan(_ count: Int, _ start: Double) -> Outing {
+        let seed = (day % 1000 * 2000 + count) * 3
+        let length = 45 + 15 * chance(seed)
+        var plan = Outing(start: start, catLeaves: start + 10 + 5 * chance(seed + 1), dogLeaves: start + 10 + 5 * chance(seed + 2))
+        isLookingAhead = true
+        play(count, 0, length)
+        (plan.catFrom, plan.dogFrom) = (catX, dogX)
+        play(count, length, length)
+        (plan.catTo, plan.dogTo) = (catX, dogX)
+        isLookingAhead = false
+        plan.begin = max(plan.catLeaves + way(catHome, plan.catFrom), plan.dogLeaves + way(dogHome, plan.dogFrom))
+        plan.end = plan.begin + length
+        plan.done = plan.end + max(way(plan.catTo, catHome), way(plan.dogTo, dogHome))
+        return plan
+    }
+
+    /// Out of the house and to where the play begins, where the first one waits for the other, or back.
+    private func walk(_ isCat: Bool, _ leaves: Double, _ home: Double, _ from: Double, _ to: Double) {
+        let goesHome = time >= outing.end
+        let (start, target, since) = goesHome ? (to, home, time - outing.end) : (home, from, time - leaves)
+        if since >= way(start, target) {
+            pet(isCat, target, isCat ? 1 : -1, .sit, 0)
+        } else {
+            let direction = target > start ? 1 : -1
+            pet(isCat, start + Double(direction) * since * Self.speed, direction, .walk, 0)
+        }
+    }
+
+    // MARK: - The houses, 22 wide: the cat's at the left edge, the dog's at the right
+
+    /// Behind the two, so that they walk in and out of the dark.
+    private func drawDoors() {
+        let top = Double(ground - 9)
+        box(11, top, 10, 10, 0x3B2A3F)
+        box(Double(width - 21), top, 10, 10, 0x3A2A22)
+    }
+
+    /// In front of the two. The window is lit while someone is home.
+    private func drawHouses(_ isCatHome: Bool, _ isDogHome: Bool) {
+        let light: UInt32 = 0xFFE27A, unlit: UInt32 = 0x33415C, wide = Double(width), ground = Double(ground)
+        // A roof with ears
+        let lilac: UInt32 = 0xB79AE8, violet: UInt32 = 0x8A63CF
+        box(1, ground - 9, 10, 10, lilac)
+        box(20, ground - 9, 1, 10, lilac)
+        box(0, ground - 12, 22, 4, violet)
+        for ear in [1.0, 16] {
+            box(ear, ground - 13, 5, 1, violet)
+            box(ear + 1, ground - 14, 3, 1, violet)
+            box(ear + 2, ground - 15, 1, 1, violet)
+            box(ear + 2, ground - 13, 1, 1, 0xFF9FC0)
+        }
+        box(4, ground - 6, 4, 3, isCatHome ? light : unlit)
+        // A gable with a bone
+        box(wide - 11, ground - 9, 10, 10, 0xD9A066)
+        box(wide - 21, ground - 9, 1, 10, 0xD9A066)
+        for row in 0..<7 { box(wide - 13 - Double(row) * 1.5, ground - 15 + Double(row), 4 + row * 3, 1, 0xD0433B) }
+        picture(wide - 14, ground - 12, ["x...x", "xxxxx", "x...x"], ["x": white])
+        box(wide - 8, ground - 6, 4, 3, isDogHome ? light : unlit)
+        guard month == 12 else { return }
+        box(6, ground - 13, 10, 1, white)
+        box(wide - 13, ground - 16, 4, 1, white)
+        box(wide - 15, ground - 15, 8, 1, white)
     }
 
     // MARK: - Drawing
@@ -70,9 +189,18 @@ final class PetScene {
     private func hop(_ time: Double, speed: Double = 5, height: Double = 3) -> Double { max(0, sin(time * speed)) * height }
 
     private func box(_ x: Double, _ y: Double, _ w: Int, _ h: Int, _ color: UInt32) {
+        if isLookingAhead { return }
         let (left, top) = (round(x), round(y))
         let (rows, columns) = (max(0, top)..<max(0, top, min(Self.height, top + h)), max(0, left)..<max(0, left, min(width, left + w)))
-        for row in rows { for column in columns { pixels[row * width + column] = 0xFF00_0000 | color } }
+        for row in rows {
+            for column in columns where !isWalking || isOutside(column, row) { pixels[row * width + column] = 0xFF00_0000 | color }
+        }
+    }
+
+    /// Not behind a house's wall or roof. The edge of a roof is lower than a hat.
+    private func isOutside(_ column: Int, _ row: Int) -> Bool {
+        let inside = min(column, width - 1 - column)
+        return inside >= 21 || inside >= 11 && row >= ground - 9
     }
 
     /// A box as wide as the strip.
@@ -112,6 +240,7 @@ final class PetScene {
 
     /// One long flat block with legs. x is the middle, direction the way it faces.
     private func pet(_ isCat: Bool, _ x: Double, _ direction: Int, _ pose: Pose, _ up: Double) {
+        if isCat { catX = x } else { dogX = x }
         let frame = step((time + (isCat ? 0 : 0.4)) * 8)
         let (middle, bottom) = (round(x), ground - round(up))
         func part(_ left: Int, _ top: Int, _ w: Int, _ h: Int, _ color: UInt32) {
@@ -213,10 +342,10 @@ final class PetScene {
         case 1: fall(t, 14, 7, [0xFFE066, 0xFF4F9A, 0x46C8FF, 0x7BE08A], 2)
         case 2: fall(t, 16, 6, [0xFFB3CD, 0xFF86AD], 5, 2)
         case 3:
-            ball(wide - 16, 7, 3, 0xFFD23F)
+            ball(wide - 34, 7, 3, 0xFFD23F)
             for i in 0..<8 {
                 let angle = Double(i) * 0.785 + Double(step(t * 3)) * 0.39
-                box(wide - 16 + cos(angle) * 6, 7 + sin(angle) * 6, 1, 1, 0xFFB02E)
+                box(wide - 34 + cos(angle) * 6, 7 + sin(angle) * 6, 1, 1, 0xFFB02E)
             }
             floor(0xE8C07A)
         case 4: fall(t, 8, 16, [0x8FE3FF], 0, 1, 2)
@@ -269,7 +398,8 @@ final class PetScene {
         }
     }
 
-    private func drawScene(_ month: Int, _ t: Double) {
+    /// t in seconds, part how much of it is over.
+    private func drawScene(_ month: Int, _ t: Double, _ part: Double) {
         let c = middle, ground = Double(ground)
         switch month {
         case 1: // Fireworks
@@ -299,10 +429,10 @@ final class PetScene {
             }
         case 3: // A beach ball
             let turn = rest(t, 2)
-            let part = turn < 1 ? turn : 2 - turn
-            let (x, y) = (c - 24 + part * 48, ground - 6 - sin(part * 3.14) * 7)
-            cat(c - 36, 1, .stand, up: part < 0.12 ? 3 : 0)
-            dog(c + 36, -1, .stand, up: part > 0.88 ? 3 : 0)
+            let along = turn < 1 ? turn : 2 - turn
+            let (x, y) = (c - 24 + along * 48, ground - 6 - sin(along * 3.14) * 7)
+            cat(c - 36, 1, .stand, up: along < 0.12 ? 3 : 0)
+            dog(c + 36, -1, .stand, up: along > 0.88 ? 3 : 0)
             ball(x, y, 2, white)
             box(x - 1, y - 2, 1, 5, 0xFF4F5E)
             box(x + 1, y - 1, 1, 3, 0x46A8FF)
@@ -318,15 +448,15 @@ final class PetScene {
                 box(isLeft ? x - 1 : x, y + 2, 2, 2, 0xFFB02E)
             }
             for i in 0..<9 where since > 0.2 {
-                let part = rest(since * 1.6 + Double(i) / 9, 1)
-                box(c - side * 12 + side * part * 32, ground - 5 - sin(part * 3.1) * 4, 2, 1, i % 2 == 1 ? 0x8FE3FF : 0xDFF7FF)
+                let along = rest(since * 1.6 + Double(i) / 9, 1)
+                box(c - side * 12 + side * along * 32, ground - 5 - sin(along * 3.1) * 4, 2, 1, i % 2 == 1 ? 0x8FE3FF : 0xDFF7FF)
             }
             for i in 0..<6 where since > 0.5 {
                 let drop = i + step(t * 8)
                 box(c + side * 26 + chance(drop) * 12 - 6, ground - chance(drop + 7) * 12, 1, 2, 0xBFF0FF)
             }
         case 5: // One ice cream
-            let eaten = step(t)
+            let eaten = step(part * 7)
             cat(c - 15, 1, step(t * 2) % 2 == 1 ? .paw : .sit)
             dog(c + 16, -1, step(t * 2 + 1) % 2 == 1 ? .paw : .sit)
             for row in 0..<5 {
@@ -360,10 +490,10 @@ final class PetScene {
                 }
             }
         case 8: // A frog
-            let part = min(1, rest(t, 1.6) / 0.7)
+            let leap = min(1, rest(t, 1.6) / 0.7)
             let side = step(t / 1.6) % 2 == 1 ? -1.0 : 1
-            let up = sin(part * 3.14) * 8
-            picture(c - side * 8 + side * 16 * part - 2, ground - 4 - up, ["wk.wk", "ggggg", "grrrg", "g...g"],
+            let up = sin(leap * 3.14) * 8
+            picture(c - side * 8 + side * 16 * leap - 2, ground - 4 - up, ["wk.wk", "ggggg", "grrrg", "g...g"],
                     ["g": 0x6FDC5A, "k": 0x111111, "w": white, "r": 0xD6FFB8])
             cat(c - 30, 1, .paw)
             dog(c + 30, -1, up > 4 ? .stand : .sit, up: up > 4 ? 2 : 0)
@@ -396,17 +526,18 @@ final class PetScene {
         case 11: // Loy Krathong
             cat(c - 32, 1, t < 2 ? .paw : .sit, up: 2)
             dog(c + 33, -1, .sit, up: 2)
-            picture(c - 17 + t * 3.2, ground - 6 - Double(step(t * 2) % 2),
+            picture(part * Double(width + 10) - 10, ground - 6 - Double(step(t * 2) % 2),
                     ["....y....", "....w....", ".p.pwp.p.", "pppppppppp", "ggggggggg", ".ggggggg."],
                     ["y": 0xFFE066, "w": white, "p": 0xFF86C0, "g": 0x4FAE4A])
         default: // A snowman
             let snow: UInt32 = 0xF4F9FF, shade: UInt32 = 0xBCD6F2
-            let (low, belly, top) = (min(1, t / 1.6), min(1, (t - 1.6) / 1.3), min(1, (t - 2.9) / 1.1))
-            let isDone = t > 4.6
+            // Rolled, stacked and dressed for more than half of the time, then danced around
+            let (low, belly, top) = (min(1, part / 0.24), min(1, (part - 0.24) / 0.18), min(1, (part - 0.42) / 0.12))
+            let isDone = part > 0.62
             ball(c - (1 - low) * 12, ground - 3 + (1 - low) * 2, round(1 + low * 2), snow, shade)
             if belly > 0 { ball(c, ground - 8 - (1 - belly) * 4, round(1 + belly), snow, shade) }
             if top > 0 { ball(c, ground - 12 - (1 - top) * 3, 1, snow) }
-            if t > 4 {
+            if part > 0.55 {
                 box(c - 1, ground - 12, 1, 1, 0x111111)
                 box(c + 1, ground - 12, 1, 1, 0x111111)
                 box(c + 2, ground - 11, 2, 1, orange)
