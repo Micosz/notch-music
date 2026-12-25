@@ -97,6 +97,8 @@ internal static class Native
     [DllImport("user32.dll")] private static extern bool ShowWindowAsync(nint window, int how);
     [DllImport("user32.dll")] private static extern bool PostMessageW(nint window, uint message, nint a, nint b);
     [DllImport("kernel32.dll")] private static extern nint OpenProcess(uint access, bool inherits, uint process);
+    [DllImport("advapi32.dll")] private static extern bool OpenProcessToken(nint process, uint access, out nint token);
+    [DllImport("advapi32.dll")] private static extern bool GetTokenInformation(nint token, int kind, out int value, int size, out int length);
     [DllImport("kernel32.dll")] private static extern bool CloseHandle(nint handle);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern bool QueryFullProcessImageNameW(nint process, uint flags, StringBuilder path, ref int size);
 
@@ -154,6 +156,24 @@ internal static class Native
         var isRead = QueryFullProcessImageNameW(handle, 0, path, ref size);
         CloseHandle(handle);
         return isRead ? path.ToString() : "";
+    }
+
+    /// Whether the program runs as administrator and the notch does not. Windows then lets the notch neither fold nor close its windows.
+    public static bool IsOutOfReach(uint process)
+    {
+        const uint limited = 0x1000, query = 8;
+        const int elevation = 20;
+        if (Environment.IsPrivilegedProcess) return false;
+        var handle = OpenProcess(limited, false, process);
+        if (handle == 0) return false;
+        var isElevated = 0;
+        if (OpenProcessToken(handle, query, out var token))
+        {
+            GetTokenInformation(token, elevation, out isElevated, 4, out _);
+            CloseHandle(token);
+        }
+        CloseHandle(handle);
+        return isElevated != 0;
     }
 
     /// Also when it is a dialog of the window that is in front.

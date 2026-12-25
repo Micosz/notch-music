@@ -168,7 +168,15 @@ public partial class NotchWindow
     private void OpenApp(AppItem app, bool folds)
     {
         var open = Native.AppWindows().Where(w => AppList.Owns(app, w)).ToList();
-        if (open.Count > 0)
+        var isOutOfReach = open.Any(w => Native.IsOutOfReach(w.Process));
+        if (isOutOfReach && open.Find(w => !Native.IsFolded(w.Handle)) is { } seen)
+        {
+            Bounce(1);
+            Native.BringForward(seen.Handle);
+            return;
+        }
+        // One that is folded and out of reach, such as Task Manager, comes back by itself when it is started again
+        if (open.Count > 0 && !isOutOfReach)
         {
             var windows = open.Select(w => w.Handle).ToList();
             // Still on its way from the last click
@@ -225,7 +233,7 @@ public partial class NotchWindow
         if (open.Count > 0)
         {
             // Lets the app ask about unsaved work first
-            Add("ปิดแอป", () => open.ForEach(w => Native.AskToClose(w.Handle)));
+            if (!open.Any(w => Native.IsOutOfReach(w.Process))) Add("ปิดแอป", () => open.ForEach(w => Native.AskToClose(w.Handle)));
             // Explorer is also the desktop and the taskbar
             if (!open[0].IsFolder) Add("บังคับปิด", () => Quit(open));
         }
