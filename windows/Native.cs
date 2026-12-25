@@ -88,6 +88,7 @@ internal static class Native
 
     [DllImport("user32.dll")] private static extern nint GetWindow(nint window, uint relation);
     [DllImport("user32.dll")] private static extern int GetWindowTextLengthW(nint window);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowTextW(nint window, StringBuilder text, int size);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint window, out uint process);
     [DllImport("user32.dll")] private static extern nint GetAncestor(nint window, uint which);
     [DllImport("user32.dll")] private static extern bool IsZoomed(nint window);
@@ -195,6 +196,13 @@ internal static class Native
         var isRead = QueryFullProcessImageNameW(handle, 0, path, ref size);
         CloseHandle(handle);
         return isRead ? path.ToString() : "";
+    }
+
+    public static string TitleOf(nint window)
+    {
+        var title = new StringBuilder(200);
+        GetWindowTextW(window, title, title.Capacity);
+        return title.ToString();
     }
 
     /// Whether the program runs as administrator and the notch does not. Windows then lets the notch neither fold nor close its windows.

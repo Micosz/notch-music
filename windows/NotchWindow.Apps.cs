@@ -60,8 +60,12 @@ public partial class NotchWindow
         // Before the icons above, which it is carried over
         FolderBar.DragStarted += () => { _folderHover.Stop(); Panel.SetZIndex(FolderArea, 1); };
         FolderBar.CarriedOut += OnCarriedOut;
-        AppsBar.MenuAsked += ShowMenu;
-        FolderBar.MenuAsked += ShowMenu;
+        foreach (var bar in new[] { AppsBar, FolderBar })
+        {
+            bar.MenuAsked += ShowMenu;
+            bar.CanClose = app => _windows.Where(w => AppList.Owns(app, w)).ToList() is { Count: > 0 } open && !open.Any(w => Native.IsOutOfReach(w.Process));
+            bar.CloseAsked += CloseApp;
+        }
         _ = LookAtApps();
     }
 
@@ -276,7 +280,7 @@ public partial class NotchWindow
     /// Starts an app or brings it forward. Folds it away when it is in front already, as the taskbar does.
     private void OpenApp(AppItem app, bool folds, Rect? from = null)
     {
-        var open = Native.AppWindows().Where(w => AppList.Owns(app, w)).ToList();
+        var open = OpenOf(app);
         var isOutOfReach = open.Any(w => Native.IsOutOfReach(w.Process));
         if (isOutOfReach && open.Find(w => !Native.IsFolded(w.Handle)) is { } seen)
         {
@@ -288,6 +292,8 @@ public partial class NotchWindow
         if (open.Count > 0 && !isOutOfReach)
         {
             var windows = open.Select(w => w.Handle).ToList();
+            // Which of them is the user's to say
+            if (folds && windows.Count > 1) { ShowWindows(app, open); return; }
             // Still on its way from the last click
             if (windows.Any(Swoop.IsMoving)) return;
             var icon = from ?? (_folder?.Items?.Contains(app) == true ? FolderBar : AppsBar).OnScreen(app);
@@ -326,6 +332,58 @@ public partial class NotchWindow
         });
     }
 
+    // ---- The windows of one app
+
+    /// Closes the app's window. With several, the user says which.
+    private void CloseApp(AppItem app)
+    {
+        var open = OpenOf(app);
+        if (open.Count > 1) ShowWindows(app, open);
+        else if (open.Count == 1) Close(open);
+    }
+
+    private static List<AppWindow> OpenOf(AppItem app) => Native.AppWindows().Where(w => AppList.Owns(app, w)).ToList();
+
+    /// Lets the app ask about unsaved work first. One that is still there after a moment does so, and has to be seen.
+    private async void Close(List<AppWindow> windows)
+    {
+        windows.ForEach(w => Native.AskToClose(w.Handle));
+        await Task.Delay(1200);
+        var left = Native.AppWindows().Find(o => windows.Any(w => w.Handle == o.Handle && w.Process == o.Process));
+        if (left != null && !Native.IsInFront(left.Handle)) Native.BringForward(left.Handle);
+        if (_page == Page.Apps) _ = LookAtApps();
+    }
+
+    /// A line for each window, as the taskbar shows them. A click brings it forward, its button closes it.
+    private void ShowWindows(AppItem app, List<AppWindow> windows)
+    {
+        var menu = new ContextMenu { PlacementTarget = this };
+        var left = windows.ToList();
+        void Add(object header, Action action)
+        {
+            var item = new MenuItem { Header = header };
+            item.Click += (_, _) => action();
+            menu.Items.Add(item);
+        }
+        foreach (var window in windows)
+        {
+            var line = new WindowLine(Native.TitleOf(window.Handle), app.Icon, Native.IsInFront(window.Handle), Native.IsFolded(window.Handle));
+            Add(line, () => Native.BringForward(window.Handle));
+            var item = menu.Items[^1];
+            line.Closed += () =>
+            {
+                menu.Items.Remove(item);
+                left.Remove(window);
+                if (left.Count == 0) menu.IsOpen = false;
+                Close([window]);
+            };
+        }
+        if (windows.Any(w => !Native.IsFolded(w.Handle)))
+            Add("ย่อทั้งหมด", () => Native.Fold(left.Where(w => !Native.IsFolded(w.Handle)).OrderBy(w => !Native.IsInFront(w.Handle)).Select(w => w.Handle)));
+        Add("ปิดทั้งหมด", () => Close(left));
+        OpenMenu(menu);
+    }
+
     // ---- The menu
 
     private void ShowMenu(AppItem app)
@@ -339,11 +397,11 @@ public partial class NotchWindow
             menu.Items.Add(item);
         }
         if (app.Items == null || app != _folder) Add("เปิด", () => PickApp(app, folds: false));
-        var open = app.Items != null ? [] : Native.AppWindows().Where(w => AppList.Owns(app, w)).ToList();
+        var open = app.Items != null ? [] : OpenOf(app);
         if (open.Count > 0)
         {
             // Lets the app ask about unsaved work first
-            if (!open.Any(w => Native.IsOutOfReach(w.Process))) Add("ปิดแอป", () => open.ForEach(w => Native.AskToClose(w.Handle)));
+            if (!open.Any(w => Native.IsOutOfReach(w.Process))) Add("ปิดแอป", () => Close(open));
             // Explorer is also the desktop and the taskbar
             if (!open[0].IsFolder) Add("บังคับปิด", () => Quit(open));
         }
@@ -356,7 +414,11 @@ public partial class NotchWindow
             Add("แยกออกมาทั้งหมด", () => AppList.Put([app], ""));
         }
         else if (_folder?.Items?.Contains(app) == true) Add("เอาออกจากโฟลเดอร์", () => AppList.Put([app], ""));
-        if (menu.Items.Count == 0) return;
+        if (menu.Items.Count > 0) OpenMenu(menu);
+    }
+
+    private void OpenMenu(ContextMenu menu)
+    {
         menu.Opened += OnMenuOpened;
         menu.Closed += OnMenuClosed;
         menu.IsOpen = true;

@@ -54,7 +54,7 @@ public readonly record struct DockGrid(int Count, int Columns, int Rows, double 
 /// Icons that grow near the pointer. Moves them by transforms in one loop, so nothing is laid out again.
 public class DockBar : Canvas
 {
-    private const double IconSize = 64;
+    private const double IconSize = 64, CloseSize = 18;
 
     private class Tile
     {
@@ -88,6 +88,11 @@ public class DockBar : Canvas
     private Point _pointer, _at;
     private double _strength, _slot = 50;
     private bool _isInside, _isRunning;
+    /// The button that closes the app pointed at, on the corner of its icon.
+    private readonly Border _close;
+    private readonly TranslateTransform _closePlace = new();
+    private bool _canClose, _isOnClose, _pressedClose;
+    private static readonly Brush CloseBack = new SolidColorBrush(Color.FromRgb(0x3A, 0x3A, 0x3F)), CloseLit = new SolidColorBrush(Color.FromRgb(0xE8, 0x3B, 0x4E));
     private TimeSpan _last;
 
     public DockBar()
@@ -104,13 +109,30 @@ public class DockBar : Canvas
             IsHitTestVisible = false, Opacity = 0, RenderTransform = _namePlace,
         };
         SetZIndex(_name, 2);
+        _close = new Border
+        {
+            Width = CloseSize, Height = CloseSize, CornerRadius = new CornerRadius(CloseSize / 2), Background = CloseBack,
+            BorderBrush = new SolidColorBrush(Color.FromArgb(0x66, 255, 255, 255)), BorderThickness = new Thickness(1), IsHitTestVisible = false, Opacity = 0, RenderTransform = _closePlace,
+            Child = new Path
+            {
+                Data = Geometry.Parse("M0,0 L6,6 M6,0 L0,6"), Stroke = Brushes.White, StrokeThickness = 1.4, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            },
+        };
+        SetLeft(_close, -CloseSize / 2);
+        SetTop(_close, -CloseSize / 2);
+        SetZIndex(_close, 3);
         Children.Add(_glow);
         Children.Add(_name);
+        Children.Add(_close);
         Unloaded += (_, _) => Stop();
     }
 
     public event Action<AppItem>? Picked;
     public event Action<AppItem>? MenuAsked;
+    /// Whether the app can be closed from its icon, which then has a button for it.
+    public Func<AppItem, bool>? CanClose { get; set; }
+    public event Action<AppItem>? CloseAsked;
     /// Told the icon the pointer came to, or null when it left them.
     public event Action<AppItem?>? PointedAt;
     /// The most the icons may take of the width.
@@ -162,6 +184,7 @@ public class DockBar : Canvas
             if (isRunning != tile.IsRunning) Motion.Fade(tile.Dot, isRunning ? 1 : 0, 260);
             tile.IsRunning = isRunning;
         }
+        OfferClose(_isInside ? _pointedAt : null);
         Start();
     }
 
@@ -254,8 +277,31 @@ public class DockBar : Canvas
         var isOther = tile != _pointedAt || !_wasTold;
         Point(tile);
         _wasTold = true;
-        if (isOther) PointedAt?.Invoke(tile?.App);
+        if (isOther)
+        {
+            OfferClose(tile);
+            PointedAt?.Invoke(tile?.App);
+        }
+        LightClose(IsOnClose(point));
         Start();
+    }
+
+    private void OfferClose(Tile? tile)
+    {
+        var canClose = tile is { IsRunning: true } && CanClose?.Invoke(tile.App) == true;
+        if (canClose != _canClose) Motion.Fade(_close, canClose ? 1 : 0, 120);
+        _canClose = canClose;
+        if (!canClose) LightClose(false);
+    }
+
+    /// A little more than the button itself, which is small.
+    private bool IsOnClose(Point point) => _canClose && (point - new Point(_closePlace.X, _closePlace.Y)).Length <= CloseSize / 2 + 3;
+
+    private void LightClose(bool isLit)
+    {
+        if (isLit == _isOnClose) return;
+        _isOnClose = isLit;
+        _close.Background = isLit ? CloseLit : CloseBack;
     }
 
     private void Point(Tile? tile)
@@ -284,6 +330,7 @@ public class DockBar : Canvas
     private void Take(Tile tile, Point at)
     {
         Release();
+        OfferClose(null);
         _dragged = tile;
         _grip = new Point(tile.Place.X, tile.Y) - at;
         Point(tile);
@@ -367,6 +414,7 @@ public class DockBar : Canvas
     {
         base.OnMouseLeave(e);
         _isInside = false;
+        OfferClose(null);
         Release();
         Point(_held);
         PointedAt?.Invoke(null);
@@ -376,6 +424,8 @@ public class DockBar : Canvas
     {
         Release();
         _pressedAt = e.GetPosition(this);
+        _pressedClose = IsOnClose(_pressedAt);
+        if (_pressedClose) return;
         _pressed = TileAt(_pressedAt);
         // The icon stays in hand when the pointer runs ahead of the notch
         if (_pressed != null) CaptureMouse();
@@ -384,6 +434,12 @@ public class DockBar : Canvas
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
+        if (_pressedClose)
+        {
+            _pressedClose = false;
+            if (IsOnClose(e.GetPosition(this)) && _pointedAt is { } closing) CloseAsked?.Invoke(closing.App);
+            return;
+        }
         var tile = TileAt(e.GetPosition(this));
         var isClick = tile != null && tile == _pressed;
         ReleaseMouseCapture();
@@ -481,6 +537,7 @@ public class DockBar : Canvas
             _namePlace.X = Math.Round(Math.Clamp(tile.Place.X - width / 2, 8, Math.Max(8, ActualWidth - width - 8)));
             _namePlace.Y = Math.Round(tile.Y - size / 2 - height - 3);
             (_glowPlace.X, _glowPlace.Y) = (tile.Place.X, tile.Y);
+            (_closePlace.X, _closePlace.Y) = (tile.Place.X + size / 2 - 6, tile.Y - size / 2 + 6);
         }
         return isThere;
     }
