@@ -17,6 +17,12 @@ precondition(apps[1].url.lastPathComponent == "Finder.app", "a moved app is foun
 let folders = DockApp.pinned(in: [tile("file:///Applications/", nil)])
 precondition(folders.map(\.url.path) == ["/Applications"], "folders have no identifier")
 
+let installed = try DockApp.contents(of: URL(fileURLWithPath: "/Applications")).map(\.lastPathComponent)
+precondition(Set(["Safari.app", "Notes.app", "System Settings.app", "Utilities"]).isSubset(of: installed), "the apps of macOS are there")
+precondition(Set(installed).count == installed.count, "nothing is listed twice")
+let utilities = try DockApp.contents(of: URL(fileURLWithPath: "/Applications/Utilities")).map(\.lastPathComponent)
+precondition(utilities.contains("Terminal.app"))
+
 precondition([1, 16, 17].map { FolderGrid.rows(for: $0, in: 1178) } == [1, 1, 2])
 
 precondition(DockWave.shift(at: 0) == 0, "the spot under the pointer stays")
