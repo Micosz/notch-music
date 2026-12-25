@@ -46,6 +46,8 @@ public partial class NotchWindow
     {
         AppsBar.Room = FolderBar.Room = Math.Min(AppsRoom, Width - 100);
         AppList.Changed += ShowApps;
+        RecentApps.Changed += ShowRecentApps;
+        ShowRecentApps();
         AppsBar.PointedAt += PointAt;
         _folderHover.Tick += (_, _) => { _folderHover.Stop(); OpenFolder(_folderTarget); };
         AppsBar.Picked += PickApp;
@@ -127,6 +129,24 @@ public partial class NotchWindow
         OpenFolder(app == _folder ? null : app);
     }
 
+    // ---- The recent ones, on the first page
+
+    private void ShowRecentApps()
+    {
+        if (RecentAppIcons.ItemsSource is List<AppItem> shown && shown.SequenceEqual(RecentApps.Items)) return;
+        RecentAppIcons.ItemsSource = RecentApps.Items;
+        RecentAppsArea.Visibility = RecentApps.Items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (_page == Page.Home) ArriveItems(RecentAppIcons);
+    }
+
+    private void OnRecentApp(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: AppItem app } icon) return;
+        OpenApp(app, folds: true, new Rect(icon.PointToScreen(new Point(0, 0)), icon.PointToScreen(new Point(icon.ActualWidth, icon.ActualHeight))));
+    }
+
+    private void OnClearRecentApps(object sender, RoutedEventArgs e) => RecentApps.Clear();
+
     private static bool _isAdding;
 
     /// Lets the user choose a program that is in no Start menu, which then stays in the row.
@@ -203,7 +223,7 @@ public partial class NotchWindow
     private static readonly Dictionary<string, List<nint>> Folded = [];
 
     /// Starts an app or brings it forward. Folds it away when it is in front already, as the taskbar does.
-    private void OpenApp(AppItem app, bool folds)
+    private void OpenApp(AppItem app, bool folds, Rect? from = null)
     {
         var open = Native.AppWindows().Where(w => AppList.Owns(app, w)).ToList();
         var isOutOfReach = open.Any(w => Native.IsOutOfReach(w.Process));
@@ -219,7 +239,7 @@ public partial class NotchWindow
             var windows = open.Select(w => w.Handle).ToList();
             // Still on its way from the last click
             if (windows.Any(Swoop.IsMoving)) return;
-            var icon = (_folder?.Items?.Contains(app) == true ? FolderBar : AppsBar).OnScreen(app);
+            var icon = from ?? (_folder?.Items?.Contains(app) == true ? FolderBar : AppsBar).OnScreen(app);
             var shown = windows.Where(w => !Native.IsFolded(w)).ToList();
             var front = shown.Find(Native.IsInFront);
             if (front != 0 && folds)

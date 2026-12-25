@@ -195,14 +195,34 @@
                     <local:RollingText x:Name="OpenTime" TextElement.FontWeight="SemiBold" TextElement.FontSize="13" HorizontalAlignment="Right" VerticalAlignment="Center" />
                 </Grid>
 
-                <Grid x:Name="Home" Width="676" Margin="0,38,0,0" Height="124" VerticalAlignment="Top">
+                <Grid x:Name="Home" Width="796" Margin="0,38,0,0" Height="124" VerticalAlignment="Top">
                     <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <Grid x:Name="BigCoverPlace" VerticalAlignment="Center"><local:CoverView x:Name="BigCover" Side="116" Wide="176" Corner="18" Leans="True" /></Grid>
-                    <StackPanel Grid.Column="1" Margin="20,0,22,0" VerticalAlignment="Center">
+                    <!-- The apps used last, newest first -->
+                    <StackPanel x:Name="RecentAppsArea" VerticalAlignment="Center" Margin="0,0,18,0" Visibility="Collapsed">
+                        <Button Style="{StaticResource Icon}" Content="&#xE711;" FontSize="9" Width="22" Height="20" Margin="1,0,0,0" Foreground="{StaticResource Dim}" HorizontalAlignment="Left"
+                                ToolTip="ล้างแอปล่าสุด" Click="OnClearRecentApps" />
+                        <!-- Two rows high also with fewer apps, so the button stays where it is -->
+                        <ItemsControl x:Name="RecentAppIcons" Focusable="False" Width="121" Height="80">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border x:Name="App" Width="40" Height="40" Padding="3" Background="#01FFFFFF" Cursor="Hand" ToolTip="{Binding Name}" MouseLeftButtonUp="OnRecentApp">
+                                        <Image x:Name="AppIcon" Source="{Binding Icon}" RenderOptions.BitmapScalingMode="HighQuality" />
+                                    </Border>
+                                    <DataTemplate.Triggers>
+                                        <Trigger SourceName="App" Property="IsMouseOver" Value="True"><Setter TargetName="AppIcon" Property="local:Hover.Size" Value="1.14" /></Trigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                    <Grid x:Name="BigCoverPlace" Grid.Column="1" VerticalAlignment="Center"><local:CoverView x:Name="BigCover" Side="116" Wide="176" Corner="18" Leans="True" /></Grid>
+                    <StackPanel Grid.Column="2" Margin="20,0,22,0" VerticalAlignment="Center">
                         <local:SlidingText x:Name="SongTitle" TextElement.FontSize="16" TextElement.FontWeight="SemiBold" />
                         <local:SlidingText x:Name="SongArtist" TextElement.Foreground="{StaticResource Dim}" TextElement.FontSize="13" Margin="0,2,0,6"
                                            HorizontalAlignment="Left" Background="#01FFFFFF" MouseLeftButtonUp="OnHomeArtist">
@@ -263,7 +283,7 @@
                             </StackPanel>
                         </Grid>
                     </StackPanel>
-                    <Grid x:Name="Side" Grid.Column="2" Width="176">
+                    <Grid x:Name="Side" Grid.Column="3" Width="176">
                         <ItemsControl x:Name="Covers" Background="#01FFFFFF" VerticalAlignment="Center" MouseEnter="OnCoversEnter" MouseLeave="OnCoversLeave">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate>
@@ -290,10 +310,10 @@
                         </StackPanel>
                     </Grid>
                     <!-- Below everything else on the page, down to the notch's edge -->
-                    <local:PetView x:Name="Pets" Grid.ColumnSpan="3" Height="36" Margin="0,0,0,-38" VerticalAlignment="Bottom" />
+                    <local:PetView x:Name="Pets" Grid.ColumnSpan="4" Height="36" Margin="0,0,0,-38" VerticalAlignment="Bottom" />
                 </Grid>
 
-                <Grid x:Name="Queue" Width="694" Margin="18,38,0,14" Height="248" VerticalAlignment="Top" Opacity="0" IsHitTestVisible="False">
+                <Grid x:Name="Queue" Width="814" Margin="18,38,0,14" Height="248" VerticalAlignment="Top" Opacity="0" IsHitTestVisible="False">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="164" />
                         <ColumnDefinition />
@@ -443,7 +463,7 @@
                     </Grid>
                 </Grid>
 
-                <Grid x:Name="Sound" Width="684" Margin="0,38,0,0" VerticalAlignment="Top" Opacity="0" IsHitTestVisible="False">
+                <Grid x:Name="Sound" Width="804" Margin="0,38,0,0" VerticalAlignment="Top" Opacity="0" IsHitTestVisible="False">
                     <Border CornerRadius="16" Background="#FF1B1B1E" BorderBrush="#1FFFFFFF" BorderThickness="1" />
                     <TextBlock x:Name="NoSound" Text="ยังไม่มีแอปที่ใช้เสียง" Foreground="{StaticResource Dim}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
                     <!-- 5.5 rows of 44: SoundRowsShown and SoundRow in the code -->

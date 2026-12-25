@@ -14,7 +14,7 @@ let shadowPadding: CGFloat = 20
 let notchHeadWidth: CGFloat = 640
 /// The bottom of the open notch, where the cat and the dog play.
 let petStripHeight: CGFloat = 32
-let openNotchSize: CGSize = .init(width: 780, height: 190 + petStripHeight)
+let openNotchSize: CGSize = .init(width: 860, height: 190 + petStripHeight)
 /// The open notch grows to one of these while the queue pages are shown. As wide as Home, so it only changes height.
 enum QueueNotchSize {
     static let list = CGSize(width: openNotchSize.width, height: 310)

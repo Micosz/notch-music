@@ -1,5 +1,5 @@
 // Checks reading the Dock's apps and how the icons move. Run from the repo root:
-// swiftc -o /tmp/dock-check checks/dock/main.swift boringNotch/components/Notch/{DockView,Motion,NotchShape}.swift && /tmp/dock-check
+// swiftc -o /tmp/dock-check checks/dock/main.swift boringNotch/components/Notch/{DockView,RecentAppsView,Motion,NotchShape}.swift && /tmp/dock-check
 import Foundation
 
 func tile(_ url: String?, _ id: String?) -> [String: Any] {
@@ -23,4 +23,8 @@ precondition(DockWave.shift(at: 0) == 0, "the spot under the pointer stays")
 let places = stride(from: -200.0, through: 200, by: 1).map { $0 + DockWave.shift(at: $0) }
 precondition(zip(places, places.dropFirst()).allSatisfy { $0 < $1 }, "icons never swap places")
 precondition(abs(DockWave.shift(at: DockWave.reach - 0.001) - DockWave.push) < 0.01, "no jump at the edge")
+
+let recent = ["1", "2", "3", "4", "5", "6"].reduce(into: []) { $0 = RecentApps.adding($1, to: $0) }
+precondition(RecentApps.adding("7", to: recent) == ["7", "6", "5", "4", "3", "2"], "a seventh recent app takes the place of the oldest")
+precondition(RecentApps.adding("a", to: ["b", "a"]) == ["a", "b"], "an app used again comes first, and only once")
 print("ok")

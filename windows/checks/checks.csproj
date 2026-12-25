@@ -13,6 +13,7 @@
     <Compile Include="../QueueClient.cs" />
     <Compile Include="../ClientId.cs" />
     <Compile Include="../AppList.cs" />
+    <Compile Include="../RecentApps.cs" />
     <Compile Include="../Shell.cs" />
     <Compile Include="../Native.cs" />
     <Compile Include="../Mixer.cs" />

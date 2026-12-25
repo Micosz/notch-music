@@ -77,6 +77,10 @@ Check(AppList.Sort([plain, storeApp], [claude.Replace("1.2.0", "1.1.0"), "Zed.ln
 Check(AppList.IsReading(new("a.lnk", "Help", null, @"C:\a\help.chm")) && AppList.IsReading(new("b.lnk", "Lua", null, @"C:\Windows\notepad.exe", "lua.txt"))
     && !AppList.IsReading(new("c.lnk", "Notepad", null, @"C:\Windows\notepad.exe")) && !AppList.IsReading(plain), "manuals are told from apps");
 
+var recent = new[] { "1", "2", "3", "4", "5", "6" }.Aggregate(new List<string>(), RecentApps.Add);
+Check(RecentApps.Add(recent, "7").SequenceEqual(["7", "6", "5", "4", "3", "2"]), "a seventh recent app takes the place of the oldest");
+Check(RecentApps.Add(["b.lnk", "a.lnk"], "A.lnk").SequenceEqual(["A.lnk", "b.lnk"]), "an app used again comes first, and only once");
+
 Check(DockWave.Shift(0, 0) == 0, "the spot under the pointer stays");
 var places = Enumerable.Range(-200, 401).Select(x => x + DockWave.Shift(x, 0)).ToList();
 Check(places.Zip(places.Skip(1)).All(p => p.First < p.Second), "icons never swap places");
