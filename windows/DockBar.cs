@@ -80,6 +80,9 @@ public class DockBar : Canvas
     private bool _wasTold;
     /// The icon under way, and where it was taken hold of.
     private Tile? _dragged;
+    /// The icon that takes it in if it is let go now.
+    private Tile? _taker;
+    private bool _isOut;
     private Point _pressedAt;
     private Vector _grip;
     private Point _pointer, _at;
@@ -115,6 +118,11 @@ public class DockBar : Canvas
     public event Action? DragStarted;
     /// Told the app that was dragged and all of them in their new order.
     public event Action<AppItem, List<AppItem>>? Moved;
+    /// Whether an icon may be let go on another one, which then takes it in. Without it icons are only put in order.
+    public Func<AppItem, AppItem, bool>? Takes { get; set; }
+    public event Action<AppItem, AppItem>? DroppedOn;
+    /// An icon carried out over the top, and where it is on the screen. Let go there, it is told once more.
+    public event Action<AppItem, Point, bool>? CarriedOut;
     /// Where the icons gather. The middle, unless they belong to a folder that is elsewhere.
     public double? Anchor { get; set; }
 
@@ -287,22 +295,64 @@ public class DockBar : Canvas
     private void Drag(Point at)
     {
         _pointer = at;
-        var nearest = Enumerable.Range(0, _tiles.Count).MinBy(i => (CenterOf(i) - at).LengthSquared);
-        if (_tiles[nearest] != _dragged)
+        _isOut = CarriedOut != null && at.Y < -4;
+        if (CarriedOut != null) CarriedOut(_dragged!.App, PointToScreen(at), false);
+        var (over, side) = Over(at);
+        _taker = null;
+        if (!_isOut && _tiles[over] != _dragged)
         {
-            _tiles.Remove(_dragged!);
-            _tiles.Insert(nearest, _dragged!);
+            if (side == 0 && Takes?.Invoke(_dragged!.App, _tiles[over].App) == true) _taker = _tiles[over];
+            else
+            {
+                var from = _tiles.IndexOf(_dragged!);
+                // Only once past its middle. Before, the icon may be meant to go into it
+                var to = Takes == null ? over : side == 0 ? from : over + (side < 0 ? (from < over ? -1 : 0) : (from < over ? 0 : 1));
+                if (to != from)
+                {
+                    _tiles.Remove(_dragged!);
+                    _tiles.Insert(to, _dragged!);
+                }
+            }
         }
+        // Above, the names are those of the icons it is carried over
+        Point(_isOut ? null : _taker ?? _dragged);
         Start();
+    }
+
+    /// The icon nearest to a point, and whether the point is on it (0) or to its left or right.
+    private (int Index, int Side) Over(Point at)
+    {
+        var nearest = Enumerable.Range(0, _tiles.Count).MinBy(i => (CenterOf(i) - at).LengthSquared);
+        var x = at.X - CenterOf(nearest).X;
+        return (nearest, Math.Abs(x) < Grid.Slot * 0.27 ? 0 : Math.Sign(x));
+    }
+
+    /// Lights up the icon that would take in one carried here from a folder. Says which it is, and before which icon it would stand otherwise.
+    public (AppItem? Taker, int Before) Aim(AppItem? carried, Point onScreen)
+    {
+        var before = _taker;
+        _taker = null;
+        var index = 0;
+        if (carried != null && _tiles.Count > 0)
+        {
+            var (over, side) = Over(PointFromScreen(onScreen));
+            if (side == 0 && Takes?.Invoke(carried, _tiles[over].App) == true) _taker = _tiles[over];
+            index = side > 0 ? over + 1 : over;
+        }
+        if (_taker != before) Point(_taker ?? _held);
+        return (_taker?.App, index);
     }
 
     private void PutDown()
     {
         if (_dragged is not { } tile) return;
-        _dragged = null;
+        var (taker, isOut) = (_taker, _isOut);
+        (_dragged, _taker, _isOut) = (null, null, false);
         _isInside = IsMouseOver;
         if (!_isInside) Point(_held);
         Start();
+        if (taker != null) { DroppedOn?.Invoke(tile.App, taker.App); return; }
+        if (isOut) { CarriedOut?.Invoke(tile.App, PointToScreen(_pointer), true); return; }
         Moved?.Invoke(tile.App, [.. _tiles.Select(t => t.App)]);
     }
 
@@ -418,7 +468,8 @@ public class DockBar : Canvas
             if (tile == _dragged) (tile.X, tile.Y) = (_pointer.X + _grip.X, _pointer.Y + _grip.Y);
             var (x, y) = (tile.X - _at.X, tile.Y - _at.Y);
             var size = _slot * 0.88 * (1 + (DockWave.Scale(x, y) - 1) * _strength);
-            if (tile == _dragged) size = _slot * 1.1;
+            if (tile == _dragged) size = _slot * (_taker != null || _isOut ? 0.75 : 1.1);
+            if (tile == _taker) size = _slot * 1.25;
             tile.Place.X = tile.X + DockWave.Shift(x, y) * _strength;
             tile.Place.Y = tile.Y;
             tile.Size.ScaleX = tile.Size.ScaleY = size / IconSize;

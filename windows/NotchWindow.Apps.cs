@@ -52,7 +52,12 @@ public partial class NotchWindow
         FolderBar.Picked += PickApp;
         AppsBar.DragStarted += () => { _folderHover.Stop(); OpenFolder(null); };
         AppsBar.Moved += OnAppMoved;
-        FolderBar.Moved += (_, apps) => AppList.SaveOrder(apps.Select(a => a.Path));
+        FolderBar.Moved += (_, apps) => { Panel.SetZIndex(FolderArea, 0); AppList.SaveOrder(apps.Select(a => a.Path)); };
+        AppsBar.Takes = (app, taker) => app != AppList.Adder && taker != AppList.Adder && taker.Path != _folder?.Path && (app.Items == null || taker.Items != null);
+        AppsBar.DroppedOn += PutTogether;
+        // Before the icons above, which it is carried over
+        FolderBar.DragStarted += () => { _folderHover.Stop(); Panel.SetZIndex(FolderArea, 1); };
+        FolderBar.CarriedOut += OnCarriedOut;
         AppsBar.MenuAsked += ShowMenu;
         FolderBar.MenuAsked += ShowMenu;
         _ = LookAtApps();
@@ -68,6 +73,52 @@ public partial class NotchWindow
         var isKept = _others.Contains(moved) && apps.SkipWhile(a => a != moved).Skip(1).Any(a => !_others.Contains(a));
         AppList.SaveOrder(apps.Where(a => !_others.Contains(a) || (isKept && a == moved)).Select(a => a.Path));
         if (isKept) _ = AppList.Keep(moved.Path, true);
+    }
+
+    /// An app let go on a folder goes into it. On another app, the two make a new folder.
+    private void PutTogether(AppItem app, AppItem taker)
+    {
+        // Only those in the row's own list can be in a folder
+        foreach (var open in new[] { app, taker }.Where(_others.Contains).ToList()) _ = AppList.Keep(open.Path, true);
+        if (taker.Items != null) { AppList.Put([app], taker.Path); return; }
+        var name = AppList.NewFolder();
+        AppList.Put([taker, app], name);
+        // Once the mouse is done with the icon
+        Dispatcher.InvokeAsync(() => AskName(name), DispatcherPriority.Background);
+    }
+
+    /// An app on its way out of the open folder, over the row above.
+    private void OnCarriedOut(AppItem app, Point at, bool isLetGo)
+    {
+        var isAbove = AppsBar.PointFromScreen(at).Y < AppsBar.ActualHeight;
+        var (taker, before) = AppsBar.Aim(isAbove ? app : null, at);
+        if (!isLetGo) return;
+        AppsBar.Aim(null, at);
+        Panel.SetZIndex(FolderArea, 0);
+        if (taker != null) { PutTogether(app, taker); return; }
+        var row = AppList.Items.Select(i => i.Path).ToList();
+        row.Insert(Math.Min(before, row.Count), app.Path);
+        AppList.Put([app], "");
+        // The folder may be gone with it, and its last app in the row in its place
+        var now = AppList.Items.Select(i => i.Path).ToList();
+        if (row.All(p => now.Contains(p, StringComparer.OrdinalIgnoreCase))) { AppList.SaveOrder(row); return; }
+        now.Remove(app.Path);
+        now.Insert(Math.Min(before, now.Count), app.Path);
+        AppList.SaveOrder(now);
+    }
+
+    private void AskName(string folder)
+    {
+        if (AppList.Items.Find(i => i.Path == folder) is not { Items: not null } item) return;
+        _hasMenu = true;
+        Native.TakeKeyboard(_handle);
+        try { if (NameBox.Ask(this, item.Name) is { } name) AppList.Rename(item, name); }
+        finally
+        {
+            _hasMenu = false;
+            if (!_isTyping) Native.GiveKeyboardBack(_handle);
+            if (!HitArea.IsMouseOver) After(600, CloseUnlessUsed);
+        }
     }
 
     private void ShowApps()
@@ -129,7 +180,7 @@ public partial class NotchWindow
 
     private static bool _isAdding;
 
-    /// Lets the user choose a program that is in no Start menu, which then stays in the row.
+    /// Lets the user choose a program that is in no Start menu, and puts a shortcut to it there.
     private async Task AddByHand()
     {
         if (_isAdding) return;
@@ -148,9 +199,9 @@ public partial class NotchWindow
             try { isChosen = dialog.ShowDialog() == true; }
             finally { Native.GiveKeyboardBack(_handle); }
             if (!isChosen) return;
-            if (AppList.Find(dialog.FileName) == null) await AppList.Keep(dialog.FileName, true);
+            var path = AppList.Find(dialog.FileName)?.Path ?? await AppList.AddShortcut(dialog.FileName);
             Show(Page.Apps);
-            if (AppList.Find(dialog.FileName) is { } added)
+            if (AppList.Find(path) is { } added)
             {
                 if (AppList.Items.Find(i => i.Items?.Contains(added) == true) is { } folder) OpenFolder(folder);
                 AppsBar.Bounce(added, 3);
@@ -278,6 +329,13 @@ public partial class NotchWindow
         }
         if (_others.Contains(app)) Add("เก็บไว้ในแถบ", () => _ = AppList.Keep(app.Path, true));
         if (AppList.IsOnlyKept(app.Path)) Add("เอาออกจากแถบ", () => _ = AppList.Keep(app.Path, false));
+        if (AppList.IsAdded(app.Path)) Add("ลบ shortcut ที่เพิ่มไว้", () => _ = AppList.DeleteShortcut(app.Path));
+        if (app.Items != null)
+        {
+            Add("เปลี่ยนชื่อ", () => Dispatcher.InvokeAsync(() => AskName(app.Path), DispatcherPriority.Background));
+            Add("แยกออกมาทั้งหมด", () => AppList.Put([app], ""));
+        }
+        else if (_folder?.Items?.Contains(app) == true) Add("เอาออกจากโฟลเดอร์", () => AppList.Put([app], ""));
         if (menu.Items.Count == 0) return;
         menu.Opened += OnMenuOpened;
         menu.Closed += OnMenuClosed;
