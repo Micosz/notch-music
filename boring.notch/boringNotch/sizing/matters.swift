@@ -12,7 +12,9 @@ import SwiftUI
 let shadowPadding: CGFloat = 20
 /// The part of the open notch in the menu bar's row. Pages reach out further below it, so the menus stay free.
 let notchHeadWidth: CGFloat = 640
-let openNotchSize: CGSize = .init(width: 780, height: 190)
+/// The bottom of the open notch, where the cat and the dog play.
+let petStripHeight: CGFloat = 32
+let openNotchSize: CGSize = .init(width: 780, height: 190 + petStripHeight)
 /// The open notch grows to one of these while the queue pages are shown. As wide as Home, so it only changes height.
 enum QueueNotchSize {
     static let list = CGSize(width: openNotchSize.width, height: 310)

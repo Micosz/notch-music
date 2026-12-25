@@ -289,6 +289,8 @@
                             <Button x:Name="ConnectButton" Style="{StaticResource Pill}" HorizontalAlignment="Center" Click="OnConnect" />
                         </StackPanel>
                     </Grid>
+                    <!-- Below everything else on the page, down to the notch's edge -->
+                    <local:PetView x:Name="Pets" Grid.ColumnSpan="3" Height="36" Margin="0,0,0,-38" VerticalAlignment="Bottom" />
                 </Grid>
 
                 <Grid x:Name="Queue" Width="694" Margin="18,38,0,14" Height="248" VerticalAlignment="Top" Opacity="0" IsHitTestVisible="False">
