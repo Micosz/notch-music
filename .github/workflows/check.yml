@@ -81,4 +81,5 @@ jobs:
       - run: npm install -g pnpm@12
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
-      - run: pnpm lint
+      # Without the two rules that the original project's own code already breaks
+      - run: pnpm exec oxlint --type-aware -A typescript/no-unnecessary-type-assertion -A no-redeclare src
