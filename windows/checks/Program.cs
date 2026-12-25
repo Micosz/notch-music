@@ -74,6 +74,9 @@ Check(Enumerable.Range(1, 99).All(n => Enumerable.Range(0, n).All(i => Math.Abs(
 var (window, icon) = (new System.Windows.Rect(100, 200, 900, 600), new System.Windows.Rect(1500, 40, 50, 50));
 Check(Swoop.At(window, icon, 0) == (window, 1), "a window sets out from where it is");
 Check(Swoop.At(window, icon, 1) is { Opacity: 0 } end && icon.Contains(end.Place), "and ends within its icon");
+
+Check(CoverFrame.For(1, 116, 176) == new System.Windows.Size(116, 116) && CoverFrame.For(double.NaN, 116, 176).Width == 116, "an album's cover stays square");
+Check(CoverFrame.For(16 / 9.0, 116, 176) == new System.Windows.Size(176, 99) && CoverFrame.For(9 / 16.0, 116, 176) == new System.Windows.Size(65, 116), "a video's cover keeps its shape");
 Console.WriteLine("ok");
 
 static void Check(bool isTrue, string what)

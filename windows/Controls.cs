@@ -141,6 +141,15 @@ public class CoverView : Grid
         Children.Add(_image);
     }
 
+    /// The side of a square cover. Others keep their own shape: a tall one its height, a wide one no more width than Wide.
+    public double Side { get => _side; set { _side = value; Frame = new Size(value, value); (Width, Height) = (value, value); } }
+    private double _side;
+    public double Wide { get; set; }
+    /// The size it has or is on its way to.
+    public Size Frame { get; private set; }
+    /// How much wider it is than a square one.
+    public double Extra => Frame.Width - Side;
+
     public double Corner { set => _image.CornerRadius = _light.CornerRadius = new CornerRadius(value); }
     public bool Leans { get; set; }
 
@@ -148,6 +157,7 @@ public class CoverView : Grid
     {
         if (ReferenceEquals(source, _source) && !turns) return;
         _source = source;
+        Fit();
         if (!turns || Motion.IsOff || !IsVisible) { Swap(); return; }
         var away = new DoubleAnimation(0, TimeSpan.FromMilliseconds(130)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn } };
         away.Completed += (_, _) =>
@@ -160,6 +170,22 @@ public class CoverView : Grid
         };
         _turn.BeginAnimation(ScaleTransform.ScaleXProperty, away);
         Motion.Run(_turnLean, SkewTransform.AngleYProperty, 10, TimeSpan.FromMilliseconds(130), null);
+    }
+
+    private void Fit()
+    {
+        var frame = CoverFrame.For(_source?.Width / _source?.Height ?? 1, Side, Wide);
+        if (frame == Frame) return;
+        Frame = frame;
+        if (IsVisible)
+        {
+            Motion.To(this, WidthProperty, frame.Width, Motion.Glide);
+            Motion.To(this, HeightProperty, frame.Height, Motion.Glide);
+            return;
+        }
+        BeginAnimation(WidthProperty, null);
+        BeginAnimation(HeightProperty, null);
+        (Width, Height) = (frame.Width, frame.Height);
     }
 
     // Reads the latest, as another cover may have come during the turn

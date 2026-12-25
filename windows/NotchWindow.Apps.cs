@@ -275,6 +275,11 @@ public partial class NotchWindow
         After(140, () => Show(page));
     }
 
-    private void OnTopTabLeave(object sender, MouseEventArgs e) { if (HitArea.IsMouseOver) _hover.Stop(); }
+    private void OnTopTabLeave(object sender, MouseEventArgs e) 
+    {
+        if (!HitArea.IsMouseOver) return;
+        _hover.Stop();
+        LeaveList(); // It was on its way out of the list, and only passed by here
+    }
     private void OnTopTabClick(object sender, RoutedEventArgs e) { _hover.Stop(); Show(TagOf<Page>(sender)); }
 }
