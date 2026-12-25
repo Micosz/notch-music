@@ -50,6 +50,7 @@ public partial class NotchWindow : Window
     /// Whether no window fills the monitor, so that the closed notch may be larger and tell more.
     private bool _hasRoom;
     private bool _hadSong;
+    private bool _celebrates;
 
     private bool IsOpen => _page is Page.Home or Page.Queue or Page.Apps or Page.Sound;
 
@@ -113,12 +114,24 @@ public partial class NotchWindow : Window
         if (_page == Page.Apps) _ = LookAtApps();
         if (_page == Page.Sound) _ = ReadSounds();
         if (_page is Page.Closed or Page.NewSong) LookForRoom();
+        Celebrate(PetScene.IsPartyTime(now));
 
         // A game that comes to the front may also want to be on top of everything
         var front = Native.FrontWindow;
         if (front == _front || _hasMenu) return;
         _front = front;
         Native.PutOnTop(_handle);
+    }
+
+    /// The cat and the dog are only seen in the open notch, so it opens by itself for the New Year,
+    /// but never over a game or a film.
+    private void Celebrate(bool isTime)
+    {
+        if (isTime == _celebrates) return;
+        if (!isTime) { _celebrates = false; if (_page == Page.Home) CloseUnlessUsed(); return; }
+        if (_page != Page.Closed || !_hasRoom || Motion.IsOff) return;
+        _celebrates = true;
+        Show(Page.Home);
     }
 
     private void ShowMusic()

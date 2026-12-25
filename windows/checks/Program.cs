@@ -97,6 +97,19 @@ for (var month = 1; month <= 12; month++)
         foreach (var pixel in pets.Pixels) sum = unchecked((sum ^ pixel) * 16777619);
     }
 Check(sum == 195818867, "the cat and the dog look the same as on the Mac");
+
+// The last evening of 2026 and the first moments of 2027, to be the same as in boring.notch/checks/pets too
+const int newYear = 20819;
+var (party, partySum) = (new PetScene(179), 2166136261u);
+for (var i = 0; i < 1200; i++)
+{
+    var moment = 86400 - 200 + i * 0.25;
+    if (moment < 86400) party.Draw(moment, newYear - 1, 12); else party.Draw(moment - 86400, newYear, 1);
+    foreach (var pixel in party.Pixels) partySum = unchecked((partySum ^ pixel) * 16777619);
+}
+Check(partySum == 838044260, $"{partySum}: the New Year looks the same as on the Mac");
+Check(PetScene.IsPartyTime(new DateTime(2026, 12, 31, 23, 59, 45)) && PetScene.IsPartyTime(new DateTime(2027, 1, 1, 0, 0, 29)), "the New Year is noticed");
+Check(!PetScene.IsPartyTime(new DateTime(2026, 12, 31, 23, 59, 39)) && !PetScene.IsPartyTime(new DateTime(2027, 1, 1, 0, 0, 30)), "and is over soon");
 Console.WriteLine("ok");
 
 static void Check(bool isTrue, string what)

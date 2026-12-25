@@ -18,4 +18,14 @@ for month in 1...12 {
     }
 }
 precondition(sum == 195818867, "\(sum): the same pictures as on Windows")
+
+// The last evening of 2026 and the first moments of 2027, to be the same as in windows/checks too
+let newYear = 20819, party = PetScene(width: 179)
+var partySum: UInt32 = 2_166_136_261
+for i in 0..<1200 {
+    let moment = 86400 - 200 + Double(i) * 0.25
+    if moment < 86400 { party.draw(at: moment, day: newYear - 1, month: 12) } else { party.draw(at: moment - 86400, day: newYear, month: 1) }
+    for pixel in party.pixels { partySum = (partySum ^ pixel) &* 16_777_619 }
+}
+precondition(partySum == 838044260, "\(partySum): the New Year looks the same as on Windows")
 print("ok")
