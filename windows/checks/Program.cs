@@ -96,7 +96,7 @@ for (var month = 1; month <= 12; month++)
         pets.Draw(40000.3 + i * 3.7, monday + month, month);
         foreach (var pixel in pets.Pixels) sum = unchecked((sum ^ pixel) * 16777619);
     }
-Check(sum == 44876240, "the cat and the dog look the same as on the Mac");
+Check(sum == 195818867, "the cat and the dog look the same as on the Mac");
 Console.WriteLine("ok");
 
 static void Check(bool isTrue, string what)

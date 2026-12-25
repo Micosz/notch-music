@@ -1,7 +1,7 @@
 import Foundation
 
 /// The cat and the dog, drawn pixel by pixel. The date decides everything: the month gives the scene,
-/// the day one of seven games. Between the two they rest in their houses at the sides.
+/// the day one of seven games. Between the two they rest, the cat in its cat tree and the dog in its kennel.
 /// Windows draws the same in PetScene.cs; the checks compare the two.
 final class PetScene {
     static let height = 18
@@ -33,17 +33,25 @@ final class PetScene {
     /// Where the two were drawn last. Looking ahead moves them without drawing.
     private var catX = 0.0, dogX = 0.0
     private var isLookingAhead = false
-    /// Between the house and the play, when the house hides what is in it.
-    private var isWalking = false
+    /// Who is between the house and the play, when what is still in the house can only be seen through the door.
+    private var isCatWalking = false, isDogWalking = false
+
+    /// The left edges of the cat tree, 28 wide, and the kennel, 24 wide: a little in from the corners.
+    private let tree: Int, kennel: Int
+    private var catDoor: Int { tree + 14 }
+    private var dogDoor: Int { kennel + 7 }
+    private static let doorTop = height - 11, doorWidth = 10
 
     private static let speed = 30.0
-    private let catHome = -12.0
-    private var dogHome: Double { Double(width + 12) }
+    private var catHome: Double { Double(catDoor - 12) }
+    private var dogHome: Double { Double(dogDoor + Self.doorWidth + 12) }
 
     init(width: Int) {
         self.width = width
         pixels = Array(repeating: 0, count: width * Self.height)
         middle = Double(width / 2)
+        tree = width / 11
+        kennel = width - width / 11 - 24
     }
 
     /// The seven games in this week's order, a different one each day. Days are counted from 1970.
@@ -71,16 +79,17 @@ final class PetScene {
         drawBack(month, time)
         let isCatHome = time < outing.catLeaves || time >= outing.end + way(outing.catTo, catHome)
         let isDogHome = time < outing.dogLeaves || time >= outing.end + way(outing.dogTo, dogHome)
-        drawDoors()
+        drawTree(isCatHome)
+        drawKennel(isDogHome)
         if time >= outing.begin && time < outing.end {
             play(count, time - outing.begin, outing.end - outing.begin)
         } else {
-            isWalking = true
+            isCatWalking = true
             if !isCatHome { walk(true, outing.catLeaves, catHome, outing.catFrom, outing.catTo) }
+            (isCatWalking, isDogWalking) = (false, true)
             if !isDogHome { walk(false, outing.dogLeaves, dogHome, outing.dogFrom, outing.dogTo) }
-            isWalking = false
+            isDogWalking = false
         }
-        drawHouses(isCatHome, isDogHome)
     }
 
     /// For those who want no animations: most of the month's scene done.
@@ -89,9 +98,9 @@ final class PetScene {
         time = 0.6
         clear()
         drawBack(month, 30)
-        drawDoors()
+        drawTree(false)
+        drawKennel(false)
         play(0, 35, 50)
-        drawHouses(false, false)
     }
 
     private func set(_ day: Int, _ month: Int) {
@@ -139,40 +148,82 @@ final class PetScene {
         }
     }
 
-    // MARK: - The houses, 22 wide: the cat's at the left edge, the dog's at the right
+    // MARK: - The houses. The two walk past in front of them, and sit in the door while they are home
 
-    /// Behind the two, so that they walk in and out of the dark.
-    private func drawDoors() {
-        let top = Double(ground - 9)
-        box(11, top, 10, 10, 0x3B2A3F)
-        box(Double(width - 21), top, 10, 10, 0x3A2A22)
+    /// The rounded top of a door: how far it is in from the sides, row by row.
+    private static func arch(_ row: Int) -> Int { row == 0 ? 3 : row == 1 ? 1 : 0 }
+
+    private func drawDoor(_ x: Int, _ color: UInt32) {
+        for row in 0..<10 { block(x + Self.arch(row), Self.doorTop + row, Self.doorWidth - 2 * Self.arch(row), 1, color) }
     }
 
-    /// In front of the two. The window is lit while someone is home.
-    private func drawHouses(_ isCatHome: Bool, _ isDogHome: Bool) {
-        let light: UInt32 = 0xFFE27A, unlit: UInt32 = 0x33415C, wide = Double(width), ground = Double(ground)
-        // A roof with ears
-        let lilac: UInt32 = 0xB79AE8, violet: UInt32 = 0x8A63CF
-        box(1, ground - 9, 10, 10, lilac)
-        box(20, ground - 9, 1, 10, lilac)
-        box(0, ground - 12, 22, 4, violet)
-        for ear in [1.0, 16] {
-            box(ear, ground - 13, 5, 1, violet)
-            box(ear + 1, ground - 14, 3, 1, violet)
-            box(ear + 2, ground - 15, 1, 1, violet)
-            box(ear + 2, ground - 13, 1, 1, 0xFF9FC0)
+    /// A post to scratch, a board to lie on with a ball below it, and a box with ears and a round door.
+    private func drawTree(_ isHome: Bool) {
+        let plush: UInt32 = 0xA99BC4, trim: UInt32 = 0xD9CCEB, sisal: [UInt32] = [0xE0BD85, 0xB98F57]
+        for row in (ground - 11)..<(ground - 1) { block(tree + 5, row, 3, 1, sisal[row % 2]) }
+        block(tree, ground - 13, 11, 2, plush)
+        block(tree, ground - 14, 11, 1, trim)
+        block(tree + 1, ground - 11, 1, 4, 0x8A8A99)
+        block(tree + round(sin(time * 2)), ground - 7, 3, 3, pink)
+
+        block(tree + 11, ground - 12, 16, 11, plush)
+        block(tree + 11, ground - 13, 16, 1, trim)
+        for ear in [tree + 11, tree + 22] {
+            block(ear, ground - 14, 5, 1, plush)
+            block(ear + 1, ground - 15, 3, 1, plush)
+            block(ear + 2, ground - 16, 1, 1, plush)
+            block(ear + 2, ground - 14, 1, 1, 0xFF9FC0)
         }
-        box(4, ground - 6, 4, 3, isCatHome ? light : unlit)
-        // A gable with a bone
-        box(wide - 11, ground - 9, 10, 10, 0xD9A066)
-        box(wide - 21, ground - 9, 1, 10, 0xD9A066)
-        for row in 0..<7 { box(wide - 13 - Double(row) * 1.5, ground - 15 + Double(row), 4 + row * 3, 1, 0xD0433B) }
-        picture(wide - 14, ground - 12, ["x...x", "xxxxx", "x...x"], ["x": white])
-        box(wide - 8, ground - 6, 4, 3, isDogHome ? light : unlit)
+        block(catDoor + 2, Self.doorTop - 1, Self.doorWidth - 4, 1, trim)
+        block(catDoor, Self.doorTop, Self.doorWidth, 2, trim)
+        drawDoor(catDoor, 0x2A2030)
+        block(tree, ground - 1, 28, 1, trim)
+        if isHome {
+            picture(Double(catDoor + 1), Double(ground - 7), ["c......c", "cc....cc", "cccccccc", "c.cccc.c", "cccnnccc", "cccccccc"],
+                    ["c": 0xF4A04E, "n": 0xE0707A])
+            if isAwake(0) { drawEyes(catDoor + 2, ground - 5) }
+        }
         guard month == 12 else { return }
-        box(6, ground - 13, 10, 1, white)
-        box(wide - 13, ground - 16, 4, 1, white)
-        box(wide - 15, ground - 15, 8, 1, white)
+        block(tree, ground - 15, 11, 1, white)
+        block(tree + 16, ground - 14, 6, 1, white)
+    }
+
+    /// Planks under a pointed roof, an arched door and a bone in a bowl outside.
+    private func drawKennel(_ isHome: Bool) {
+        let plank: UInt32 = 0xC98B4E, gap: UInt32 = 0xA66E38, roof: UInt32 = 0xD0433B, edge: UInt32 = 0x9E2C2A
+        for row in 0..<15 {
+            let half = min(10, 1 + row * 4 / 3)
+            block(kennel + 12 - half, ground - 15 + row, half * 2, 1, row % 4 == 3 ? gap : plank)
+        }
+        for row in 0..<10 {
+            let slope = row * 4 / 3
+            block(kennel + 11 - slope, ground - 16 + row, 3, 1, roof)
+            block(kennel + 10 + slope, ground - 16 + row, 3, 1, roof)
+        }
+        block(kennel - 1, ground - 7, 3, 1, edge)
+        block(kennel + 22, ground - 7, 3, 1, edge)
+        drawDoor(dogDoor, 0x2E1E16)
+        picture(Double(kennel + 26), Double(ground - 5), ["x....x", "xxxxxx", "x....x"], ["x": white])
+        block(kennel + 25, ground - 2, 9, 2, 0x4FA3E0)
+        if isHome {
+            picture(Double(dogDoor + 1), Double(ground - 7), [".cccccc.", "pccccccp", "p.cccc.p", "pccnnccp", "pccccccp", ".cccccc."],
+                    ["c": 0xF6EAD8, "p": 0xA8683C, "n": 0x1C1418])
+            if isAwake(4) { drawEyes(dogDoor + 2, ground - 5) }
+        }
+        guard month == 12 else { return }
+        for row in 0..<6 {
+            let slope = row * 4 / 3
+            block(kennel + 11 - slope, ground - 17 + row, 2, 1, white)
+            block(kennel + 11 + slope, ground - 17 + row, 2, 1, white)
+        }
+    }
+
+    /// Now and then the one in the door dozes off for a moment.
+    private func isAwake(_ shift: Int) -> Bool { (step(time) + shift) % 9 > 2 }
+
+    private func drawEyes(_ x: Int, _ y: Int) {
+        block(x, y, 1, 2, 0x1C1418)
+        block(x + 5, y, 1, 2, 0x1C1418)
     }
 
     // MARK: - Drawing
@@ -193,14 +244,19 @@ final class PetScene {
         let (left, top) = (round(x), round(y))
         let (rows, columns) = (max(0, top)..<max(0, top, min(Self.height, top + h)), max(0, left)..<max(0, left, min(width, left + w)))
         for row in rows {
-            for column in columns where !isWalking || isOutside(column, row) { pixels[row * width + column] = 0xFF00_0000 | color }
+            for column in columns where isSeen(column, row) { pixels[row * width + column] = 0xFF00_0000 | color }
         }
     }
 
-    /// Not behind a house's wall or roof. The edge of a roof is lower than a hat.
-    private func isOutside(_ column: Int, _ row: Int) -> Bool {
-        let inside = min(column, width - 1 - column)
-        return inside >= 21 || inside >= 11 && row >= ground - 9
+    private func block(_ x: Int, _ y: Int, _ w: Int, _ h: Int, _ color: UInt32) { box(Double(x), Double(y), w, h, color) }
+
+    /// Not yet out of the door, or in the door and not above it.
+    private func isSeen(_ column: Int, _ row: Int) -> Bool {
+        guard isCatWalking || isDogWalking else { return true }
+        let inside = isCatWalking ? column - catDoor : dogDoor + Self.doorWidth - 1 - column
+        if inside >= Self.doorWidth { return true }
+        let arch = Self.arch(row - Self.doorTop)
+        return row >= Self.doorTop && inside >= arch && inside < Self.doorWidth - arch
     }
 
     /// A box as wide as the strip.
@@ -342,10 +398,10 @@ final class PetScene {
         case 1: fall(t, 14, 7, [0xFFE066, 0xFF4F9A, 0x46C8FF, 0x7BE08A], 2)
         case 2: fall(t, 16, 6, [0xFFB3CD, 0xFF86AD], 5, 2)
         case 3:
-            ball(wide - 34, 7, 3, 0xFFD23F)
+            ball(Double(kennel - 12), 7, 3, 0xFFD23F)
             for i in 0..<8 {
                 let angle = Double(i) * 0.785 + Double(step(t * 3)) * 0.39
-                box(wide - 34 + cos(angle) * 6, 7 + sin(angle) * 6, 1, 1, 0xFFB02E)
+                box(Double(kennel - 12) + cos(angle) * 6, 7 + sin(angle) * 6, 1, 1, 0xFFB02E)
             }
             floor(0xE8C07A)
         case 4: fall(t, 8, 16, [0x8FE3FF], 0, 1, 2)
