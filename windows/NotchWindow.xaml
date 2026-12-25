@@ -17,7 +17,7 @@
         <DataTemplate x:Key="SongRow">
             <!-- 42 high: RowHeight in the code -->
             <Border x:Name="Row" Height="40" Margin="0,0,0,2" Padding="8,0" CornerRadius="10" Background="#01FFFFFF"
-                    Cursor="Hand" ToolTip="{Binding Title}" MouseLeftButtonUp="OnPick">
+                    Cursor="Hand" ToolTip="{Binding Title}" MouseLeftButtonUp="OnPick" MouseRightButtonUp="OnSongMenu">
                 <DockPanel LastChildFill="True">
                     <Border x:Name="RowCover" Width="28" Height="28" CornerRadius="5" Margin="0,0,10,0" local:CoverArt.Url="{Binding Cover}" />
                     <TextBlock DockPanel.Dock="Right" Text="{Binding Length}" Foreground="{StaticResource Faint}" FontSize="11" VerticalAlignment="Center" Margin="10,0,0,0" />

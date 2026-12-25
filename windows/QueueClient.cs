@@ -67,6 +67,8 @@ public class QueueClient
         await Send(HttpMethod.Post, "/play");
     }
 
+    public Task Remove(int index) => Send(HttpMethod.Delete, $"/queue/{index}");
+
     public Task AddNext(string videoId) =>
         Send(HttpMethod.Post, "/queue", new { videoId, insertPosition = "INSERT_AFTER_CURRENT_VIDEO" });
 

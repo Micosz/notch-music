@@ -616,6 +616,36 @@ public partial class NotchWindow : Window
         catch (Exception error) { Fail(error); }
     }
 
+    private void OnSongMenu(object sender, MouseButtonEventArgs e)
+    {
+        if (_tab != Tab.Queue || (sender as FrameworkElement)?.DataContext is not Song { IsCurrent: false } song) return;
+        e.Handled = true; // Not the notch's own menu
+        var item = new MenuItem { Header = "ลบออกจากคิว" };
+        item.Click += async (_, _) => await RemoveFromQueue(song);
+        var menu = new ContextMenu { PlacementTarget = this, Items = { item } };
+        menu.Opened += OnMenuOpened;
+        menu.Closed += OnMenuClosed;
+        menu.IsOpen = true;
+    }
+
+    private async Task RemoveFromQueue(Song song)
+    {
+        _revision++;
+        try
+        {
+            // The queue may have changed under the open menu, and the player removes by place alone
+            var now = (await _queue.GetQueue()).Find(s => s.Index == song.Index);
+            if (now is { IsCurrent: false } && now.VideoId == song.VideoId)
+            {
+                await _queue.Remove(song.Index);
+                await Task.Delay(200); // The player needs a moment before it reports the shorter queue
+            }
+            _revision++;
+            await Refresh();
+        }
+        catch (Exception error) { Fail(error); }
+    }
+
     private void Fail(Exception e)
     {
         Debug.WriteLine(e);
