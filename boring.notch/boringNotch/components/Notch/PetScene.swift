@@ -444,7 +444,7 @@ final class PetScene {
             cat(c - 11, 1, .sleep)
             for i in 0..<2 {
                 let rise = rest(t * 0.5 + Double(i) / 2, 1)
-                picture(c + 3 + rise * 8, ground - 8 - rise * 9, ["xxx", ".x.", "xxx"], ["x": 0xA9C8FF])
+                picture(c + 3 + rise * 8, ground - 8 - rise * 9, ["xxxx", "..x.", ".x..", "xxxx"], ["x": 0xA9C8FF])
             }
         case 3: // A ball of yarn
             let (swing, odd) = (sin(t * 1.57), Double(step(t * 8) % 2))

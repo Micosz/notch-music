@@ -17,5 +17,5 @@ for month in 1...12 {
         for pixel in scene.pixels { sum = (sum ^ pixel) &* 16_777_619 }
     }
 }
-precondition(sum == 1_690_073_619, "\(sum): the same pictures as on Windows")
+precondition(sum == 955288127, "\(sum): the same pictures as on Windows")
 print("ok")

@@ -443,7 +443,7 @@ public sealed class PetScene(int width)
                 for (var i = 0; i < 2; i++)
                 {
                     var rise = (t * 0.5 + i / 2.0) % 1;
-                    Picture(c + 3 + rise * 8, Ground - 8 - rise * 9, ["xxx", ".x.", "xxx"], ('x', 0xA9C8FF));
+                    Picture(c + 3 + rise * 8, Ground - 8 - rise * 9, ["xxxx", "..x.", ".x..", "xxxx"], ('x', 0xA9C8FF));
                 }
                 break;
             case 3: // A ball of yarn
