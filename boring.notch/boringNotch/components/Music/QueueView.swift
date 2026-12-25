@@ -226,6 +226,11 @@ final class YouTubeMusicQueue: ObservableObject {
     }
 }
 
+extension EnvironmentValues {
+    /// Opens an artist's page next to the queue. Nil while there is no queue to show it with.
+    @Entry var openArtist: ((YouTubeMusicArtist) -> Void)?
+}
+
 /// Home with the queue's covers on the right. Hovering the covers turns the whole page into the full queue.
 struct QueueHomeView<Content: View>: View {
     /// Home's own content; receives whether the queue is taking the space on the right.
@@ -236,6 +241,8 @@ struct QueueHomeView<Content: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var covers
     @State private var isExpanded = false
+    /// The artist picked in Home, whose page the queue opens with.
+    @State private var homeArtist: YouTubeMusicArtist?
     /// The covers rise once per opening. Coming back from the queue they fly instead.
     @State private var hasArrived = false
     @State private var isInside = false
@@ -249,10 +256,17 @@ struct QueueHomeView<Content: View>: View {
         let showsPage = isExpanded && isRunning && hasSongs
         ZStack {
             if showsPage {
-                QueuePage(namespace: covers) { isOnList = $0; if !$0 { leaveList() } }.transition(.opacity)
+                QueuePage(namespace: covers, artist: homeArtist, isFromHome: homeArtist != nil, onHome: { setExpanded(false, after: 0) }) {
+                    // From the artist's name in Home the pointer starts beside the list, which is not leaving it
+                    let isLeaving = !$0 && (isOnList || homeArtist == nil)
+                    isOnList = $0
+                    if isLeaving { leaveList() }
+                }
+                .transition(.opacity)
             } else {
                 HStack(alignment: .top, spacing: 15) {
                     content(isRunning && showsSide)
+                        .environment(\.openArtist, isRunning && hasSongs ? { setExpanded(true, after: 0, artist: $0) } : nil)
                     if isRunning { side }
                 }
                 .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .leading)))
@@ -307,14 +321,14 @@ struct QueueHomeView<Content: View>: View {
         }
     }
 
-    private func setExpanded(_ expanded: Bool, after milliseconds: Int) {
+    private func setExpanded(_ expanded: Bool, after milliseconds: Int, artist: YouTubeMusicArtist? = nil) {
         hoverTask?.cancel()
         hoverTask = Task {
             try? await Task.sleep(for: .milliseconds(milliseconds))
             guard !Task.isCancelled else { return }
             withAnimation(animation) {
                 isExpanded = expanded
-                if expanded { hasArrived = true }
+                if expanded { (hasArrived, homeArtist, isOnList) = (true, artist, false) }
             }
         }
     }
@@ -373,12 +387,15 @@ private struct QueuePage: View {
     static let edge = cornerRadiusInsets.opened.top + 12
 
     let namespace: Namespace.ID
+    @State var artist: YouTubeMusicArtist?
+    /// Whether going back from the artist leads to Home.
+    @State var isFromHome: Bool
+    let onHome: () -> Void
     /// Whether the pointer is on the list or its icons.
     let onHoverList: (Bool) -> Void
     @EnvironmentObject var vm: BoringViewModel
     @ObservedObject private var queue = YouTubeMusicQueue.shared
     @State private var tab: QueueTab = .queue
-    @State private var artist: YouTubeMusicArtist?
     @State private var hoverTask: Task<Void, Never>?
     @State private var isStarting = false
     @State private var hoveredTab: QueueTab?
@@ -422,7 +439,7 @@ private struct QueuePage: View {
     @ViewBuilder
     private var page: some View {
         if let artist {
-            ArtistPage(artist: artist, onBack: { show(tab) }) { song in
+            ArtistPage(artist: artist, onBack: { if isFromHome { onHome() } else { show(tab) } }) { song in
                 start(videoID: song.videoID, playlistID: song.playlistID)
             }
         } else {
@@ -486,6 +503,7 @@ private struct QueuePage: View {
         goesForward = artist == nil && (order.firstIndex(of: item) ?? 0) >= (order.firstIndex(of: tab) ?? 0)
         withAnimation(Motion.glide) {
             artist = nil
+            isFromHome = false
             tab = item
             vm.resize(to: item == .again ? QueueNotchSize.covers : QueueNotchSize.list)
         }

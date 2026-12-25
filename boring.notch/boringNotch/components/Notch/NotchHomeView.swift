@@ -129,6 +129,9 @@ struct AlbumArtView: View {
 
 struct MusicControlsView: View {
     @ObservedObject var musicManager = MusicManager.shared
+    @ObservedObject private var queue = YouTubeMusicQueue.shared
+    @Environment(\.openArtist) private var openArtist
+    @State private var isHoveringArtist = false
         @EnvironmentObject var vm: BoringViewModel
         @ObservedObject var webcamManager = WebcamManager.shared
     @State private var sliderValue: Double = 0
@@ -165,16 +168,7 @@ struct MusicControlsView: View {
                     MarqueeText(
                         .constant(musicManager.songTitle), font: .headline, nsFont: .headline, textColor: .white,
                         frameWidth: width)
-                    MarqueeText(
-                        .constant(musicManager.artistName),
-                        font: .headline,
-                        nsFont: .headline,
-                        textColor: Defaults[.playerColorTinting]
-                            ? Color(nsColor: musicManager.avgColor)
-                                .ensureMinimumBrightness(factor: 0.6) : .gray,
-                        frameWidth: width
-                    )
-                    .fontWeight(.medium)
+                    artistName(width: width)
                 }
                 .id(musicManager.songTitle)
                 .transition(.asymmetric(insertion: .drift(x: 36), removal: .drift(x: -36)))
@@ -210,6 +204,30 @@ struct MusicControlsView: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private func artistName(width: CGFloat) -> some View {
+        let artist = musicManager.bundleIdentifier == queue.device.bundleIdentifier
+            ? YouTubeMusicSong.artist(of: musicManager.songTitle, by: musicManager.artistName, in: queue.songs) : nil
+        let canOpen = openArtist != nil && artist != nil
+        let isLit = canOpen && isHoveringArtist
+        let name = MarqueeText(
+            .constant(musicManager.artistName),
+            font: .headline,
+            nsFont: .headline,
+            textColor: isLit ? .white : Defaults[.playerColorTinting]
+                ? Color(nsColor: musicManager.avgColor)
+                    .ensureMinimumBrightness(factor: 0.6) : .gray,
+            frameWidth: width
+        )
+        .fontWeight(.medium)
+        .underline(isLit)
+        // Always a button, so the sliding text does not start over when the queue arrives
+        Button { if let artist { openArtist?(artist) } } label: { name }
+            .allowsHitTesting(canOpen)
+            .onHover { isHoveringArtist = $0 }
+            .accessibilityRemoveTraits(canOpen ? [] : .isButton)
     }
 
     private var musicSlider: some View {

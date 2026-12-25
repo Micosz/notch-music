@@ -88,6 +88,7 @@ struct MarqueeText: View {
             .clipped()
         }
         .frame(height: textSize.height * 1.3)
-        
+        // Only the words answer the pointer, not the empty space after them
+        .contentShape(Rectangle().size(width: min(textSize.width, frameWidth), height: textSize.height * 1.3))
     }
 }
