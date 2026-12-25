@@ -14,6 +14,7 @@ import {
   forceUnloadPreloadPlugin,
   loadAllPreloadPlugins,
 } from './loader/preload';
+import { isAppPage, optionsFromPage } from './page-access';
 
 // @ts-expect-error dummy
 globalThis.customElements = { define() {} };
@@ -50,60 +51,74 @@ ipcRenderer.on('plugin:enable', async (_, id: string) => {
   await forceLoadPreloadPlugin(id);
 });
 
-contextBridge.exposeInMainWorld('mainConfig', config);
-contextBridge.exposeInMainWorld('electronIs', is);
-contextBridge.exposeInMainWorld('ipcRenderer', {
-  on: (
-    channel: string,
-    listener: (event: IpcRendererEvent, ...args: unknown[]) => void,
-  ) => ipcRenderer.on(channel, listener),
-  off: (channel: string, listener: (...args: unknown[]) => void) =>
-    ipcRenderer.off(channel, listener),
-  once: (
-    channel: string,
-    listener: (event: IpcRendererEvent, ...args: unknown[]) => void,
-  ) => ipcRenderer.once(channel, listener),
-  send: (channel: string, ...args: unknown[]) =>
-    ipcRenderer.send(channel, ...args),
-  removeListener: (channel: string, listener: (...args: unknown[]) => void) =>
-    ipcRenderer.removeListener(channel, listener),
-  removeAllListeners: (channel: string) =>
-    ipcRenderer.removeAllListeners(channel),
-  invoke: async (channel: string, ...args: unknown[]): Promise<unknown> =>
-    ipcRenderer.invoke(channel, ...args),
-  sendSync: (channel: string, ...args: unknown[]): unknown =>
-    ipcRenderer.sendSync(channel, ...args),
-  sendToHost: (channel: string, ...args: unknown[]) =>
-    ipcRenderer.sendToHost(channel, ...args),
-});
-contextBridge.exposeInMainWorld('reload', () =>
-  ipcRenderer.send('peard:reload'),
-);
-contextBridge.exposeInMainWorld(
-  'ELECTRON_RENDERER_URL',
-  process.env.ELECTRON_RENDERER_URL,
-);
-
-const [path, script] = ipcRenderer.sendSync('get-renderer-script') as [
-  string | null,
-  string,
-];
-let blocked = true;
-if (path) {
-  webFrame.executeJavaScriptInIsolatedWorld(
-    0,
-    [
-      {
-        code: script,
-        url: path,
+const exposeApp = () => {
+  contextBridge.exposeInMainWorld('mainConfig', {
+    get: config.get,
+    plugins: {
+      getPlugins: config.plugins.getPlugins,
+      isEnabled: config.plugins.isEnabled,
+      setOptions: (plugin: string, options: object) => {
+        const allowed = optionsFromPage(plugin, options);
+        if (allowed) config.plugins.setOptions(plugin, allowed);
       },
-    ],
-    true,
-    () => (blocked = false),
+    },
+  });
+  contextBridge.exposeInMainWorld('electronIs', is);
+  contextBridge.exposeInMainWorld('ipcRenderer', {
+    on: (
+      channel: string,
+      listener: (event: IpcRendererEvent, ...args: unknown[]) => void,
+    ) => ipcRenderer.on(channel, listener),
+    off: (channel: string, listener: (...args: unknown[]) => void) =>
+      ipcRenderer.off(channel, listener),
+    once: (
+      channel: string,
+      listener: (event: IpcRendererEvent, ...args: unknown[]) => void,
+    ) => ipcRenderer.once(channel, listener),
+    send: (channel: string, ...args: unknown[]) =>
+      ipcRenderer.send(channel, ...args),
+    removeListener: (channel: string, listener: (...args: unknown[]) => void) =>
+      ipcRenderer.removeListener(channel, listener),
+    removeAllListeners: (channel: string) =>
+      ipcRenderer.removeAllListeners(channel),
+    invoke: async (channel: string, ...args: unknown[]): Promise<unknown> =>
+      ipcRenderer.invoke(channel, ...args),
+    sendSync: (channel: string, ...args: unknown[]): unknown =>
+      ipcRenderer.sendSync(channel, ...args),
+    sendToHost: (channel: string, ...args: unknown[]) =>
+      ipcRenderer.sendToHost(channel, ...args),
+  });
+  contextBridge.exposeInMainWorld('reload', () =>
+    ipcRenderer.send('peard:reload'),
   );
-} else {
-  webFrame.executeJavaScript(script, true, () => (blocked = false));
-}
+  contextBridge.exposeInMainWorld(
+    'ELECTRON_RENDERER_URL',
+    process.env.ELECTRON_RENDERER_URL,
+  );
 
-// HACK: Wait for the script to be executed
-while (blocked);
+  const [path, script] = ipcRenderer.sendSync('get-renderer-script') as [
+    string | null,
+    string,
+  ];
+  let blocked = true;
+  if (path) {
+    webFrame.executeJavaScriptInIsolatedWorld(
+      0,
+      [
+        {
+          code: script,
+          url: path,
+        },
+      ],
+      true,
+      () => (blocked = false),
+    );
+  } else {
+    webFrame.executeJavaScript(script, true, () => (blocked = false));
+  }
+
+  // HACK: Wait for the script to be executed
+  while (blocked);
+};
+
+if (isAppPage(location)) exposeApp();

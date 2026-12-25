@@ -32,3 +32,14 @@ export const oncePerClient = (ask: Ask): Ask => {
     return answer;
   };
 };
+
+/**
+ * Browsers name the page that asks, other programs do not. A page can also
+ * point its own domain at this computer, so only local names are answered.
+ */
+export const isFromAnotherSite = (host = '', origin?: string) => {
+  const name = URL.parse(`http://${host}`)?.hostname ?? '';
+  const isLocalName =
+    /^[^.]+$|\.local$|^[\d.]+$/.test(name) || name.startsWith('[');
+  return !isLocalName || (!!origin && origin.split('://')[1] !== host);
+};

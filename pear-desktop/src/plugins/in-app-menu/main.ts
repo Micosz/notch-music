@@ -3,7 +3,6 @@ import {
   Menu,
   type MenuItem,
   ipcMain,
-  nativeImage,
   type WebContents,
 } from 'electron';
 import { register } from 'electron-localshortcut';
@@ -81,9 +80,4 @@ export const onMainLoad = ({
   win.on('maximize', () => send('window-maximize'));
   handle('window-unmaximize', () => win.unmaximize());
   win.on('unmaximize', () => send('window-unmaximize'));
-
-  handle('image-path-to-data-url', (imagePath: string) => {
-    const nativeImageIcon = nativeImage.createFromPath(imagePath);
-    return nativeImageIcon?.toDataURL();
-  });
 };

@@ -2,6 +2,8 @@ import path from 'node:path';
 
 import { app, type BrowserWindow } from 'electron';
 
+import { isLinkCommand } from '@/page-access';
+
 import { getSongControls } from './song-controls';
 
 export const APP_PROTOCOL =
@@ -29,7 +31,7 @@ export function setupProtocolHandler(win: BrowserWindow) {
 }
 
 export function handleProtocol(cmd: string, ...args: string[]) {
-  protocolHandler?.(cmd, ...args);
+  if (isLinkCommand(cmd)) protocolHandler?.(cmd, ...args);
 }
 
 export function changeProtocolHandler(
