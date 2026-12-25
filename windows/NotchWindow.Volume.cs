@@ -54,7 +54,6 @@ public partial class NotchWindow
         _isVolumeOpen = isOpen;
         Fade(VolumeSlide, isOpen);
         Fade(Buttons, !isOpen);
-        Fade(Heart, !isOpen);
         Motion.To(VolumeStretch, ScaleTransform.ScaleXProperty, isOpen ? 1 : 0.3, Motion.Glide);
         if (isOpen) _ = ReadVolume();
     }
