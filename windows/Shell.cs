@@ -29,8 +29,18 @@ internal static class Shell
         void GetDescription();
         void SetDescription();
         void GetWorkingDirectory();
-        void SetWorkingDirectory();
+        void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string folder);
         [PreserveSig] int GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder arguments, int size);
+        void SetArguments();
+        void GetHotkey();
+        void SetHotkey();
+        void GetShowCmd();
+        void SetShowCmd();
+        void GetIconLocation();
+        void SetIconLocation();
+        void SetRelativePath();
+        void Resolve();
+        void SetPath([MarshalAs(UnmanagedType.LPWStr)] string path);
     }
 
     [StructLayout(LayoutKind.Sequential)] private struct Size { public int Width, Height; }
@@ -130,6 +140,18 @@ internal static class Shell
         catch (Exception e) when (e is COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { System.Diagnostics.Debug.WriteLine(e); } // Only the shortcuts then
         finally { Marshal.ReleaseComObject(shell!); }
         return found;
+    }
+
+    public static void WriteLink(string file, string target)
+    {
+        var link = Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("00021401-0000-0000-C000-000000000046"))!)!;
+        try
+        {
+            ((IShellLinkW)link).SetPath(target);
+            ((IShellLinkW)link).SetWorkingDirectory(System.IO.Path.GetDirectoryName(target) ?? "");
+            ((IPersistFile)link).Save(file, true);
+        }
+        finally { Marshal.ReleaseComObject(link); }
     }
 
     public static (string Target, string Arguments) ReadLink(string file)

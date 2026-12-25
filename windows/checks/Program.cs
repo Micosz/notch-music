@@ -70,10 +70,15 @@ Check(AppList.Sort(apps, ["Games", @"Games\B.url", "Zed.lnk", @"Games\More\A.url
     && sorted[0].Items!.Select(a => a.Name).SequenceEqual(["B", "A"]), "the user's order holds, and apps never moved come last");
 Check(AppList.Runs(@"C:\D\Discord.exe", @"c:\d\app-1.0\discord.exe"), "a program started from its version's folder is found");
 Check(!AppList.Runs(@"C:\D\Discord.exe", @"C:\Dx\Discord.exe") && !AppList.Runs("", @"C:\a.exe"), "another folder's program is not");
+var made = AppFolders.Apply(apps, new Dictionary<string, string> { [@"Alone\One.lnk"] = "Mine", [@"Games\B.url"] = "Mine", [AppFolders.AllOf("\\tools")] = "Mine" }, (path, inside) => new AppItem(path, path, null, Items: inside));
+Check(made.Select(a => a.Name).Order(StringComparer.Ordinal).SequenceEqual(["A", "Mine", "Zed"]) && made.Find(a => a.Name == "Mine")!.Items!.Count == 4, "apps go where the user put them, whole folders too, and one left alone is just that app");
+Check(AppFolders.Apply(apps, new Dictionary<string, string>(), (_, _) => throw new Exception()) == apps, "nothing moves by itself");
+Check(AppFolders.Reorder([apps[1], apps[2], apps[0], apps[3]], made) is var kept && kept.Count == 3 && kept[0] == "Zed.lnk", "the row keeps its order when folders are made");
 const string claude = @"C:\Program Files\WindowsApps\Claude_1.2.0.0_x64__pzs8\app\claude.exe";
 Check(AppList.Runs("Claude_pzs8!Claude", claude) && !AppList.Runs("Claude_other!Claude", claude) && !AppList.Runs("Claude_pzs8!Claude", @"C:\Claude\claude.exe"), "a Store app is found by its package");
 var (storeApp, plain) = (new AppItem(@"shell:AppsFolder\Claude_pzs8!Claude", "Claude", null, "Claude_pzs8!Claude"), new AppItem("Zed.lnk", "Zed", null, @"C:\Zed.exe"));
 Check(AppList.Sort([plain, storeApp], [claude.Replace("1.2.0", "1.1.0"), "Zed.lnk"])[0] == storeApp, "and keeps the place its program had, whatever the version");
+Check(AppList.Reordered([claude, "Zed.lnk"], ["Zed.lnk", storeApp.Path]).SequenceEqual(["Zed.lnk", storeApp.Path]), "until it is moved");
 Check(AppList.IsReading(new("a.lnk", "Help", null, @"C:\a\help.chm")) && AppList.IsReading(new("b.lnk", "Lua", null, @"C:\Windows\notepad.exe", "lua.txt"))
     && !AppList.IsReading(new("c.lnk", "Notepad", null, @"C:\Windows\notepad.exe")) && !AppList.IsReading(plain), "manuals are told from apps");
 

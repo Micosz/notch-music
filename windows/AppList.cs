@@ -20,7 +20,7 @@ public static class AppList
     private static readonly string Common = Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms);
     public const string Explorer = "File Explorer.lnk";
     /// Those that come with Windows, together in one folder.
-    private const string FromMicrosoft = "แอป Microsoft";
+    private const string FromMicrosoft = "แอป Microsoft", WindowsTools = "เครื่องมือ Windows";
     /// Windows' own tools, together in one folder at the end.
     private static readonly string[] Tools = ["Accessibility", "Accessories", "Administrative Tools", "Maintenance", "System Tools", "Windows PowerShell"];
     /// As large as the bar shows an icon on a screen at 150 %.
@@ -55,7 +55,8 @@ public static class AppList
                 return read;
             });
             if (items == null) return;
-            Items = Sort(items, Order);
+            _found = items;
+            Items = Placed();
             Changed?.Invoke();
         }
         catch (Exception e) { Debug.WriteLine(e); } // The apps read before stay
@@ -87,10 +88,103 @@ public static class AppList
         canvas.DrawLine(pen, new Point(42, 60), new Point(78, 60));
     }));
 
+    private static List<string> Added = Saved.Read("added-apps.json");
+
+    /// Whether the notch itself made this shortcut, and so may delete it.
+    public static bool IsAdded(string path) => Added.Contains(path, StringComparer.OrdinalIgnoreCase);
+
+    /// Puts a shortcut to a program in the user's Start menu, where Windows finds it as well. Returns where it is.
+    public static async Task<string> AddShortcut(string file)
+    {
+        var isLink = System.IO.Path.GetExtension(file).ToLowerInvariant() is ".lnk" or ".url";
+        var name = file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? await OnOwnThread(() => ReadProgram(file).Name) : System.IO.Path.GetFileNameWithoutExtension(file);
+        name = string.Join(" ", name.Split(System.IO.Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries)).Trim(' ', '.');
+        if (name == "") name = System.IO.Path.GetFileNameWithoutExtension(file);
+        var ending = isLink ? System.IO.Path.GetExtension(file) : ".lnk";
+        var path = System.IO.Path.Combine(Folder, name + ending);
+        for (var i = 2; File.Exists(path); i++) path = System.IO.Path.Combine(Folder, $"{name} ({i}){ending}");
+        if (isLink) File.Copy(file, path); else Shell.WriteLink(path, file);
+        Added = [.. Added, path];
+        Saved.Write("added-apps.json", Added);
+        await RefreshFor(path);
+        return path;
+    }
+
+    public static Task DeleteShortcut(string path)
+    {
+        if (!IsAdded(path)) return Task.CompletedTask;
+        File.Delete(path);
+        Added = [.. Added.Where(a => !a.Equals(path, StringComparison.OrdinalIgnoreCase))];
+        Saved.Write("added-apps.json", Added);
+        return Refresh();
+    }
+
+    /// Another look may be under way that began before the file was there.
+    private static async Task RefreshFor(string path)
+    {
+        for (var i = 0; i < 20 && Find(path) == null; i++)
+        {
+            await Refresh();
+            if (Find(path) == null) await Task.Delay(300);
+        }
+    }
+
+    // ---- Folders the user made
+
+    /// As the Start menu has them.
+    private static List<AppItem> _found = [];
+    private static Dictionary<string, string> Places = Saved.Read("app-folders.json").Select(l => l.Split('\t')).Where(p => p.Length == 2)
+        .GroupBy(p => p[0], StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Last()[1], StringComparer.OrdinalIgnoreCase);
+
+    private static List<AppItem> Placed() => Sort(AppFolders.Apply(_found, Places, (path, apps) => new AppItem(path, NameOf(path), FolderIcon(apps), Items: apps)), Order);
+
+    private static string NameOf(string folder) => folder == "\\tools" ? WindowsTools : folder;
+
+    /// Puts apps into a folder, or into the row. A folder that is put into another is emptied into it.
+    public static void Put(IEnumerable<AppItem> apps, string folder)
+    {
+        foreach (var app in apps)
+        {
+            foreach (var one in app.Items ?? [app]) Places[one.Path] = folder;
+            if (app.Items != null && folder != "") Follow(app.Path, folder);
+        }
+        SavePlaces();
+    }
+
+    /// What comes later to a folder that is no more goes where its apps went.
+    private static void Follow(string folder, string to)
+    {
+        foreach (var (key, _) in Places.Where(p => p.Value.Equals(folder, StringComparison.OrdinalIgnoreCase)).ToList()) Places[key] = to;
+        if (_found.Any(f => f.Path.Equals(folder, StringComparison.OrdinalIgnoreCase))) Places[AppFolders.AllOf(folder)] = to;
+    }
+
+    public static void Rename(AppItem folder, string name)
+    {
+        // Back to what the Start menu calls it
+        if (name == WindowsTools) name = "\\tools";
+        Order = [.. Order.Select(p => p.Equals(folder.Path, StringComparison.OrdinalIgnoreCase) ? name : p)];
+        Put([folder], name);
+    }
+
+    public static string NewFolder()
+    {
+        const string name = "โฟลเดอร์ใหม่";
+        bool IsTaken(string n) => Places.Values.Concat(Items.Select(i => i.Path)).Contains(n, StringComparer.OrdinalIgnoreCase);
+        return Enumerable.Range(1, 999).Select(i => i == 1 ? name : $"{name} {i}").First(n => !IsTaken(n));
+    }
+
+    private static void SavePlaces()
+    {
+        Saved.Write("app-folders.json", [.. Places.Select(p => $"{p.Key}\t{p.Value}")]);
+        var before = Items;
+        Items = Placed();
+        SaveOrder(AppFolders.Reorder(before, Items));
+    }
+
     /// The app that a file opens, when the row or a folder has it already.
     public static AppItem? Find(string file)
     {
-        var (target, arguments) = file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ? Shell.ReadLink(file) : (file, "");
+        var (target, arguments) = !file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ? (file, "") : File.Exists(file) ? Shell.ReadLink(file) : ("", "");
         return Items.SelectMany(i => i.Items ?? [i]).FirstOrDefault(i => i.Path.Equals(file, StringComparison.OrdinalIgnoreCase)
             || (target != "" && i.Target.Equals(target, StringComparison.OrdinalIgnoreCase) && i.Arguments == arguments));
     }
@@ -103,10 +197,17 @@ public static class AppList
     public static void SaveOrder(IEnumerable<string> paths)
     {
         var moved = paths.ToList();
-        Order = [.. Order.Except(moved, StringComparer.OrdinalIgnoreCase), .. moved];
+        Order = Reordered(Order, moved);
         Saved.Write("app-order.json", Order);
         Items = Sort(Items, Order);
         Changed?.Invoke();
+    }
+
+    /// A Store app may still be known by its program, which would keep it where that was.
+    public static List<string> Reordered(List<string> order, List<string> moved)
+    {
+        var ids = moved.Where(m => m.StartsWith(Shell.Apps, StringComparison.OrdinalIgnoreCase)).Select(m => m[Shell.Apps.Length..]).ToList();
+        return [.. order.Except(moved, StringComparer.OrdinalIgnoreCase).Where(p => !ids.Any(id => Runs(id, p))), .. moved];
     }
 
     /// Those never moved, such as a new app, come after the others.
@@ -142,7 +243,7 @@ public static class AppList
         var folders = groups.Where(g => g.Key is not ("" or "\\tools")).ToList();
         var items = ByName(groups.GetValueOrDefault("", []).Concat(folders.Where(f => f.Value.Count == 1).Select(f => f.Value[0])));
         items.AddRange(ByName(folders.Where(f => f.Value.Count > 1).Select(f => Group(f.Key, f.Key, ByName(f.Value)))));
-        if (groups.TryGetValue("\\tools", out var tools)) items.Add(Group("\\tools", "เครื่องมือ Windows", ByName(tools)));
+        if (groups.TryGetValue("\\tools", out var tools)) items.Add(Group("\\tools", WindowsTools, ByName(tools)));
         return items;
     }
 
