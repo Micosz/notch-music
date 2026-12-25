@@ -223,7 +223,7 @@ struct ContentView: View {
             anyDropDebounceTask?.cancel()
 
             if isTargeted {
-                if vm.notchState == .closed {
+                if vm.notchState == .closed && Defaults[.boringShelf] {
                     coordinator.currentView = .shelf
                     doOpen()
                 }
