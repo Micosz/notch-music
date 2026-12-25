@@ -1,7 +1,7 @@
 namespace NotchMusic;
 
 /// The cat and the dog, drawn pixel by pixel. The date decides everything: the month gives the scene,
-/// the day one of seven games. Between the two they rest in their houses at the sides.
+/// the day one of seven games. Between the two they rest, the cat in its cat tree and the dog in its kennel.
 /// The Mac draws the same in PetScene.swift; the checks compare the two.
 public sealed class PetScene(int width)
 {
@@ -30,11 +30,18 @@ public sealed class PetScene(int width)
     /// Where the two were drawn last. Looking ahead moves them without drawing.
     private double _catX, _dogX;
     private bool _isLookingAhead;
-    /// Between the house and the play, when the house hides what is in it.
-    private bool _isWalking;
+    /// Who is between the house and the play, when what is still in the house can only be seen through the door.
+    private bool _isCatWalking, _isDogWalking;
 
-    private const double Speed = 30, CatHome = -12;
-    private double DogHome => width + 12;
+    /// The left edges of the cat tree, 28 wide, and the kennel, 24 wide: a little in from the corners.
+    private readonly int _tree = width / 11, _kennel = width - width / 11 - 24;
+    private int CatDoor => _tree + 14;
+    private int DogDoor => _kennel + 7;
+    private const int DoorTop = Ground - 10, DoorWidth = 10;
+
+    private const double Speed = 30;
+    private double CatHome => CatDoor - 12;
+    private double DogHome => DogDoor + DoorWidth + 12;
 
     /// The seven games in this week's order, a different one each day.
     public static int GameOn(int days)
@@ -61,16 +68,17 @@ public sealed class PetScene(int width)
         var plan = _outing;
         var isCatHome = time < plan.CatLeaves || time >= plan.End + Way(plan.CatTo, CatHome);
         var isDogHome = time < plan.DogLeaves || time >= plan.End + Way(plan.DogTo, DogHome);
-        DrawDoors();
+        DrawTree(isCatHome);
+        DrawKennel(isDogHome);
         if (time >= plan.Begin && time < plan.End) Play(_count, time - plan.Begin, plan.End - plan.Begin);
         else
         {
-            _isWalking = true;
+            _isCatWalking = true;
             if (!isCatHome) Walk(true, time, plan.CatLeaves, CatHome, plan.CatFrom, plan.CatTo);
+            (_isCatWalking, _isDogWalking) = (false, true);
             if (!isDogHome) Walk(false, time, plan.DogLeaves, DogHome, plan.DogFrom, plan.DogTo);
-            _isWalking = false;
+            _isDogWalking = false;
         }
-        DrawHouses(isCatHome, isDogHome);
     }
 
     /// For those who want no animations: most of the month's scene done.
@@ -80,9 +88,9 @@ public sealed class PetScene(int width)
         _time = 0.6;
         Array.Clear(Pixels);
         DrawBack(month, 30);
-        DrawDoors();
+        DrawTree(false);
+        DrawKennel(false);
         Play(0, 35, 50);
-        DrawHouses(false, false);
     }
 
     private void SetDay(int day, int month) => (_month, _game, _hat) = (month, GameOn(day), Hats[month - 1]);
@@ -120,41 +128,85 @@ public sealed class PetScene(int width)
         else Pet(isCat, start + Math.Sign(target - start) * since * Speed, target > start ? 1 : -1, Pose.Walk, 0);
     }
 
-    // ---- The houses, 22 wide: the cat's at the left edge, the dog's at the right
+    // ---- The houses. The two walk past in front of them, and sit in the door while they are home
 
-    /// Behind the two, so that they walk in and out of the dark.
-    private void DrawDoors()
+    /// The rounded top of a door: how far it is in from the sides, row by row.
+    private static int Arch(int row) => row switch { 0 => 3, 1 => 1, _ => 0 };
+
+    private void DrawDoor(int x, uint color)
     {
-        Box(11, Ground - 9, 10, 10, 0x3B2A3F);
-        Box(width - 21, Ground - 9, 10, 10, 0x3A2A22);
+        for (var row = 0; row < 10; row++) Box(x + Arch(row), DoorTop + row, DoorWidth - 2 * Arch(row), 1, color);
     }
 
-    /// In front of the two. The window is lit while someone is home.
-    private void DrawHouses(bool isCatHome, bool isDogHome)
+    /// A post to scratch, a board to lie on with a ball below it, and a box with ears and a round door.
+    private void DrawTree(bool isHome)
     {
-        const uint light = 0xFFE27A, unlit = 0x33415C;
-        // A roof with ears
-        Box(1, Ground - 9, 10, 10, 0xB79AE8);
-        Box(20, Ground - 9, 1, 10, 0xB79AE8);
-        Box(0, Ground - 12, 22, 4, 0x8A63CF);
-        foreach (var ear in new[] { 1, 16 })
+        const uint plush = 0xA99BC4, trim = 0xD9CCEB, dark = 0x2A2030;
+        for (var row = Ground - 11; row < Ground - 1; row++) Box(_tree + 5, row, 3, 1, row % 2 == 0 ? 0xE0BD85 : 0xB98F57u);
+        Box(_tree, Ground - 13, 11, 2, plush);
+        Box(_tree, Ground - 14, 11, 1, trim);
+        Box(_tree + 1, Ground - 11, 1, 4, 0x8A8A99);
+        Box(_tree + Round(Math.Sin(_time * 2)), Ground - 7, 3, 3, Pink);
+
+        Box(_tree + 11, Ground - 12, 16, 11, plush);
+        Box(_tree + 11, Ground - 13, 16, 1, trim);
+        foreach (var ear in new[] { 11, 22 })
         {
-            Box(ear, Ground - 13, 5, 1, 0x8A63CF);
-            Box(ear + 1, Ground - 14, 3, 1, 0x8A63CF);
-            Box(ear + 2, Ground - 15, 1, 1, 0x8A63CF);
-            Box(ear + 2, Ground - 13, 1, 1, 0xFF9FC0);
+            Box(_tree + ear, Ground - 14, 5, 1, plush);
+            Box(_tree + ear + 1, Ground - 15, 3, 1, plush);
+            Box(_tree + ear + 2, Ground - 16, 1, 1, plush);
+            Box(_tree + ear + 2, Ground - 14, 1, 1, 0xFF9FC0);
         }
-        Box(4, Ground - 6, 4, 3, isCatHome ? light : unlit);
-        // A gable with a bone
-        Box(width - 11, Ground - 9, 10, 10, 0xD9A066);
-        Box(width - 21, Ground - 9, 1, 10, 0xD9A066);
-        for (var row = 0; row < 7; row++) Box(width - 13 - row * 1.5, Ground - 15 + row, 4 + row * 3, 1, 0xD0433B);
-        Picture(width - 14, Ground - 12, ["x...x", "xxxxx", "x...x"], ('x', White));
-        Box(width - 8, Ground - 6, 4, 3, isDogHome ? light : unlit);
+        Box(CatDoor + 2, DoorTop - 1, DoorWidth - 4, 1, trim);
+        Box(CatDoor, DoorTop, DoorWidth, 2, trim);
+        DrawDoor(CatDoor, dark);
+        Box(_tree, Ground - 1, 28, 1, trim);
+        if (isHome)
+            Picture(CatDoor + 1, Ground - 7, ["c......c", "cc....cc", "cccccccc", "c.cccc.c", "cccnnccc", "cccccccc"], ('c', 0xF4A04E), ('n', 0xE0707A));
+        if (isHome && IsAwake(0)) Eyes(CatDoor + 2, Ground - 5);
         if (_month != 12) return;
-        Box(6, Ground - 13, 10, 1, White);
-        Box(width - 13, Ground - 16, 4, 1, White);
-        Box(width - 15, Ground - 15, 8, 1, White);
+        Box(_tree, Ground - 15, 11, 1, White);
+        Box(_tree + 16, Ground - 14, 6, 1, White);
+    }
+
+    /// Planks under a pointed roof, an arched door and a bone in a bowl outside.
+    private void DrawKennel(bool isHome)
+    {
+        const uint plank = 0xC98B4E, gap = 0xA66E38, roof = 0xD0433B, edge = 0x9E2C2A;
+        for (var row = 0; row < 15; row++)
+        {
+            var half = Math.Min(10, 1 + row * 4 / 3);
+            Box(_kennel + 12 - half, Ground - 15 + row, half * 2, 1, row % 4 == 3 ? gap : plank);
+        }
+        for (var row = 0; row < 10; row++)
+        {
+            var slope = row * 4 / 3;
+            Box(_kennel + 11 - slope, Ground - 16 + row, 3, 1, roof);
+            Box(_kennel + 10 + slope, Ground - 16 + row, 3, 1, roof);
+        }
+        Box(_kennel - 1, Ground - 7, 3, 1, edge);
+        Box(_kennel + 22, Ground - 7, 3, 1, edge);
+        DrawDoor(DogDoor, 0x2E1E16);
+        Picture(_kennel + 26, Ground - 5, ["x....x", "xxxxxx", "x....x"], ('x', White));
+        Box(_kennel + 25, Ground - 2, 9, 2, 0x4FA3E0);
+        if (isHome)
+            Picture(DogDoor + 1, Ground - 7, [".cccccc.", "pccccccp", "p.cccc.p", "pccnnccp", "pccccccp", ".cccccc."], ('c', 0xF6EAD8), ('p', 0xA8683C), ('n', 0x1C1418));
+        if (isHome && IsAwake(4)) Eyes(DogDoor + 2, Ground - 5);
+        if (_month != 12) return;
+        for (var row = 0; row < 6; row++)
+        {
+            Box(_kennel + 11 - row * 4 / 3, Ground - 17 + row, 2, 1, White);
+            Box(_kennel + 11 + row * 4 / 3, Ground - 17 + row, 2, 1, White);
+        }
+    }
+
+    /// Now and then the one in the door dozes off for a moment.
+    private bool IsAwake(int shift) => (Step(_time) + shift) % 9 > 2;
+
+    private void Eyes(int x, int y)
+    {
+        Box(x, y, 1, 2, 0x1C1418);
+        Box(x + 5, y, 1, 2, 0x1C1418);
     }
 
     /// Counted from 1970.
@@ -178,14 +230,17 @@ public sealed class PetScene(int width)
         var (left, top) = (Round(x), Round(y));
         for (var row = Math.Max(0, top); row < Math.Min(Height, top + h); row++)
             for (var column = Math.Max(0, left); column < Math.Min(width, left + w); column++)
-                if (!_isWalking || IsOutside(column, row)) Pixels[row * width + column] = 0xFF000000 | color;
+                if (IsSeen(column, row)) Pixels[row * width + column] = 0xFF000000 | color;
     }
 
-    /// Not behind a house's wall or roof. The edge of a roof is lower than a hat.
-    private bool IsOutside(int column, int row)
+    /// Not yet out of the door, or in the door and not above it.
+    private bool IsSeen(int column, int row)
     {
-        var inside = Math.Min(column, width - 1 - column);
-        return inside >= 21 || inside >= 11 && row >= Ground - 9;
+        if (!_isCatWalking && !_isDogWalking) return true;
+        var inside = _isCatWalking ? column - CatDoor : DogDoor + DoorWidth - 1 - column;
+        if (inside >= DoorWidth) return true;
+        var arch = Arch(row - DoorTop);
+        return row >= DoorTop && inside >= arch && inside < DoorWidth - arch;
     }
 
     private void Picture(double x, double y, string[] rows, params (char Key, uint Color)[] colors)
@@ -293,11 +348,11 @@ public sealed class PetScene(int width)
             case 1: Fall(t, 14, 7, [0xFFE066, 0xFF4F9A, 0x46C8FF, 0x7BE08A], 2); break;
             case 2: Fall(t, 16, 6, [0xFFB3CD, 0xFF86AD], 5, 2); break;
             case 3:
-                Ball(width - 34, 7, 3, 0xFFD23F);
+                Ball(_kennel - 12, 7, 3, 0xFFD23F);
                 for (var i = 0; i < 8; i++)
                 {
                     var angle = i * 0.785 + Step(t * 3) * 0.39;
-                    Box(width - 34 + Math.Cos(angle) * 6, 7 + Math.Sin(angle) * 6, 1, 1, 0xFFB02E);
+                    Box(_kennel - 12 + Math.Cos(angle) * 6, 7 + Math.Sin(angle) * 6, 1, 1, 0xFFB02E);
                 }
                 Box(0, Ground, width, 1, 0xE8C07A);
                 break;
