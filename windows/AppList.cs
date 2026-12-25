@@ -13,11 +13,14 @@ public record AppItem(string Path, string Name, ImageSource? Icon, string Target
 
 public record AppWindow(nint Handle, uint Process, string Program, bool IsFolder);
 
-/// The shortcuts of the user's Start menu. Read ahead of time, as names and icons take too long while a page opens.
+/// Everything in the Start menu: the shortcuts of this user, those of all users, and the apps from the Store. Read ahead of time, as names and icons take too long while a page opens.
 public static class AppList
 {
     public static readonly string Folder = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+    private static readonly string Common = Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms);
     public const string Explorer = "File Explorer.lnk";
+    /// Those that come with Windows, together in one folder.
+    private const string FromMicrosoft = "แอป Microsoft";
     /// Windows' own tools, together in one folder at the end.
     private static readonly string[] Tools = ["Accessibility", "Accessories", "Administrative Tools", "Maintenance", "System Tools", "Windows PowerShell"];
     /// As large as the bar shows an icon on a screen at 150 %.
@@ -30,7 +33,7 @@ public static class AppList
     public static List<AppItem> Items { get; private set; } = [];
     public static event Action? Changed;
 
-    /// Looks for changes in the folder. Most times there are none.
+    /// Looks for changes, such as a new app. Most times there are none.
     public static async Task Refresh()
     {
         if (Interlocked.Exchange(ref _isReading, 1) == 1) return;
@@ -38,11 +41,16 @@ public static class AppList
         {
             var items = await OnOwnThread(() =>
             {
-                var kept = Kept.Where(File.Exists).Select(f => new FileInfo(f)).ToList();
-                var files = Files();
-                var seen = string.Join('\n', files.Concat(kept).Select(f => $"{f.FullName}|{f.LastWriteTimeUtc.Ticks}"));
+                var store = StoreApps();
+                // One from the Store was kept by its program, in a folder named after the version. Its own entry stays when it is updated
+                var kept = Kept.Where(f => File.Exists(f) && !store.Any(s => Runs(s.Id, f))).Select(f => new FileInfo(f)).ToList();
+                var (files, common) = (Files(Folder), Files(Common));
+                var seen = string.Join('\n', files.Concat(common).Concat(kept).Select(f => $"{f.FullName}|{f.LastWriteTimeUtc.Ticks}").Concat(store.Select(s => s.Id)));
                 if (seen == _seen) return null;
-                var read = Arrange(files.Select(f => (System.IO.Path.GetRelativePath(Folder, f.FullName), ReadOnce(f))).Concat(kept.Select(f => (f.Name, ReadOnce(f)))), FolderIcon);
+                IEnumerable<(string, AppItem)> In(string root, List<FileInfo> links) => links.Select(f => (System.IO.Path.GetRelativePath(root, f.FullName), ReadOnce(f)));
+                var read = Arrange([
+                    .. In(Folder, files), .. kept.Select(f => (f.Name, ReadOnce(f))), .. In(Common, common).Where(f => !IsReading(f.Item2)),
+                    .. store.Select(s => (IsFromMicrosoft(s.Id) ? $"{FromMicrosoft}\\{s.Name}" : s.Name, Known.GetOrAdd(s.Id, _ => ReadStoreApp(s.Id, s.Name))))], FolderIcon);
                 _seen = seen;
                 return read;
             });
@@ -54,17 +62,37 @@ public static class AppList
         finally { _isReading = 0; }
     }
 
-    // ---- Apps kept in the bar that have no shortcut in the folder
+    // ---- Apps kept in the bar itself
 
     private static List<string> Kept = Saved.Read("kept-apps.json");
 
     public static bool IsKept(string path) => Kept.Contains(path, StringComparer.OrdinalIgnoreCase);
 
-    public static void Keep(string path, bool isKept)
+    /// Whether taking a kept app out of the bar changes anything. Some have their place there anyway.
+    public static bool IsOnlyKept(string path) => IsKept(path) && !string.Equals(System.IO.Path.GetDirectoryName(path), Common, StringComparison.OrdinalIgnoreCase);
+
+    public static Task Keep(string path, bool isKept)
     {
         Kept = [.. Kept.Where(k => !k.Equals(path, StringComparison.OrdinalIgnoreCase)), .. isKept ? new[] { path } : []];
         Saved.Write("kept-apps.json", Kept);
-        _ = Refresh();
+        return Refresh();
+    }
+
+    /// The last icon of the row, which adds a program by hand.
+    public static readonly AppItem Adder = new("\\add", "เพิ่มแอปเอง", Draw(canvas =>
+    {
+        Plate(canvas);
+        var pen = new Pen(Brushes.White, 7) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        canvas.DrawLine(pen, new Point(60, 42), new Point(60, 78));
+        canvas.DrawLine(pen, new Point(42, 60), new Point(78, 60));
+    }));
+
+    /// The app that a file opens, when the row or a folder has it already.
+    public static AppItem? Find(string file)
+    {
+        var (target, arguments) = file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ? Shell.ReadLink(file) : (file, "");
+        return Items.SelectMany(i => i.Items ?? [i]).FirstOrDefault(i => i.Path.Equals(file, StringComparison.OrdinalIgnoreCase)
+            || (target != "" && i.Target.Equals(target, StringComparison.OrdinalIgnoreCase) && i.Arguments == arguments));
     }
 
     // ---- The user's own order
@@ -84,11 +112,11 @@ public static class AppList
     /// Those never moved, such as a new app, come after the others.
     public static List<AppItem> Sort(List<AppItem> items, List<string> order)
     {
-        int Place(AppItem item) => order.FindIndex(p => p.Equals(item.Path, StringComparison.OrdinalIgnoreCase)) is var at and >= 0 ? at : int.MaxValue;
+        int Place(AppItem item) => order.FindIndex(p => p.Equals(item.Path, StringComparison.OrdinalIgnoreCase) || (IsStoreId(item.Target) && Runs(item.Target, p))) is var at and >= 0 ? at : int.MaxValue;
         return [.. items.OrderBy(Place).Select(i => i.Items == null ? i : i with { Items = [.. i.Items.OrderBy(Place)] })];
     }
 
-    private static List<FileInfo> Files() => new DirectoryInfo(Folder)
+    private static List<FileInfo> Files(string root) => new DirectoryInfo(root)
         .EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true })
         .Where(f => f.Extension.ToLowerInvariant() is ".lnk" or ".url" or ".appref-ms")
         .OrderBy(f => f.FullName, StringComparer.OrdinalIgnoreCase).ToList();
@@ -121,6 +149,39 @@ public static class AppList
     private static bool IsUninstaller(AppItem app) =>
         app.Name.StartsWith("Uninstall", StringComparison.OrdinalIgnoreCase) || app.Name.StartsWith("ถอนการติดตั้ง", StringComparison.Ordinal)
         || System.IO.Path.GetFileName(app.Target).StartsWith("unins", StringComparison.OrdinalIgnoreCase);
+
+    /// Manuals, licences, web pages and folders, which installers put beside their app.
+    public static bool IsReading(AppItem app)
+    {
+        if (app.Path.EndsWith(".url", StringComparison.OrdinalIgnoreCase))
+            try { return File.ReadLines(app.Path).Any(l => l.StartsWith("URL=http", StringComparison.OrdinalIgnoreCase)); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+        if (System.IO.Path.GetExtension(app.Target).ToLowerInvariant() is ".html" or ".htm" or ".chm" or ".txt" or ".pdf" or ".url") return true;
+        // A program that is only there to show something
+        if (app.Arguments != "" && System.IO.Path.GetFileName(app.Target).ToLowerInvariant() is "notepad.exe" or "explorer.exe") return true;
+        return Directory.Exists(app.Target);
+    }
+
+    // ---- Apps from the Store. They have an id, which names their package and the app in it, and no file
+
+    private static List<(string Id, string Name)> _store = [];
+    private static DateTime _storeRead;
+
+    /// Asking Windows for them takes it half a second, which is too much for every time the page opens.
+    private static List<(string Id, string Name)> StoreApps()
+    {
+        if (DateTime.UtcNow - _storeRead < TimeSpan.FromMinutes(5)) return _store;
+        var found = Shell.StoreApps();
+        if (found.Count > 0) (_store, _storeRead) = (found, DateTime.UtcNow);
+        return _store;
+    }
+
+    private static bool IsStoreId(string target) => target.Contains('!') && !target.Contains('\\');
+
+    /// The id's publisher, which is the same for all that Microsoft makes and for the parts of Windows.
+    private static bool IsFromMicrosoft(string id) => id.Contains("_8wekyb3d8bbwe!", StringComparison.OrdinalIgnoreCase) || id.Contains("_cw5n1h2txyewy!", StringComparison.OrdinalIgnoreCase);
+
+    private static AppItem ReadStoreApp(string id, string name) => new(Shell.Apps + id, name, Look(Shell.Apps + id).Icon, id);
 
     /// Reading an icon takes a while, so only new and changed shortcuts are read again.
     private static readonly ConcurrentDictionary<string, AppItem> Known = new(StringComparer.OrdinalIgnoreCase);
@@ -169,6 +230,14 @@ public static class AppList
     public static bool Runs(string target, string program)
     {
         if (target == "") return false;
+        if (IsStoreId(target))
+        {
+            // The package's folder is Name_Version_Kind__Publisher, and the id starts with Name_Publisher
+            const string folder = @"\WindowsApps\";
+            var at = program.IndexOf(folder, StringComparison.OrdinalIgnoreCase);
+            var package = at < 0 ? [] : program[(at + folder.Length)..].Split('\\')[0].Split('_');
+            return package.Length == 5 && $"{package[0]}_{package[4]}".Equals(target[..target.IndexOf('!')], StringComparison.OrdinalIgnoreCase);
+        }
         if (target.Equals(program, StringComparison.OrdinalIgnoreCase)) return true;
         return System.IO.Path.GetFileName(target).Equals(System.IO.Path.GetFileName(program), StringComparison.OrdinalIgnoreCase)
             && program.StartsWith(System.IO.Path.GetDirectoryName(target) + "\\", StringComparison.OrdinalIgnoreCase);
@@ -183,7 +252,7 @@ public static class AppList
         return app.Arguments == "" || !Items.SelectMany(i => i.Items ?? [i]).Any(i => i.Arguments == "" && i.Target.Equals(app.Target, StringComparison.OrdinalIgnoreCase));
     }
 
-    /// The open windows from front to back, and the apps of those that have no shortcut in the folder.
+    /// The open windows from front to back, and the apps of those that are not in the Start menu.
     public static Task<(List<AppWindow> Windows, List<AppItem> Others)> Running()
     {
         var items = Items;
