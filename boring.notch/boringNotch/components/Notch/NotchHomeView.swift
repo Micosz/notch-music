@@ -488,6 +488,11 @@ struct NotchHomeView: View {
         }
         // simplified: use a straightforward opacity transition
         .transition(.opacity)
+        // The clock and the song take each other's place, or the page was just opened from another
+        .onChange(of: vm.pageSize, initial: true) { _, size in
+            guard !vm.isShowingQueue else { return }
+            withAnimation(Motion.glide) { vm.resize(to: size) }
+        }
     }
 
     private var shouldShowCamera: Bool {
