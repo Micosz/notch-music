@@ -15,7 +15,7 @@ import { registerCallback } from '@/providers/song-info';
 import { createBackend } from '@/utils';
 
 import { API_VERSION } from './api-version';
-import { withoutSharedNames } from './clients';
+import { isFromAnotherSite, withoutSharedNames } from './clients';
 import { registerAuth, registerControl, registerWebsocket } from './routes';
 import { JWTPayloadSchema } from './scheme';
 
@@ -95,6 +95,18 @@ export const backend = createBackend<BackendType, APIServerConfig>({
   // Custom
   init(backendCtx) {
     this.app = new Hono();
+
+    // Without a question, any web page open on this computer could take over
+    this.app.use('*', async (ctx, next) => {
+      const { authStrategy } = await backendCtx.getConfig();
+      if (
+        authStrategy === AuthStrategy.NONE &&
+        isFromAnotherSite(ctx.req.header('Host'), ctx.req.header('Origin'))
+      ) {
+        return ctx.body(null, 403);
+      }
+      return await next();
+    });
 
     this.app.use('*', cors());
 

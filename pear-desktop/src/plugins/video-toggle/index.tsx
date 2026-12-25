@@ -201,8 +201,8 @@ export default createPlugin({
       const setVideoState = (showVideo: boolean) => {
         if (this.config) {
           this.config.hideVideo = !showVideo;
+          window.mainConfig.plugins.setOptions('video-toggle', this.config);
         }
-        window.mainConfig.plugins.setOptions('video-toggle', this.config);
 
         const checkbox = document.querySelector<HTMLInputElement>(
           '.video-switch-button-checkbox',
