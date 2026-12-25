@@ -156,7 +156,6 @@ public partial class NotchWindow : Window
         if (isOther || !ReferenceEquals(_cover, _music.Cover))
         {
             var turns = isOther && _coverTitle != null;
-            if (isOther) { _likeRevision++; ShowLike(false); } // Until the player tells about this song
             (_cover, _coverTitle) = (_music.Cover, _music.Title);
             foreach (var view in new[] { SmallCover, RoomyCover, NewCover, BigCover }) view.Show(_cover, turns);
             // The closed notch makes room for a wide cover, and the names keep theirs
@@ -171,7 +170,6 @@ public partial class NotchWindow : Window
         MoveLights();
         ShowPosition();
         NoticeNewSong();
-        if (!_music.IsFromYouTubeMusic) Heart.Visibility = Visibility.Collapsed;
         UpdateHomeArtist();
     }
 
@@ -549,7 +547,6 @@ public partial class NotchWindow : Window
             do
             {
                 await Refresh();
-                if (_page == Page.Home) await ReadLike();
                 await Task.Delay(2000);
             } while (IsOpen);
         }
