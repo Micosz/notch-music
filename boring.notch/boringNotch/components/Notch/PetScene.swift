@@ -66,13 +66,20 @@ final class PetScene {
     func draw(at moment: Double, day: Int, month: Int) {
         set(day, month)
         if day != self.day || moment < outing.start {
-            (self.day, count) = (day, 0)
-            outing = plan(0, 0)
+            let isNewYear = Self.isNewYear(day, month)
+            (self.day, count) = (day, isNewYear ? Self.party : 0)
+            outing = isNewYear ? planParty(0, 0) : plan(0, 0)
         }
         while moment >= outing.done {
             count += 1
-            outing = plan(count, outing.done)
+            var next = plan(count, outing.done)
+            // On the last evening the two stay home rather than be out when the countdown calls
+            if Self.isNewYear(day + 1, month % 12 + 1) && next.done > Self.partyStart {
+                (next, count) = (planParty(outing.done, Self.midnight), Self.party)
+            }
+            outing = next
         }
+        if count == Self.party { hat = .party }
 
         time = moment
         clear()
@@ -116,6 +123,7 @@ final class PetScene {
     private func way(_ from: Double, _ to: Double) -> Double { abs(from - to) / Self.speed }
 
     private func play(_ count: Int, _ t: Double, _ length: Double) {
+        if count == Self.party { return drawParty(t) }
         if count % 2 == 0 { drawScene(month, t, t / length) } else { drawGame(game, t) }
     }
 
@@ -134,6 +142,83 @@ final class PetScene {
         plan.end = plan.begin + length
         plan.done = plan.end + max(way(plan.catTo, catHome), way(plan.dogTo, dogHome))
         return plan
+    }
+
+    // MARK: - New Year: ten seconds counted down together, then the new year among fireworks
+
+    private static let party = -1
+    private static let midnight = 86400.0, partyStart = midnight - 20, partyLength = 30.0
+
+    /// Days are counted from 1970, whatever the time zone. The system's own calendar may count other years.
+    private static func date(_ day: Int) -> DateComponents {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar.dateComponents([.year, .month, .day], from: Date(timeIntervalSince1970: Double(day) * 86400))
+    }
+
+    private static func isNewYear(_ day: Int, _ month: Int) -> Bool {
+        guard month == 1 else { return false }
+        let date = Self.date(day)
+        return date.month == 1 && date.day == 1
+    }
+
+    /// Before midnight the year has yet to turn, so the play has no end. After it, the two are already there.
+    private func planParty(_ start: Double, _ midnight: Double) -> Outing {
+        let (cat, dog) = (middle - 32, middle + 32)
+        let isEve = midnight > 0
+        let leaves = isEve ? Self.partyStart : 0
+        let end = isEve ? Double.greatestFiniteMagnitude : Self.partyLength
+        let done = isEve ? end : end + max(way(cat, catHome), way(dog, dogHome))
+        return Outing(start: start, catLeaves: leaves, dogLeaves: leaves, begin: isEve ? midnight - 10 : 0, end: end, done: done,
+                      catFrom: cat, dogFrom: dog, catTo: cat, dogTo: dog)
+    }
+
+    private static let digits = [
+        ["xxx", "x.x", "x.x", "x.x", "xxx"], [".x.", "xx.", ".x.", ".x.", "xxx"], ["xxx", "..x", "xxx", "x..", "xxx"],
+        ["xxx", "..x", "xxx", "..x", "xxx"], ["x.x", "x.x", "xxx", "..x", "..x"], ["xxx", "x..", "xxx", "..x", "xxx"],
+        ["xxx", "x..", "xxx", "x.x", "xxx"], ["xxx", "..x", ".x.", ".x.", ".x."], ["xxx", "x.x", "xxx", "x.x", "xxx"],
+        ["xxx", "x.x", "xxx", "..x", "xxx"]
+    ]
+    private static let bright: [UInt32] = [0xFFE066, 0xFF6FAE, 0x6FD8FF, 0x8BE07A]
+
+    /// Digits in the middle, each dot size pixels wide, in one colour or a different one each.
+    private func drawNumber(_ number: Int, _ y: Int, _ size: Int, _ color: Int?) {
+        let digits = String(number).compactMap(\.wholeNumberValue)
+        let left = Int(middle) - (digits.count * 4 - 1) * size / 2
+        for (i, digit) in digits.enumerated() {
+            for (row, dots) in Self.digits[digit].enumerated() {
+                for (column, dot) in dots.enumerated() where dot == "x" {
+                    block(left + (i * 4 + column) * size, y + row * size, size, size, Self.bright[(color ?? i) % 4])
+                }
+            }
+        }
+    }
+
+    private func drawParty(_ t: Double) {
+        let c = middle
+        if month == 12 {
+            let left = 10 - min(max(step(t), 0), 9), beat = rest(t, 1)
+            let up = beat < 0.4 ? sin(beat / 0.4 * 3.14) * 4 : 0
+            drawNumber(left, beat < 0.15 ? 0 : 1, 3, left)
+            cat(c - 32, 1, .stand, up: up)
+            dog(c + 32, -1, .stand, up: up)
+            return
+        }
+        for (i, place) in [-58.0, 58, -78, 78, -68, 68].enumerated() {
+            let age = rest(t + Double(i) * 0.55, 2.2)
+            if age < 0.6 {
+                box(c + place, Double(ground) - age * 22, 1, 3, white)
+            } else if age < 1.6 {
+                for spark in 0..<10 {
+                    let angle = Double(spark) * 0.628
+                    box(c + place + cos(angle) * (age - 0.6) * 11, 7 + sin(angle) * (age - 0.6) * 8, 1, 1,
+                        spark % 2 == 1 ? Self.bright[i % 4] : white)
+                }
+            }
+        }
+        drawNumber(Self.date(day).year ?? 0, 6, 2, nil)
+        cat(c - 32, 1, .stand, up: hop(t))
+        dog(c + 32, -1, .stand, up: hop(t + 0.5))
     }
 
     /// Out of the house and to where the play begins, where the first one waits for the other, or back.
