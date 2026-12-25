@@ -57,10 +57,27 @@ struct DockApp: Identifiable {
         _ = RunningApps.shared
         let recent = RecentApps.shared.apps
         DispatchQueue.global(qos: .utility).async {
-            let installed = (try? FileManager.default.contentsOfDirectory(
-                at: URL(fileURLWithPath: "/Applications"), includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []
+            let installed = ["/Applications", "/Applications/Utilities"].flatMap { (try? contents(of: URL(fileURLWithPath: $0))) ?? [] }
             for app in [finder] + saved("persistent-apps") + recent + installed.map({ DockApp(url: $0, bundleID: nil) }) { _ = app.look }
         }
+    }
+
+    /// What is in a folder. The apps of macOS and those installed for one person are kept elsewhere, and are added to `/Applications`.
+    static func contents(of folder: URL) throws -> [URL] {
+        func items(_ folder: URL) throws -> [URL] {
+            try FileManager.default.contentsOfDirectory(
+                at: folder, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey], options: .skipsHiddenFiles)
+        }
+        let path = folder.path
+        var found = try items(folder)
+        if path == "/Applications" || path.hasPrefix("/Applications/") {
+            // Safari is updated on its own, so it has a place of its own
+            for root in ["/System", "/System/Cryptexes/App/System", NSHomeDirectory()] {
+                found += (try? items(URL(fileURLWithPath: root + path))) ?? []
+            }
+        }
+        var seen = Set<String>()
+        return found.filter { seen.insert($0.lastPathComponent).inserted }
     }
 
     static let finder = DockApp(url: URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app"), bundleID: "com.apple.finder")
@@ -315,8 +332,7 @@ struct DockView: View {
     private func reload() {
         guard let folder = folders.last else { return showDock() }
         // Finder can say why a folder does not open
-        guard let items = try? FileManager.default.contentsOfDirectory(
-            at: folder, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey], options: .skipsHiddenFiles) else {
+        guard let items = try? DockApp.contents(of: folder) else {
             NSWorkspace.shared.open(folder)
             return show(folders.dropLast())
         }
