@@ -202,7 +202,7 @@
                         <ColumnDefinition />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <!-- The apps used last, newest first -->
+                    <!-- The apps opened last, newest first -->
                     <StackPanel x:Name="RecentAppsArea" VerticalAlignment="Center" Margin="0,0,18,0" Visibility="Collapsed">
                         <Button Style="{StaticResource Icon}" Content="&#xE711;" FontSize="9" Width="22" Height="20" Margin="1,0,0,0" Foreground="{StaticResource Dim}" HorizontalAlignment="Left"
                                 ToolTip="ล้างแอปล่าสุด" Click="OnClearRecentApps" />

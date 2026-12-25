@@ -2,14 +2,14 @@
 //  RecentAppsView.swift
 //  boringNotch
 //
-//  The apps used last, as small icons beside the clock or the song.
+//  The apps opened last, as small icons beside the clock or the song.
 //
 
 import AppKit
 import Combine
 import SwiftUI
 
-/// The apps the user went to last, newest first. Remembered when the notch starts again.
+/// The apps opened last, newest first. Going back to one that is open leaves the order. Remembered when the notch starts again.
 @MainActor
 final class RecentApps: ObservableObject {
     static let shared = RecentApps()
@@ -22,7 +22,7 @@ final class RecentApps: ObservableObject {
     private var changes: AnyCancellable?
 
     private init() {
-        changes = NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)
+        changes = NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)
             .compactMap { $0.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication }
             // Only those that belong in the Dock, and not the notch's own settings
             .filter { $0.activationPolicy == .regular && $0 != .current }
