@@ -17,7 +17,7 @@ public partial class NotchWindow : Window
 {
     private enum Page { Closed, NewSong, Home, Queue, Apps, Sound }
 
-    private const double RowHeight = 42, HomeHeight = 204, QueueHeight = 300;
+    private const double RowHeight = 42, PageWidth = 840, HomeHeight = 204, QueueHeight = 300;
     private static readonly CultureInfo Thai = new("th-TH");
 
     private readonly NowPlaying _music;
@@ -94,6 +94,7 @@ public partial class NotchWindow : Window
     {
         _music.Changed -= ShowMusic;
         AppList.Changed -= ShowApps;
+        RecentApps.Changed -= ShowRecentApps;
         foreach (var timer in new[] { _tick, _hover, _newSong, _drift, _railHover, _searchPause, _folderHover, _volumeHover }) timer.Stop();
         _page = Page.Closed; // Ends the polling
         base.OnClosed(e);
@@ -118,6 +119,7 @@ public partial class NotchWindow : Window
 
         // A game that comes to the front may also want to be on top of everything
         var front = Native.FrontWindow;
+        _ = RecentApps.Notice(front);
         if (front == _front || _hasMenu) return;
         _front = front;
         Native.PutOnTop(_handle);
@@ -324,7 +326,7 @@ public partial class NotchWindow : Window
 
     private (double Width, double Height) SizeNow => _page switch
     {
-        Page.Home => (720, HomeHeight), Page.Queue => (720, QueueHeight), Page.Apps => (AppsWidth, AppsHeight), Page.Sound => (720, SoundHeight),
+        Page.Home => (PageWidth, HomeHeight), Page.Queue => (PageWidth, QueueHeight), Page.Apps => (AppsWidth, AppsHeight), Page.Sound => (PageWidth, SoundHeight),
         Page.NewSong => _hasRoom ? (404 + NewCover.Extra, 64) : (360 + NewCover.Extra, 56),
         _ => !_hasRoom ? (_music.HasSong ? 64 + SmallCover.Extra : 64, 30) : _music.HasSong ? (372 + RoomyCover.Extra, 52) : (250, 38),
     };
@@ -393,6 +395,7 @@ public partial class NotchWindow : Window
             RunLight();
             ArriveAll(BigCoverPlace, TopTabs, LongDay, SongTitle, SongArtist, Track, Controls, OpenTime);
             if (Message.IsVisible) Motion.Arrive(Message, 5);
+            ArriveItems(RecentAppIcons, 1);
             ArriveItems(Covers, 4);
             _ = Poll();
         }

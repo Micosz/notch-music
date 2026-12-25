@@ -496,6 +496,8 @@ struct NotchHomeView: View {
 
     private func mainContent(showCalendar: Bool) -> some View {
         HStack(alignment: .top, spacing: (shouldShowCamera && showCalendar) ? 10 : 15) {
+            RecentAppsView()
+
             ZStack {
                 if musicManager.isPlaying || !musicManager.isPlayerIdle {
                     MusicPlayerView(albumArtNamespace: albumArtNamespace)

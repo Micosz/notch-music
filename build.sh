@@ -27,8 +27,13 @@ build_player() {
 echo "Building both apps. Logs: $work/notch.log and $work/player.log"
 build_notch > "$work/notch.log" 2>&1 & notch=$!
 (build_player) > "$work/player.log" 2>&1 & player=$!
-wait $notch || { echo "Boring Notch failed, see $work/notch.log" >&2; exit 1; }
-wait $player || { echo "YouTube Music failed, see $work/player.log" >&2; exit 1; }
+failed() {
+  echo "$1 failed, see $2" >&2
+  grep -E '(^|[^a-z])(error:|ERR)' "$2" | sort -u | head -n 20 >&2
+  exit 1
+}
+wait $notch || failed "Boring Notch" "$work/notch.log"
+wait $player || failed "YouTube Music" "$work/player.log"
 
 ditto "$work/notch/Build/Products/Release/Boring Notch.app" "$out/Boring Notch.app"
 ditto "$work/pear-desktop/pack/mac-arm64/YouTube Music.app" "$out/YouTube Music.app"

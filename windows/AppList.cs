@@ -380,6 +380,28 @@ public static class AppList
         }));
     }
 
+    /// The app a window belongs to. Null for parts of Windows that are no apps, such as the Start menu itself.
+    public static Task<AppItem?> AppOf(AppWindow window, string storeId)
+    {
+        var items = Items.SelectMany(i => i.Items ?? [i]).ToList();
+        var known = items.Find(i => storeId != "" && i.Path.Equals(Shell.Apps + storeId, StringComparison.OrdinalIgnoreCase))
+            ?? items.Find(i => i.Arguments == "" && Owns(i, window)) ?? items.Find(i => Owns(i, window));
+        var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows) + "\\";
+        if (known != null || storeId != "" || window.Program.StartsWith(windows, StringComparison.OrdinalIgnoreCase)) return Task.FromResult(known);
+        return OnOwnThread<AppItem?>(() => Programs.GetOrAdd(window.Program, ReadProgram));
+    }
+
+    /// The apps with these paths. Those that are gone are left out.
+    public static Task<List<AppItem>> At(List<string> paths)
+    {
+        var items = Items.SelectMany(i => i.Items ?? [i]).ToList();
+        AppItem? Known(string path) => items.Find(i => i.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
+        if (paths.All(p => Known(p) != null)) return Task.FromResult(paths.Select(p => Known(p)!).ToList());
+        return OnOwnThread(() => paths
+            .Select(p => Known(p) ?? (p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(p) ? Programs.GetOrAdd(p, ReadProgram) : null))
+            .OfType<AppItem>().ToList());
+    }
+
     private static AppItem ReadProgram(string program)
     {
         string? name = null;

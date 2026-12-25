@@ -100,6 +100,8 @@ internal static class Native
     [DllImport("advapi32.dll")] private static extern bool OpenProcessToken(nint process, uint access, out nint token);
     [DllImport("advapi32.dll")] private static extern bool GetTokenInformation(nint token, int kind, out int value, int size, out int length);
     [DllImport("kernel32.dll")] private static extern bool CloseHandle(nint handle);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern int GetApplicationUserModelId(nint process, ref int length, StringBuilder id);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern nint FindWindowExW(nint parent, nint after, string kind, string? title);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern bool QueryFullProcessImageNameW(nint process, uint flags, StringBuilder path, ref int size);
 
     /// The windows the taskbar would show, from front to back.
@@ -126,6 +128,43 @@ internal static class Native
             return true;
         }, 0);
         return found;
+    }
+
+    /// Whose window this is, and the app's id when it is from the Store. Null for the desktop, the notch and what is no app's.
+    public static (AppWindow Window, string StoreId)? AppOf(nint window)
+    {
+        const uint rootOwner = 3;
+        window = GetAncestor(window, rootOwner);
+        if (window == 0 || !IsWindowVisible(window) || GetWindowTextLengthW(window) == 0) return null;
+        GetWindowThreadProcessId(window, out var process);
+        var program = ProgramOf(process);
+        // Store apps share one frame, and the app itself is a window in it
+        if (System.IO.Path.GetFileName(program).Equals("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            var inside = FindWindowExW(window, 0, "Windows.UI.Core.CoreWindow", null);
+            if (inside == 0) return null;
+            GetWindowThreadProcessId(inside, out process);
+            program = ProgramOf(process);
+        }
+        if (program == "" || process == Environment.ProcessId) return null;
+        var name = new StringBuilder(64);
+        GetClassNameW(window, name, name.Capacity);
+        var isFolder = name.ToString() == "CabinetWClass";
+        // The rest of Explorer is the desktop and the taskbar
+        if (!isFolder && System.IO.Path.GetFileName(program).Equals("explorer.exe", StringComparison.OrdinalIgnoreCase)) return null;
+        return (new AppWindow(window, process, program, isFolder), StoreIdOf(process));
+    }
+
+    private static string StoreIdOf(uint process)
+    {
+        const uint limited = 0x1000;
+        var handle = OpenProcess(limited, false, process);
+        if (handle == 0) return "";
+        var id = new StringBuilder(256);
+        var length = id.Capacity;
+        var isStore = GetApplicationUserModelId(handle, ref length, id) == 0;
+        CloseHandle(handle);
+        return isStore ? id.ToString() : "";
     }
 
     /// Whether a window fills this monitor, full screen or maximized, and so has something of its own where the notch is.

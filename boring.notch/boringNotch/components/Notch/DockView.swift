@@ -55,10 +55,11 @@ struct DockApp: Identifiable {
     /// Looks the apps up ahead of time, so the first opening is smooth too.
     @MainActor static func prepare() {
         _ = RunningApps.shared
+        let recent = RecentApps.shared.apps
         DispatchQueue.global(qos: .utility).async {
             let installed = (try? FileManager.default.contentsOfDirectory(
                 at: URL(fileURLWithPath: "/Applications"), includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []
-            for app in [finder] + saved("persistent-apps") + installed.map({ DockApp(url: $0, bundleID: nil) }) { _ = app.look }
+            for app in [finder] + saved("persistent-apps") + recent + installed.map({ DockApp(url: $0, bundleID: nil) }) { _ = app.look }
         }
     }
 

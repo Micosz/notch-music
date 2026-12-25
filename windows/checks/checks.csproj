@@ -22,5 +22,6 @@
     <Compile Include="../CoverFrame.cs" />
     <Compile Include="../Motion.cs" />
     <Compile Include="../PetScene.cs" />
+    <Compile Include="../RecentApps.cs" />
   </ItemGroup>
 </Project>
