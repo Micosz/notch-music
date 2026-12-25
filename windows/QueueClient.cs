@@ -82,15 +82,6 @@ public class QueueClient
     public Task SetVolume(double level) => Send(HttpMethod.Post, "/volume", new { volume = level });
     public Task ToggleMute() => Send(HttpMethod.Post, "/toggle-mute");
 
-    public async Task<bool> IsLiked()
-    {
-        using var answer = JsonDocument.Parse(await Send(HttpMethod.Get, "/like-state"));
-        return answer.RootElement.At("state").String() == "LIKE";
-    }
-
-    /// Like a press on YouTube Music's own thumb: a second one takes the like back.
-    public Task ToggleLike() => Send(HttpMethod.Post, "/like");
-
     // /browse and /watch exist only in the player of this repository
 
     public Task Watch(string? videoId, string? playlistId, string? @params) =>
