@@ -84,19 +84,19 @@ Check(Swoop.At(window, icon, 1) is { Opacity: 0 } end && icon.Contains(end.Place
 
 Check(CoverFrame.For(1, 116, 176) == new System.Windows.Size(116, 116) && CoverFrame.For(double.NaN, 116, 176).Width == 116, "an album's cover stays square");
 Check(CoverFrame.For(16 / 9.0, 116, 176) == new System.Windows.Size(176, 99) && CoverFrame.For(9 / 16.0, 116, 176) == new System.Windows.Size(65, 116), "a video's cover keeps its shape");
-var monday = new DateTime(2025, 12, 22);
-int[] GamesOf(int week) => [.. Enumerable.Range(week * 7, 7).Select(day => PetScene.GameOn(monday.AddDays(day)))];
+const int monday = 20444; // December 22, 2025
+int[] GamesOf(int week) => [.. Enumerable.Range(week * 7, 7).Select(day => PetScene.GameOn(monday + day))];
 Check(Enumerable.Range(0, 60).All(week => GamesOf(week).Distinct().Count() == 7), "every game once a week");
 Check(!GamesOf(0).SequenceEqual(GamesOf(1)), "another order the next week");
 // The same number is in boring.notch/checks/pets
 var (pets, sum) = (new PetScene(179), 2166136261u);
 for (var month = 1; month <= 12; month++)
-    for (var i = 0; i < 30; i++)
+    for (var i = 0; i < 100; i++)
     {
-        pets.Draw(0.3 + i * 0.7, month, month % 7);
+        pets.Draw(40000.3 + i * 3.7, monday + month, month);
         foreach (var pixel in pets.Pixels) sum = unchecked((sum ^ pixel) * 16777619);
     }
-Check(sum == 955288127, "the cat and the dog look the same as on the Mac");
+Check(sum == 44876240, "the cat and the dog look the same as on the Mac");
 Console.WriteLine("ok");
 
 static void Check(bool isTrue, string what)

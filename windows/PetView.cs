@@ -12,8 +12,6 @@ public class PetView : FrameworkElement
     private readonly DispatcherTimer _frame = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(80) };
     private PetScene? _scene;
     private WriteableBitmap? _image;
-    private DateTime _day;
-    private int _game;
 
     public PetView()
     {
@@ -53,8 +51,8 @@ public class PetView : FrameworkElement
             InvalidateVisual();
         }
         var now = DateTime.Now;
-        if (now.Date != _day) (_day, _game) = (now.Date, PetScene.GameOn(now));
-        _scene!.Draw(Motion.IsOff ? 5.2 : now.TimeOfDay.TotalSeconds, now.Month, _game);
+        if (Motion.IsOff) _scene!.DrawStill(PetScene.DayOf(now), now.Month);
+        else _scene!.Draw(now.TimeOfDay.TotalSeconds, PetScene.DayOf(now), now.Month);
         _image.WritePixels(new Int32Rect(0, 0, width, PetScene.Height), _scene.Pixels, width * 4, 0);
     }
 
