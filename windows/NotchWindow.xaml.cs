@@ -50,6 +50,7 @@ public partial class NotchWindow : Window
     /// Whether no window fills the monitor, so that the closed notch may be larger and tell more.
     private bool _hasRoom;
     private bool _hadSong;
+    private bool _celebrates;
 
     private bool IsOpen => _page is Page.Home or Page.Queue or Page.Apps or Page.Sound;
 
@@ -113,12 +114,24 @@ public partial class NotchWindow : Window
         if (_page == Page.Apps) _ = LookAtApps();
         if (_page == Page.Sound) _ = ReadSounds();
         if (_page is Page.Closed or Page.NewSong) LookForRoom();
+        Celebrate(PetScene.IsPartyTime(now));
 
         // A game that comes to the front may also want to be on top of everything
         var front = Native.FrontWindow;
         if (front == _front || _hasMenu) return;
         _front = front;
         Native.PutOnTop(_handle);
+    }
+
+    /// The cat and the dog are only seen in the open notch, so it opens by itself for the New Year,
+    /// but never over a game or a film.
+    private void Celebrate(bool isTime)
+    {
+        if (isTime == _celebrates) return;
+        if (!isTime) { _celebrates = false; if (_page == Page.Home) CloseUnlessUsed(); return; }
+        if (_page != Page.Closed || !_hasRoom || Motion.IsOff) return;
+        _celebrates = true;
+        Show(Page.Home);
     }
 
     private void ShowMusic()
@@ -143,6 +156,7 @@ public partial class NotchWindow : Window
         if (isOther || !ReferenceEquals(_cover, _music.Cover))
         {
             var turns = isOther && _coverTitle != null;
+            if (isOther) { _likeRevision++; ShowLike(false); } // Until the player tells about this song
             (_cover, _coverTitle) = (_music.Cover, _music.Title);
             foreach (var view in new[] { SmallCover, RoomyCover, NewCover, BigCover }) view.Show(_cover, turns);
             // The closed notch makes room for a wide cover, and the names keep theirs
@@ -157,6 +171,7 @@ public partial class NotchWindow : Window
         MoveLights();
         ShowPosition();
         NoticeNewSong();
+        if (!_music.IsFromYouTubeMusic) Heart.Visibility = Visibility.Collapsed;
         UpdateHomeArtist();
     }
 
@@ -534,6 +549,7 @@ public partial class NotchWindow : Window
             do
             {
                 await Refresh();
+                if (_page == Page.Home) await ReadLike();
                 await Task.Delay(2000);
             } while (IsOpen);
         }
@@ -608,6 +624,36 @@ public partial class NotchWindow : Window
         {
             await _queue.Play(picked.Index);
             await Task.Delay(400); // The player needs a moment before it reports the new song
+            await Refresh();
+        }
+        catch (Exception error) { Fail(error); }
+    }
+
+    private void OnSongMenu(object sender, MouseButtonEventArgs e)
+    {
+        if (_tab != Tab.Queue || (sender as FrameworkElement)?.DataContext is not Song { IsCurrent: false } song) return;
+        e.Handled = true; // Not the notch's own menu
+        var item = new MenuItem { Header = "ลบออกจากคิว" };
+        item.Click += async (_, _) => await RemoveFromQueue(song);
+        var menu = new ContextMenu { PlacementTarget = this, Items = { item } };
+        menu.Opened += OnMenuOpened;
+        menu.Closed += OnMenuClosed;
+        menu.IsOpen = true;
+    }
+
+    private async Task RemoveFromQueue(Song song)
+    {
+        _revision++;
+        try
+        {
+            // The queue may have changed under the open menu, and the player removes by place alone
+            var now = (await _queue.GetQueue()).Find(s => s.Index == song.Index);
+            if (now is { IsCurrent: false } && now.VideoId == song.VideoId)
+            {
+                await _queue.Remove(song.Index);
+                await Task.Delay(200); // The player needs a moment before it reports the shorter queue
+            }
+            _revision++;
             await Refresh();
         }
         catch (Exception error) { Fail(error); }

@@ -57,10 +57,18 @@ public sealed class PetScene(int width)
         SetDay(day, month);
         if (day != _day || time < _outing.Start)
         {
-            (_day, _count) = (day, 0);
-            _outing = Plan(0, 0);
+            var isNewYear = IsNewYear(day, month);
+            (_day, _count) = (day, isNewYear ? Party : 0);
+            _outing = isNewYear ? PlanParty(0, 0) : Plan(0, 0);
         }
-        while (time >= _outing.Done) _outing = Plan(++_count, _outing.Done);
+        while (time >= _outing.Done)
+        {
+            var next = Plan(++_count, _outing.Done);
+            // On the last evening the two stay home rather than be out when the countdown calls
+            if (IsNewYear(day + 1, month % 12 + 1) && next.Done > PartyStart) (next, _count) = (PlanParty(_outing.Done, Midnight), Party);
+            _outing = next;
+        }
+        if (_count == Party) _hat = Hat.Party;
 
         _time = time;
         Array.Clear(Pixels);
@@ -99,6 +107,7 @@ public sealed class PetScene(int width)
 
     private void Play(int count, double t, double length)
     {
+        if (count == Party) { DrawParty(t); return; }
         if (count % 2 == 0) DrawScene(_month, t, t / length); else DrawGame(_game, t);
     }
 
@@ -116,6 +125,76 @@ public sealed class PetScene(int width)
         var begin = Math.Max(catLeaves + Way(CatHome, catFrom), dogLeaves + Way(DogHome, dogFrom));
         var end = begin + length;
         return new(start, catLeaves, dogLeaves, begin, end, end + Math.Max(Way(_catX, CatHome), Way(_dogX, DogHome)), catFrom, dogFrom, _catX, _dogX);
+    }
+
+    // ---- New Year: ten seconds counted down together, then the new year among fireworks
+
+    private const int Party = -1;
+    private const double Midnight = 86400, PartyStart = Midnight - 20, PartyLength = 30;
+
+    private static bool IsNewYear(int day, int month) => month == 1 && DateTime.UnixEpoch.AddDays(day).DayOfYear == 1;
+
+    /// While the two are out for it, from the walk to the countdown until the fireworks are over.
+    public static bool IsPartyTime(DateTime now) =>
+        now is { Month: 12, Day: 31 } ? now.TimeOfDay.TotalSeconds >= PartyStart : now is { Month: 1, Day: 1 } && now.TimeOfDay.TotalSeconds < PartyLength;
+
+    /// Before midnight the year has yet to turn, so the play has no end. After it, the two are already there.
+    private Outing PlanParty(double start, double midnight)
+    {
+        var (cat, dog) = (_middle - 32, _middle + 32);
+        var isEve = midnight > 0;
+        var leaves = isEve ? PartyStart : 0;
+        var end = isEve ? double.MaxValue : PartyLength;
+        var done = isEve ? double.MaxValue : end + Math.Max(Way(cat, CatHome), Way(dog, DogHome));
+        return new(start, leaves, leaves, isEve ? midnight - 10 : 0, end, done, cat, dog, cat, dog);
+    }
+
+    private static readonly string[][] Digits =
+    [
+        ["xxx", "x.x", "x.x", "x.x", "xxx"], [".x.", "xx.", ".x.", ".x.", "xxx"], ["xxx", "..x", "xxx", "x..", "xxx"],
+        ["xxx", "..x", "xxx", "..x", "xxx"], ["x.x", "x.x", "xxx", "..x", "..x"], ["xxx", "x..", "xxx", "..x", "xxx"],
+        ["xxx", "x..", "xxx", "x.x", "xxx"], ["xxx", "..x", ".x.", ".x.", ".x."], ["xxx", "x.x", "xxx", "x.x", "xxx"],
+        ["xxx", "x.x", "xxx", "..x", "xxx"],
+    ];
+    private static readonly uint[] Bright = [0xFFE066, 0xFF6FAE, 0x6FD8FF, 0x8BE07A];
+
+    /// Digits in the middle, each dot size pixels wide, in one colour or a different one each.
+    private void Number(int number, int y, int size, int? color)
+    {
+        var digits = $"{number}";
+        var left = _middle - (digits.Length * 4 - 1) * size / 2;
+        for (var i = 0; i < digits.Length; i++)
+            for (var row = 0; row < 5; row++)
+                for (var column = 0; column < 3; column++)
+                    if (Digits[digits[i] - '0'][row][column] == 'x')
+                        Box(left + (i * 4 + column) * size, y + row * size, size, size, Bright[(color ?? i) % 4]);
+    }
+
+    private void DrawParty(double t)
+    {
+        var c = _middle;
+        if (_month == 12)
+        {
+            var (left, beat) = (10 - Math.Clamp(Step(t), 0, 9), t % 1);
+            var up = beat < 0.4 ? Math.Sin(beat / 0.4 * 3.14) * 4 : 0;
+            Number(left, beat < 0.15 ? 0 : 1, 3, left);
+            Cat(c - 32, 1, Pose.Stand, up);
+            Dog(c + 32, -1, Pose.Stand, up);
+            return;
+        }
+        int[] places = [-58, 58, -78, 78, -68, 68];
+        for (var i = 0; i < places.Length; i++)
+        {
+            var age = (t + i * 0.55) % 2.2;
+            if (age < 0.6) Box(c + places[i], Ground - age * 22, 1, 3, White);
+            else if (age < 1.6)
+                for (var spark = 0; spark < 10; spark++)
+                    Box(c + places[i] + Math.Cos(spark * 0.628) * (age - 0.6) * 11, 7 + Math.Sin(spark * 0.628) * (age - 0.6) * 8, 1, 1,
+                        spark % 2 == 1 ? Bright[i % 4] : White);
+        }
+        Number(DateTime.UnixEpoch.AddDays(_day).Year, 6, 2, null);
+        Cat(c - 32, 1, Pose.Stand, Hop(t));
+        Dog(c + 32, -1, Pose.Stand, Hop(t + 0.5));
     }
 
     /// Out of the house and to where the play begins, where the first one waits for the other, or back.

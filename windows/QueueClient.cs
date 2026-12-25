@@ -67,6 +67,8 @@ public class QueueClient
         await Send(HttpMethod.Post, "/play");
     }
 
+    public Task Remove(int index) => Send(HttpMethod.Delete, $"/queue/{index}");
+
     public Task AddNext(string videoId) =>
         Send(HttpMethod.Post, "/queue", new { videoId, insertPosition = "INSERT_AFTER_CURRENT_VIDEO" });
 
@@ -79,6 +81,15 @@ public class QueueClient
 
     public Task SetVolume(double level) => Send(HttpMethod.Post, "/volume", new { volume = level });
     public Task ToggleMute() => Send(HttpMethod.Post, "/toggle-mute");
+
+    public async Task<bool> IsLiked()
+    {
+        using var answer = JsonDocument.Parse(await Send(HttpMethod.Get, "/like-state"));
+        return answer.RootElement.At("state").String() == "LIKE";
+    }
+
+    /// Like a press on YouTube Music's own thumb: a second one takes the like back.
+    public Task ToggleLike() => Send(HttpMethod.Post, "/like");
 
     // /browse and /watch exist only in the player of this repository
 
