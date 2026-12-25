@@ -2,17 +2,15 @@ using System.Diagnostics;
 
 namespace NotchMusic;
 
-/// The apps the user went to last, newest first. The same for the notches of all monitors.
+/// The apps the user opened last, newest first. The same for the notches of all monitors.
 public static class RecentApps
 {
     public const int Most = 6;
     private const string SavedAs = "recent-apps.json";
     private static List<string> _paths = Saved.Read(SavedAs);
     private static nint _seen;
-    /// The window in front at the last look, or 0 when that was no app's.
-    private static nint _last;
-    /// All that have been in front.
-    private static readonly HashSet<nint> Fronts = [];
+    /// A window or more of every open app. An app that comes to the front and is not among them was just opened.
+    private static List<AppWindow>? _open;
     private static bool _isLooking;
 
     public static List<AppItem> Items { get; private set; } = [];
@@ -35,18 +33,19 @@ public static class RecentApps
     /// Told again and again which window is in front, as a new one may not say yet whose it is.
     public static async Task Notice(nint front)
     {
-        if (front == 0 || _isLooking || AppList.Items.Count == 0) return;
-        if (front == _seen) { _last = front; return; }
+        if (_isLooking || AppList.Items.Count == 0) return;
         _isLooking = true;
         try
         {
-            if (Native.AppOf(front) is not { } window) { _last = 0; return; }
-            // Windows brings the one behind forward when an app is closed or folded away. The user did not go to it.
-            // One that is new did not come from behind: a launcher may fold itself away for the game it starts
-            var isLeftOver = _last != 0 && Native.IsAway(_last) && Fronts.Contains(front);
-            _seen = _last = front;
-            Fronts.Add(front);
-            if (isLeftOver) return;
+            _open ??= Native.AppWindows();
+            ForgetClosed(_open);
+            if (front == _seen) return;
+            _seen = 0;
+            if (Native.AppOf(front) is not { } window) return;
+            _seen = front;
+            // Going back to an app that is open leaves the order, also when it only came forward as another one closed
+            if (_open.Any(w => IsSame(w, window.Window))) return;
+            _open.Add(window.Window);
             var app = await AppList.AppOf(window.Window, window.StoreId);
             if (app == null || app.Path.Equals(_paths.FirstOrDefault(), StringComparison.OrdinalIgnoreCase)) return;
             _paths = Add(_paths, app.Path);
@@ -55,6 +54,19 @@ public static class RecentApps
         }
         catch (Exception e) { Debug.WriteLine(e); }
         finally { _isLooking = false; }
+    }
+
+    private static bool IsSame(AppWindow a, AppWindow b) => a.Program.Equals(b.Program, StringComparison.OrdinalIgnoreCase);
+
+    /// An app without a window counts as closed, also when it goes on in the tray.
+    private static void ForgetClosed(List<AppWindow> open)
+    {
+        foreach (var gone in open.Where(w => !Native.IsShown(w.Handle)).ToList())
+        {
+            open.Remove(gone);
+            // It may have another window that was not in front yet
+            if (!open.Any(w => IsSame(w, gone)) && Native.AppWindows().Find(w => IsSame(w, gone)) is { } other) open.Add(other);
+        }
     }
 
     private static async Task Show()

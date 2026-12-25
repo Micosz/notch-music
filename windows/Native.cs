@@ -233,8 +233,8 @@ internal static class Native
 
     public static bool IsFolded(nint window) => IsIconic(window);
 
-    /// Whether a window was closed, hidden, such as to the tray, or folded.
-    public static bool IsAway(nint window) => !IsWindowVisible(window) || IsIconic(window);
+    /// Not when it was closed, or hidden to the tray. A folded one still is.
+    public static bool IsShown(nint window) => IsWindowVisible(window);
 
     /// Down to the taskbar. The window in front goes last, so that the keyboard goes on to another app and not to the next of these.
     public static void Fold(IEnumerable<nint> frontToBack)
