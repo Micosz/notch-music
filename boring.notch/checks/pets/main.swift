@@ -11,8 +11,8 @@ precondition((20444..<20451).map(PetScene.game) != (20451..<20458).map(PetScene.
 let scene = PetScene(width: 179)
 var sum: UInt32 = 2_166_136_261
 for month in 1...12 {
-    for moment in stride(from: 0.3, to: 21, by: 0.7) {
-        scene.draw(at: moment, month: month, game: month % 7)
+    for moment in 0..<30 {
+        scene.draw(at: 0.3 + Double(moment) * 0.7, month: month, game: month % 7)
         precondition(scene.pixels.contains { $0 != 0 })
         for pixel in scene.pixels { sum = (sum ^ pixel) &* 16_777_619 }
     }
