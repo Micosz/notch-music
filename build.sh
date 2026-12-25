@@ -29,7 +29,7 @@ build_notch > "$work/notch.log" 2>&1 & notch=$!
 (build_player) > "$work/player.log" 2>&1 & player=$!
 failed() {
   echo "$1 failed, see $2" >&2
-  grep -i 'error' "$2" | sort -u | head -n 20 >&2
+  grep -E '(^|[^a-z])(error:|ERR)' "$2" | sort -u | head -n 20 >&2
   exit 1
 }
 wait $notch || failed "Boring Notch" "$work/notch.log"
