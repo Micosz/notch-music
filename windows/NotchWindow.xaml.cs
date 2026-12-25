@@ -17,7 +17,7 @@ public partial class NotchWindow : Window
 {
     private enum Page { Closed, NewSong, Home, Queue, Apps, Sound }
 
-    private const double RowHeight = 42, HomeHeight = 176;
+    private const double RowHeight = 42, HomeHeight = 176, QueueHeight = 300;
     private static readonly CultureInfo Thai = new("th-TH");
 
     private readonly NowPlaying _music;
@@ -45,6 +45,8 @@ public partial class NotchWindow : Window
     private readonly DispatcherTimer _drift = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(40) };
     private double _driftTime;
     private bool _isDragging;
+    /// Whether the room the list had below the song still counts as the notch.
+    private bool _holdsBelow;
     /// Whether no window fills the monitor, so that the closed notch may be larger and tell more.
     private bool _hasRoom;
     private bool _hadSong;
@@ -143,6 +145,9 @@ public partial class NotchWindow : Window
             var turns = isOther && _coverTitle != null;
             (_cover, _coverTitle) = (_music.Cover, _music.Title);
             foreach (var view in new[] { SmallCover, RoomyCover, NewCover, BigCover }) view.Show(_cover, turns);
+            // The closed notch makes room for a wide cover, and the names keep theirs
+            (RoomySong.Width, NewSong.Width) = (372 + RoomyCover.Extra, 360 + NewCover.Extra);
+            if (!IsOpen) Resize(Motion.Close);
         }
 
         ClosedSong.Visibility = RoomySong.Visibility = hasSong ? Visibility.Visible : Visibility.Collapsed;
@@ -152,6 +157,7 @@ public partial class NotchWindow : Window
         MoveLights();
         ShowPosition();
         NoticeNewSong();
+        UpdateHomeArtist();
     }
 
     private void NoticeNewSong()
@@ -260,6 +266,7 @@ public partial class NotchWindow : Window
     private void OnLeave(object sender, MouseEventArgs e)
     {
         LeanOut(1);
+        HoldBelow(false);
         After(_page == Page.Home ? 300 : 700, CloseUnlessUsed);
     }
 
@@ -274,20 +281,38 @@ public partial class NotchWindow : Window
     private void OnCoversLeave(object sender, MouseEventArgs e) { if (_page == Page.Home && HitArea.IsMouseOver) _hover.Stop(); }
 
     private void OnListEnter(object sender, MouseEventArgs e) => _hover.Stop();
-    private void OnListLeave(object sender, MouseEventArgs e)
+    private void OnListLeave(object sender, MouseEventArgs e) => LeaveList();
+
+    /// Back to the song once the pointer is no longer on the list.
+    private void LeaveList()
     {
-        if (_page == Page.Queue && HitArea.IsMouseOver) After(250, () =>
+        if (_page == Page.Queue && HitArea.IsMouseOver && !PageArea.IsMouseOver) After(250, () =>
         {
-            // Home is lower. Shrinking away from the pointer would close the notch, so the queue stays then
-            if (!PageArea.IsMouseOver && !_isTyping && Mouse.GetPosition(HitArea).Y < HomeHeight) Show(Page.Home);
+            if (_page != Page.Queue || PageArea.IsMouseOver || _isTyping || _hasMenu) return;
+            // Home ends higher up. Shrinking away from the pointer would close the notch, so what was below still counts until it moves on
+            var isBelow = Mouse.GetPosition(HitArea).Y >= HomeHeight;
+            Show(Page.Home);
+            HoldBelow(isBelow);
         });
+    }
+
+    private void HoldBelow(bool holds)
+    {
+        if (holds == _holdsBelow) return;
+        _holdsBelow = holds;
+        Reshape();
+    }
+
+    private void OnMove(object sender, MouseEventArgs e)
+    {
+        if (_holdsBelow && e.GetPosition(HitArea).Y < HomeHeight) HoldBelow(false);
     }
 
     private (double Width, double Height) SizeNow => _page switch
     {
-        Page.Home => (720, HomeHeight), Page.Queue => (720, 300), Page.Apps => (AppsWidth, AppsHeight), Page.Sound => (720, SoundHeight),
-        Page.NewSong => _hasRoom ? (404, 64) : (360, 56),
-        _ => !_hasRoom ? (64, 30) : _music.HasSong ? (372, 52) : (250, 38),
+        Page.Home => (720, HomeHeight), Page.Queue => (720, QueueHeight), Page.Apps => (AppsWidth, AppsHeight), Page.Sound => (720, SoundHeight),
+        Page.NewSong => _hasRoom ? (404 + NewCover.Extra, 64) : (360 + NewCover.Extra, 56),
+        _ => !_hasRoom ? (_music.HasSong ? 64 + SmallCover.Extra : 64, 30) : _music.HasSong ? (372 + RoomyCover.Extra, 52) : (250, 38),
     };
 
     private void Resize(Spring spring)
@@ -317,9 +342,10 @@ public partial class NotchWindow : Window
         Motion.Fade(Aurora, IsOpen ? 1 : _page == Page.Closed && _hasRoom && _music.HasSong ? 0.7 : 0, IsOpen ? 700 : 200);
     }
 
-    private void Show(Page page)
+    private void Show(Page page, Tab? startTab = null)
     {
         if (page == _page) return;
+        HoldBelow(false);
         if (page == Page.Closed) _hasRoom = !Native.IsFilled(_monitor);
         var (wasOpen, wasApps) = (IsOpen, _page == Page.Apps);
         _page = page;
@@ -341,7 +367,7 @@ public partial class NotchWindow : Window
             Motion.To(TopMark, TranslateTransform.XProperty, page switch { Page.Apps => 42, Page.Sound => 84, _ => 0 }, Motion.Glide);
         }
         // Each visit starts at the queue. This also gives the keyboard back
-        ShowTab(Tab.Queue, drifts: false);
+        if (startTab == null) ShowTab(Tab.Queue, drifts: false);
         if (page == Page.Home) _ = ReadVolume();
         if (page == Page.Sound) EnterSound();
         MoveLights();
@@ -357,9 +383,12 @@ public partial class NotchWindow : Window
             _ = Poll();
         }
         if (page != Page.Queue) return;
-        var current = ScrollToCurrent();
-        for (var i = Math.Max(0, current - 5); i < Math.Min(_songs.Count, current + 6); i++)
-            if (Rows.ItemContainerGenerator.ContainerFromIndex(i) is UIElement row) Motion.Arrive(row, Math.Abs(i - current));
+        if (startTab == null)
+        {
+            var current = ScrollToCurrent();
+            for (var i = Math.Max(0, current - 5); i < Math.Min(_songs.Count, current + 6); i++)
+                if (Rows.ItemContainerGenerator.ContainerFromIndex(i) is UIElement row) Motion.Arrive(row, Math.Abs(i - current));
+        }
         ArriveAll(Rail);
     }
 
@@ -417,9 +446,9 @@ public partial class NotchWindow : Window
     {
         var (width, height, part) = (Island.ActualWidth, Island.ActualHeight, Math.Clamp((double)GetValue(AttachedProperty), 0, 1));
         if (width <= 0 || height <= 0) return;
-        HitArea.Padding = new Thickness(0, 6 * (1 - part), 0, 0);
+        HitArea.Padding = new Thickness(0, 6 * (1 - part), 0, _holdsBelow ? Math.Max(0, QueueHeight - height) : 0);
         // Reaches the screen's edge above the capsule. The open notch is only where it can be seen
-        HitArea.Background = part > 0.5 ? null : Barely;
+        HitArea.Background = part > 0.5 && !_holdsBelow ? null : Barely;
         var drop = DropNow(width, height);
         var shape = NotchShape.Draw(width, height, part, drop);
         foreach (var path in new[] { Back, Edge, LightGlow, LightCore }) path.Data = shape;
@@ -491,7 +520,7 @@ public partial class NotchWindow : Window
     private async Task Poll(bool isAsked = false)
     {
         if (_isPolling) return;
-        if (!QueueClient.IsPlayerRunning) { Side.Visibility = Visibility.Collapsed; return; }
+        if (!QueueClient.IsPlayerRunning) { Side.Visibility = Visibility.Collapsed; UpdateHomeArtist(); return; }
         Side.Visibility = Visibility.Visible;
         if (!_queue.WasConnected && !isAsked)
         {
@@ -536,6 +565,7 @@ public partial class NotchWindow : Window
         }
         Message.Visibility = Visibility.Collapsed;
         Covers.Visibility = Visibility.Visible;
+        UpdateHomeArtist();
     }
 
     private void ShowQueueSong(List<Song> songs)
@@ -555,7 +585,7 @@ public partial class NotchWindow : Window
 
         async Task ShowCover()
         {
-            var cover = await CoverArt.Load(song.Cover, (int)QueueCover.Width * 2);
+            var cover = await CoverArt.Load(song.Cover, (int)QueueCover.Side * 2);
             if (ReferenceEquals(song, _queueSong)) QueueCover.Show(cover, turns);
         }
     }
@@ -597,5 +627,6 @@ public partial class NotchWindow : Window
         ConnectButton.Visibility = button == null ? Visibility.Collapsed : Visibility.Visible;
         Covers.Visibility = Visibility.Collapsed;
         Message.Visibility = Visibility.Visible;
+        UpdateHomeArtist();
     }
 }

@@ -18,6 +18,7 @@
     <Compile Include="../Mixer.cs" />
     <Compile Include="../DockBar.cs" />
     <Compile Include="../Swoop.cs" />
+    <Compile Include="../CoverFrame.cs" />
     <Compile Include="../Motion.cs" />
   </ItemGroup>
 </Project>

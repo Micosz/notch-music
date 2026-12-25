@@ -1,0 +1,51 @@
+name: แจ้งปัญหา
+description: บางอย่างไม่ทำงาน หรือทำงานไม่เหมือนที่คาดไว้
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        issue นี้ทุกคนเห็นได้ **อย่าใส่ token, cookie, รหัสผ่าน หรือข้อมูลบัญชี** และดูในรูปกับ log ก่อนแนบด้วย
+  - type: dropdown
+    id: app
+    attributes:
+      label: แอปไหน
+      options:
+        - Boring Notch (Mac)
+        - Notch Music (Windows)
+        - YouTube Music
+        - การติดตั้ง
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: เกิดอะไรขึ้น และทำซ้ำยังไง
+      description: ไล่ทีละขั้นว่ากดอะไรแล้วเจออะไร แนบรูปได้
+      placeholder: |
+        1. เปิด ...
+        2. กด ...
+        3. เจอ ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: คาดหวังอะไร
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: รุ่นของ notch-music
+      description: ดูจากหน้า Releases ที่โหลดมา ถ้า build เอง ให้ใส่เลข commit
+      placeholder: v1.2.0
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: รุ่นของ macOS หรือ Windows
+      placeholder: macOS 26.1 หรือ Windows 11 25H2
+    validations:
+      required: true

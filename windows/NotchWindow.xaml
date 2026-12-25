@@ -108,7 +108,7 @@
     <!-- Reaches the screen's edge above the capsule, so a pointer thrown to the top still lands on it -->
     <Border x:Name="HitArea" Background="#01000000" Padding="0,6,0,0"
             HorizontalAlignment="Center" VerticalAlignment="Top"
-            MouseEnter="OnEnter" MouseLeave="OnLeave">
+            MouseEnter="OnEnter" MouseLeave="OnLeave" MouseMove="OnMove">
         <Border.ContextMenu>
             <ContextMenu Opened="OnMenuOpened" Closed="OnMenuClosed">
                 <MenuItem Header="ปิด Notch Music" Click="OnQuit" />
@@ -136,7 +136,7 @@
             <!-- Closed: only the cover and the bars, or the time when there is no song -->
             <Grid x:Name="Capsule">
                 <StackPanel x:Name="ClosedSong" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <local:CoverView x:Name="SmallCover" Width="20" Height="20" Corner="6" Margin="0,0,8,0" />
+                    <local:CoverView x:Name="SmallCover" Side="20" Wide="36" Corner="6" Margin="0,0,8,0" />
                     <local:Bars x:Name="CapsuleBars" />
                 </StackPanel>
                 <local:RollingText x:Name="ClosedTime" TextElement.FontWeight="SemiBold" TextElement.FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -145,7 +145,7 @@
             <!-- Closed, with no window filling the screen: room for the song's name and how far it is -->
             <Grid x:Name="Roomy" Opacity="0" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <DockPanel x:Name="RoomySong" Width="372" Height="52">
-                    <local:CoverView x:Name="RoomyCover" Width="36" Height="36" Corner="10" Margin="9,0,12,0" />
+                    <local:CoverView x:Name="RoomyCover" Side="36" Wide="64" Corner="10" Margin="9,0,12,0" />
                     <StackPanel DockPanel.Dock="Right" Margin="16,0,18,0" VerticalAlignment="Center">
                         <local:RollingText x:Name="RoomyTime" TextElement.FontWeight="SemiBold" TextElement.FontSize="14" HorizontalAlignment="Right" />
                         <local:Bars x:Name="RoomyBars" HorizontalAlignment="Right" Margin="0,3,0,0" />
@@ -171,7 +171,7 @@
 
             <!-- A new song: the capsule grows for a moment to name it -->
             <DockPanel x:Name="NewSong" Width="360" Height="56" Opacity="0" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center">
-                <local:CoverView x:Name="NewCover" Width="40" Height="40" Corner="12" Margin="10,0,12,0" />
+                <local:CoverView x:Name="NewCover" Side="40" Wide="71" Corner="12" Margin="10,0,12,0" />
                 <local:Bars x:Name="NewBars" DockPanel.Dock="Right" Margin="12,0,20,0" />
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock x:Name="NewTitle" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
@@ -197,14 +197,30 @@
 
                 <Grid x:Name="Home" Width="676" Margin="0,38,0,0" Height="124" VerticalAlignment="Top">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="124" />
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <Grid x:Name="BigCoverPlace" HorizontalAlignment="Left"><local:CoverView x:Name="BigCover" Width="116" Height="116" Corner="18" Leans="True" /></Grid>
-                    <StackPanel Grid.Column="1" Margin="12,0,22,0" VerticalAlignment="Center">
+                    <Grid x:Name="BigCoverPlace" VerticalAlignment="Center"><local:CoverView x:Name="BigCover" Side="116" Wide="176" Corner="18" Leans="True" /></Grid>
+                    <StackPanel Grid.Column="1" Margin="20,0,22,0" VerticalAlignment="Center">
                         <local:SlidingText x:Name="SongTitle" TextElement.FontSize="16" TextElement.FontWeight="SemiBold" />
-                        <local:SlidingText x:Name="SongArtist" TextElement.Foreground="{StaticResource Dim}" TextElement.FontSize="13" Margin="0,2,0,6" />
+                        <local:SlidingText x:Name="SongArtist" TextElement.Foreground="{StaticResource Dim}" TextElement.FontSize="13" Margin="0,2,0,6"
+                                           HorizontalAlignment="Left" Background="#01FFFFFF" MouseLeftButtonUp="OnHomeArtist">
+                            <local:SlidingText.Resources>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=local:SlidingText}}" Value="True" />
+                                                <Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=local:SlidingText}}" Value="Link" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="TextDecorations" Value="Underline" />
+                                            <Setter Property="Foreground" Value="White" />
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </local:SlidingText.Resources>
+                        </local:SlidingText>
                         <Grid x:Name="Track" Height="16" Background="#01FFFFFF" Cursor="Hand" MouseEnter="OnTrackEnter" MouseLeave="OnTrackLeave"
                               MouseLeftButtonDown="OnTrackDown" MouseMove="OnTrackMove" MouseLeftButtonUp="OnTrackUp">
                             <Grid Height="4" RenderTransformOrigin="0.5,0.5">
@@ -282,7 +298,7 @@
                     </Grid.ColumnDefinitions>
                     <!-- The queue's own song: Home may be showing another app's -->
                     <StackPanel x:Name="QueueSong" VerticalAlignment="Center" HorizontalAlignment="Left" Width="144">
-                        <local:CoverView x:Name="QueueCover" Width="144" Height="144" Corner="22" Leans="True" />
+                        <local:CoverView x:Name="QueueCover" Side="144" Wide="144" Corner="22" Leans="True" />
                         <local:SlidingText x:Name="QueueTitle" TextElement.FontWeight="SemiBold" TextAt="Center" Margin="0,10,0,0" />
                     </StackPanel>
                     <Grid x:Name="PageArea" Grid.Column="1" Background="#01FFFFFF" MouseEnter="OnListEnter" MouseLeave="OnListLeave">
@@ -356,7 +372,8 @@
                                     </DockPanel>
                                 </Border>
                                 <Grid>
-                                    <StackPanel x:Name="RecentPanel">
+                                    <!-- Before the results, whose list takes the clicks even when it is empty -->
+                                    <StackPanel x:Name="RecentPanel" Panel.ZIndex="1">
                                         <DockPanel Margin="10,0,4,2">
                                             <Button DockPanel.Dock="Right" Style="{StaticResource Pill}" Content="ล้าง" FontSize="11" Click="OnClearRecents" />
                                             <TextBlock Text="ค้นหาล่าสุด" Foreground="{StaticResource Dim}" FontSize="11" VerticalAlignment="Center" />

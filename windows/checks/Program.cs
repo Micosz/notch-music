@@ -15,6 +15,13 @@ Check(songs.Count == 2, "unreadable items are dropped");
 Check(songs[0] == new Song(0, "First", "A & B", "3:21", "big", false, true), "a full song is read");
 Check(songs[1] == new Song(2, "Third", "", "", null, true, false), "a wrapped song keeps the player's index");
 Check(Song.ParseQueue([]).Count == 0 && Song.ParseQueue("{}"u8.ToArray()).Count == 0, "no queue is an empty list");
+var current = new Song(0, "Song", "Band", "3:00", null, true, false, "v1", "UC1");
+Check(Song.ArtistOf([current], "Song", "Other") == new Artist("UC1", "Other", null), "matches current song by title and keeps shown artist");
+Check(Song.ArtistOf([current], "Different", "Band") == new Artist("UC1", "Band", null), "matches current song by artist");
+Check(Song.ArtistOf([current], "Song", "") == new Artist("UC1", "Band", null), "falls back to queue artist when shown artist is empty");
+Check(Song.ArtistOf([current with { ArtistId = null }], "Song", "Band") == null, "needs an artist page id");
+Check(Song.ArtistOf([current], "Other", "Someone") == null, "ignores a queue song that does not match");
+Check(Song.ArtistOf([current with { IsCurrent = false }], "Song", "Band") == null, "needs a current song in the queue");
 var page = System.Text.Json.JsonDocument.Parse("""
 {"contents":[
   {"musicCardShelfRenderer":{"title":{"runs":[{"text":"Someone","navigationEndpoint":{"browseEndpoint":{"browseId":"UC1"}}}]}}},
@@ -74,6 +81,9 @@ Check(Enumerable.Range(1, 99).All(n => Enumerable.Range(0, n).All(i => Math.Abs(
 var (window, icon) = (new System.Windows.Rect(100, 200, 900, 600), new System.Windows.Rect(1500, 40, 50, 50));
 Check(Swoop.At(window, icon, 0) == (window, 1), "a window sets out from where it is");
 Check(Swoop.At(window, icon, 1) is { Opacity: 0 } end && icon.Contains(end.Place), "and ends within its icon");
+
+Check(CoverFrame.For(1, 116, 176) == new System.Windows.Size(116, 116) && CoverFrame.For(double.NaN, 116, 176).Width == 116, "an album's cover stays square");
+Check(CoverFrame.For(16 / 9.0, 116, 176) == new System.Windows.Size(176, 99) && CoverFrame.For(9 / 16.0, 116, 176) == new System.Windows.Size(65, 116), "a video's cover keeps its shape");
 Console.WriteLine("ok");
 
 static void Check(bool isTrue, string what)
