@@ -22,7 +22,7 @@ public partial class NotchWindow
     private readonly DispatcherTimer _folderHover = new();
     private AppItem? _folderTarget;
 
-    private int AppCount => AppList.Items.Count + _others.Count;
+    private int AppCount => AppList.Items.Count + _others.Count + 1;
     private double AppsWidth => Math.Clamp(DockGrid.For(AppCount, AppsBar.Room).Width + 60, NotchShape.Strip, ActualWidth - 40);
     private double BarHeight => Math.Max(126, DockGrid.For(AppCount, AppsBar.Room).Height + 60);
     private double AppsHeight => BelowTabs + BarHeight + (_folder == null ? 0 : FolderBar.Height);
@@ -62,10 +62,12 @@ public partial class NotchWindow
 
     private void OnAppMoved(AppItem moved, List<AppItem> apps)
     {
+        apps.Remove(AppList.Adder);
+        if (moved == AppList.Adder) { ShowApps(); return; } // Back to the end
         // An open app put among those that stay wants to stay too
         var isKept = _others.Contains(moved) && apps.SkipWhile(a => a != moved).Skip(1).Any(a => !_others.Contains(a));
         AppList.SaveOrder(apps.Where(a => !_others.Contains(a) || (isKept && a == moved)).Select(a => a.Path));
-        if (isKept) AppList.Keep(moved.Path, true);
+        if (isKept) _ = AppList.Keep(moved.Path, true);
     }
 
     private void ShowApps()
@@ -73,7 +75,7 @@ public partial class NotchWindow
         // One that was just kept is in both until the open apps are looked at again
         _others.RemoveAll(o => AppList.IsKept(o.Path) && AppList.Items.Any(i => i.Path.Equals(o.Path, StringComparison.OrdinalIgnoreCase)));
         AppsBar.Height = BarHeight;
-        AppsBar.Show([.. AppList.Items, .. _others], IsRunning);
+        AppsBar.Show([.. AppList.Items, .. _others, AppList.Adder], IsRunning);
         if (_folder != null) OpenFolder(AppList.Items.Find(i => i.Path == _folder.Path), isUpdate: true);
         if (_page != Page.Apps) return;
         Motion.To(Island, WidthProperty, AppsWidth, Motion.Close);
@@ -119,9 +121,45 @@ public partial class NotchWindow
 
     private void PickApp(AppItem app, bool folds)
     {
+        if (app == AppList.Adder) { Dispatcher.InvokeAsync(AddByHand); return; }
         if (app.Items == null) { OpenApp(app, folds); return; }
         _folderHover.Stop();
         OpenFolder(app == _folder ? null : app);
+    }
+
+    private static bool _isAdding;
+
+    /// Lets the user choose a program that is in no Start menu, which then stays in the row.
+    private async Task AddByHand()
+    {
+        if (_isAdding) return;
+        _isAdding = true;
+        try
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "เลือกโปรแกรมที่จะเพิ่มใน notch", Filter = "โปรแกรมและ shortcut|*.exe;*.lnk;*.url;*.bat;*.cmd",
+                // The shortcut itself, as it may start the program in a way of its own
+                DereferenceLinks = false,
+            };
+            Show(Page.Closed); // It would lie over the dialog
+            Native.TakeKeyboard(_handle); // Or Windows opens the dialog behind the other windows
+            bool isChosen;
+            try { isChosen = dialog.ShowDialog() == true; }
+            finally { Native.GiveKeyboardBack(_handle); }
+            if (!isChosen) return;
+            if (AppList.Find(dialog.FileName) == null) await AppList.Keep(dialog.FileName, true);
+            Show(Page.Apps);
+            if (AppList.Find(dialog.FileName) is { } added)
+            {
+                if (AppList.Items.Find(i => i.Items?.Contains(added) == true) is { } folder) OpenFolder(folder);
+                AppsBar.Bounce(added, 3);
+                FolderBar.Bounce(added, 3);
+            }
+            if (!HitArea.IsMouseOver) After(3500, CloseUnlessUsed);
+        }
+        catch (Exception e) { Debug.WriteLine(e); }
+        finally { _isAdding = false; }
     }
 
     private void PointAt(AppItem? app)
@@ -221,6 +259,7 @@ public partial class NotchWindow
 
     private void ShowMenu(AppItem app)
     {
+        if (app == AppList.Adder) return;
         var menu = new ContextMenu { PlacementTarget = this };
         void Add(string text, Action action)
         {
@@ -237,8 +276,8 @@ public partial class NotchWindow
             // Explorer is also the desktop and the taskbar
             if (!open[0].IsFolder) Add("บังคับปิด", () => Quit(open));
         }
-        if (_others.Contains(app)) Add("เก็บไว้ในแถบ", () => AppList.Keep(app.Path, true));
-        if (AppList.IsOnlyKept(app.Path)) Add("เอาออกจากแถบ", () => AppList.Keep(app.Path, false));
+        if (_others.Contains(app)) Add("เก็บไว้ในแถบ", () => _ = AppList.Keep(app.Path, true));
+        if (AppList.IsOnlyKept(app.Path)) Add("เอาออกจากแถบ", () => _ = AppList.Keep(app.Path, false));
         if (menu.Items.Count == 0) return;
         menu.Opened += OnMenuOpened;
         menu.Closed += OnMenuClosed;

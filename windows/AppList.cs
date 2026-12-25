@@ -71,11 +71,28 @@ public static class AppList
     /// Whether taking a kept app out of the bar changes anything. Some have their place there anyway.
     public static bool IsOnlyKept(string path) => IsKept(path) && !string.Equals(System.IO.Path.GetDirectoryName(path), Common, StringComparison.OrdinalIgnoreCase);
 
-    public static void Keep(string path, bool isKept)
+    public static Task Keep(string path, bool isKept)
     {
         Kept = [.. Kept.Where(k => !k.Equals(path, StringComparison.OrdinalIgnoreCase)), .. isKept ? new[] { path } : []];
         Saved.Write("kept-apps.json", Kept);
-        _ = Refresh();
+        return Refresh();
+    }
+
+    /// The last icon of the row, which adds a program by hand.
+    public static readonly AppItem Adder = new("\\add", "เพิ่มแอปเอง", Draw(canvas =>
+    {
+        Plate(canvas);
+        var pen = new Pen(Brushes.White, 7) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        canvas.DrawLine(pen, new Point(60, 42), new Point(60, 78));
+        canvas.DrawLine(pen, new Point(42, 60), new Point(78, 60));
+    }));
+
+    /// The app that a file opens, when the row or a folder has it already.
+    public static AppItem? Find(string file)
+    {
+        var (target, arguments) = file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ? Shell.ReadLink(file) : (file, "");
+        return Items.SelectMany(i => i.Items ?? [i]).FirstOrDefault(i => i.Path.Equals(file, StringComparison.OrdinalIgnoreCase)
+            || (target != "" && i.Target.Equals(target, StringComparison.OrdinalIgnoreCase) && i.Arguments == arguments));
     }
 
     // ---- The user's own order
