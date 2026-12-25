@@ -157,6 +157,7 @@ public partial class NotchWindow : Window
         MoveLights();
         ShowPosition();
         NoticeNewSong();
+        UpdateHomeArtist();
     }
 
     private void NoticeNewSong()
@@ -341,7 +342,7 @@ public partial class NotchWindow : Window
         Motion.Fade(Aurora, IsOpen ? 1 : _page == Page.Closed && _hasRoom && _music.HasSong ? 0.7 : 0, IsOpen ? 700 : 200);
     }
 
-    private void Show(Page page)
+    private void Show(Page page, Tab? startTab = null)
     {
         if (page == _page) return;
         HoldBelow(false);
@@ -366,7 +367,7 @@ public partial class NotchWindow : Window
             Motion.To(TopMark, TranslateTransform.XProperty, page switch { Page.Apps => 42, Page.Sound => 84, _ => 0 }, Motion.Glide);
         }
         // Each visit starts at the queue. This also gives the keyboard back
-        ShowTab(Tab.Queue, drifts: false);
+        if (startTab == null) ShowTab(Tab.Queue, drifts: false);
         if (page == Page.Home) _ = ReadVolume();
         if (page == Page.Sound) EnterSound();
         MoveLights();
@@ -382,9 +383,12 @@ public partial class NotchWindow : Window
             _ = Poll();
         }
         if (page != Page.Queue) return;
-        var current = ScrollToCurrent();
-        for (var i = Math.Max(0, current - 5); i < Math.Min(_songs.Count, current + 6); i++)
-            if (Rows.ItemContainerGenerator.ContainerFromIndex(i) is UIElement row) Motion.Arrive(row, Math.Abs(i - current));
+        if (startTab == null)
+        {
+            var current = ScrollToCurrent();
+            for (var i = Math.Max(0, current - 5); i < Math.Min(_songs.Count, current + 6); i++)
+                if (Rows.ItemContainerGenerator.ContainerFromIndex(i) is UIElement row) Motion.Arrive(row, Math.Abs(i - current));
+        }
         ArriveAll(Rail);
     }
 
@@ -516,7 +520,7 @@ public partial class NotchWindow : Window
     private async Task Poll(bool isAsked = false)
     {
         if (_isPolling) return;
-        if (!QueueClient.IsPlayerRunning) { Side.Visibility = Visibility.Collapsed; return; }
+        if (!QueueClient.IsPlayerRunning) { Side.Visibility = Visibility.Collapsed; UpdateHomeArtist(); return; }
         Side.Visibility = Visibility.Visible;
         if (!_queue.WasConnected && !isAsked)
         {
@@ -561,6 +565,7 @@ public partial class NotchWindow : Window
         }
         Message.Visibility = Visibility.Collapsed;
         Covers.Visibility = Visibility.Visible;
+        UpdateHomeArtist();
     }
 
     private void ShowQueueSong(List<Song> songs)
@@ -622,5 +627,6 @@ public partial class NotchWindow : Window
         ConnectButton.Visibility = button == null ? Visibility.Collapsed : Visibility.Visible;
         Covers.Visibility = Visibility.Collapsed;
         Message.Visibility = Visibility.Visible;
+        UpdateHomeArtist();
     }
 }

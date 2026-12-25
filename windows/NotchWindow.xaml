@@ -204,7 +204,23 @@
                     <Grid x:Name="BigCoverPlace" VerticalAlignment="Center"><local:CoverView x:Name="BigCover" Side="116" Wide="176" Corner="18" Leans="True" /></Grid>
                     <StackPanel Grid.Column="1" Margin="20,0,22,0" VerticalAlignment="Center">
                         <local:SlidingText x:Name="SongTitle" TextElement.FontSize="16" TextElement.FontWeight="SemiBold" />
-                        <local:SlidingText x:Name="SongArtist" TextElement.Foreground="{StaticResource Dim}" TextElement.FontSize="13" Margin="0,2,0,6" />
+                        <local:SlidingText x:Name="SongArtist" TextElement.Foreground="{StaticResource Dim}" TextElement.FontSize="13" Margin="0,2,0,6"
+                                           HorizontalAlignment="Left" Background="#01FFFFFF" MouseLeftButtonUp="OnHomeArtist">
+                            <local:SlidingText.Resources>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=local:SlidingText}}" Value="True" />
+                                                <Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=local:SlidingText}}" Value="Link" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="TextDecorations" Value="Underline" />
+                                            <Setter Property="Foreground" Value="White" />
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </local:SlidingText.Resources>
+                        </local:SlidingText>
                         <Grid x:Name="Track" Height="16" Background="#01FFFFFF" Cursor="Hand" MouseEnter="OnTrackEnter" MouseLeave="OnTrackLeave"
                               MouseLeftButtonDown="OnTrackDown" MouseMove="OnTrackMove" MouseLeftButtonUp="OnTrackUp">
                             <Grid Height="4" RenderTransformOrigin="0.5,0.5">

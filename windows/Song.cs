@@ -31,4 +31,13 @@ public record Song(int Index, string Title, string Artist, string Length, string
         for (var i = 0; i < current; i++) songs[i] = songs[i] with { IsPlayed = true };
         return songs;
     }
+
+    /// The artist of the song that plays in Home, if the queue knows their page.
+    public static Artist? ArtistOf(IEnumerable<Song> queue, string title, string artist)
+    {
+        var current = queue.FirstOrDefault(s => s.IsCurrent);
+        if (current is not { ArtistId: { } id }) return null;
+        if (current.Title != title && current.Artist != artist) return null;
+        return new Artist(id, artist != "" ? artist : current.Artist, null);
+    }
 }

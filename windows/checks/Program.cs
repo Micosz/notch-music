@@ -15,6 +15,13 @@ Check(songs.Count == 2, "unreadable items are dropped");
 Check(songs[0] == new Song(0, "First", "A & B", "3:21", "big", false, true), "a full song is read");
 Check(songs[1] == new Song(2, "Third", "", "", null, true, false), "a wrapped song keeps the player's index");
 Check(Song.ParseQueue([]).Count == 0 && Song.ParseQueue("{}"u8.ToArray()).Count == 0, "no queue is an empty list");
+var current = new Song(0, "Song", "Band", "3:00", null, true, false, "v1", "UC1");
+Check(Song.ArtistOf([current], "Song", "Other") == new Artist("UC1", "Other", null), "matches current song by title and keeps shown artist");
+Check(Song.ArtistOf([current], "Different", "Band") == new Artist("UC1", "Band", null), "matches current song by artist");
+Check(Song.ArtistOf([current], "Song", "") == new Artist("UC1", "Band", null), "falls back to queue artist when shown artist is empty");
+Check(Song.ArtistOf([current with { ArtistId = null }], "Song", "Band") == null, "needs an artist page id");
+Check(Song.ArtistOf([current], "Other", "Someone") == null, "ignores a queue song that does not match");
+Check(Song.ArtistOf([current with { IsCurrent = false }], "Song", "Band") == null, "needs a current song in the queue");
 var page = System.Text.Json.JsonDocument.Parse("""
 {"contents":[
   {"musicCardShelfRenderer":{"title":{"runs":[{"text":"Someone","navigationEndpoint":{"browseEndpoint":{"browseId":"UC1"}}}]}}},
