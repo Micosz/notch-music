@@ -243,6 +243,9 @@
                         <Grid x:Name="Controls">
                             <TextBlock x:Name="Elapsed" Foreground="{StaticResource Faint}" FontSize="11" />
                             <TextBlock x:Name="Total" Foreground="{StaticResource Faint}" FontSize="11" HorizontalAlignment="Right" />
+                            <!-- As far from its side as the speaker is from the other -->
+                            <Button x:Name="Heart" Style="{StaticResource Icon}" Content="&#xEB51;" FontSize="14" Width="32" Height="32" Margin="34,0,0,0" HorizontalAlignment="Left"
+                                    ToolTip="ถูกใจ" Visibility="Collapsed" Click="OnHeart" />
                             <StackPanel x:Name="Buttons" Orientation="Horizontal" HorizontalAlignment="Center">
                                 <Button Style="{StaticResource Icon}" Content="&#xF8AC;" ToolTip="เพลงก่อนหน้า" Click="OnPrevious" />
                                 <Button x:Name="PlayButton" Style="{StaticResource Icon}" Content="&#xF5B0;" FontSize="22" ToolTip="เล่น / หยุด" Click="OnToggle" />
