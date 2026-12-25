@@ -25,6 +25,7 @@ final class RecentApps: ObservableObject {
     private var fronts: Set<pid_t> = []
 
     private init() {
+        if let front { fronts.insert(front.processIdentifier) }
         changes = NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)
             .compactMap { $0.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication }
             .receive(on: DispatchQueue.main)
