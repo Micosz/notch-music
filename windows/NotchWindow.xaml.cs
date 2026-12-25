@@ -17,7 +17,7 @@ public partial class NotchWindow : Window
 {
     private enum Page { Closed, NewSong, Home, Queue, Apps, Sound }
 
-    private const double RowHeight = 42, HomeHeight = 176, QueueHeight = 300;
+    private const double RowHeight = 42, HomeHeight = 204, QueueHeight = 300;
     private static readonly CultureInfo Thai = new("th-TH");
 
     private readonly NowPlaying _music;
@@ -206,6 +206,7 @@ public partial class NotchWindow : Window
         NewBars.Moves = plays && _page == Page.NewSong;
         RowBars.Moves = plays && _page == Page.Queue;
         _drift.IsEnabled = plays && IsOpen;
+        Pets.Moves = _page == Page.Home;
     }
 
     /// The same paths as the Mac's aurora, each light with its own pace.

@@ -1,0 +1,476 @@
+import Foundation
+
+/// The cat and the dog, drawn pixel by pixel. The date decides everything: the month gives the scene,
+/// the day one of seven games. Windows draws the same in PetScene.cs; the checks compare the two.
+final class PetScene {
+    static let height = 18
+    private let ground = height - 1
+
+    private enum Pose { case stand, walk, run, sit, paw, sleep }
+    private enum Hat { case party, flower, glasses, straw, coat, witch, santa }
+    private static let hats: [Hat?] =
+        [.party, .flower, .glasses, .flower, .straw, nil, .coat, nil, nil, .witch, nil, .santa]
+
+    private let white: UInt32 = 0xFFFFFF, pink: UInt32 = 0xFF6FAE, red: UInt32 = 0xE8323C, orange: UInt32 = 0xFF8A1F
+    private let grass: UInt32 = 0x4E9D4A, wood: UInt32 = 0xA0703C, slate: UInt32 = 0x5A6488
+
+    let width: Int
+    /// 0xAARRGGBB, row by row. Clear where nothing is drawn.
+    private(set) var pixels: [UInt32]
+    private let middle: Double
+    private var time = 0.0
+    private var hat: Hat?
+
+    init(width: Int) {
+        self.width = width
+        pixels = Array(repeating: 0, count: width * Self.height)
+        middle = Double(width / 2)
+    }
+
+    /// The seven games in this week's order, a different one each day. Days are counted from 1970.
+    static func game(onDay day: Int) -> Int {
+        let week = (day + 3) / 7
+        let order = (0..<7).map { (game: $0, chance: chance(Double(week * 7 + $0))) }.sorted { $0.chance < $1.chance }
+        return order[(day + 3) % 7].game
+    }
+
+    /// Eight seconds of the month's scene, eight of the day's game, then out at the sides and back in.
+    func draw(at moment: Double, month: Int, game: Int) {
+        for index in pixels.indices { pixels[index] = 0 }
+        let way = Double(width) / 2 - 20
+        let walk = way / 30
+        time = moment.truncatingRemainder(dividingBy: walk * 2 + 16)
+        hat = Self.hats[month - 1]
+        drawBack(month, time + 30)
+        if time < 8 {
+            drawScene(month, time)
+        } else if time < 16 {
+            drawGame(game, time - 8)
+        } else {
+            let since = time - 16
+            let leaves = since < walk
+            let part = leaves ? since / walk : (since - walk) / walk
+            let away = 34 + way * (leaves ? part : 1 - part)
+            cat(middle - away, leaves ? -1 : 1, .walk)
+            dog(middle + away, leaves ? 1 : -1, .walk)
+        }
+    }
+
+    // MARK: - Drawing
+
+    private static func chance(_ seed: Double) -> Double {
+        let value = sin(seed * 127.1) * 43758.5
+        return value - value.rounded(.down)
+    }
+
+    private func chance(_ seed: Int) -> Double { Self.chance(Double(seed)) }
+    private func round(_ value: Double) -> Int { Int((value + 0.5).rounded(.down)) }
+    private func step(_ value: Double) -> Int { Int(value.rounded(.down)) }
+    private func rest(_ value: Double, _ divisor: Double) -> Double { value.truncatingRemainder(dividingBy: divisor) }
+    private func hop(_ time: Double, speed: Double = 5, height: Double = 3) -> Double { max(0, sin(time * speed)) * height }
+
+    private func box(_ x: Double, _ y: Double, _ w: Int, _ h: Int, _ color: UInt32) {
+        let (left, top) = (round(x), round(y))
+        let (rows, columns) = (max(0, top)..<max(0, top, min(Self.height, top + h)), max(0, left)..<max(0, left, min(width, left + w)))
+        for row in rows { for column in columns { pixels[row * width + column] = 0xFF00_0000 | color } }
+    }
+
+    /// A box as wide as the strip.
+    private func floor(_ color: UInt32, y: Int? = nil, height: Int = 1) { box(0, Double(y ?? ground), width, height, color) }
+
+    private func picture(_ x: Double, _ y: Double, _ rows: [String], _ colors: [Character: UInt32]) {
+        for (row, line) in rows.enumerated() {
+            for (column, key) in line.enumerated() {
+                if let color = colors[key] { box(x + Double(column), y + Double(row), 1, 1, color) }
+            }
+        }
+    }
+
+    private func ball(_ x: Double, _ y: Double, _ radius: Int, _ color: UInt32, _ shade: UInt32? = nil) {
+        let size = Double(radius)
+        for row in -radius...radius {
+            let half = round((size * size + size * 0.8 - Double(row * row)).squareRoot())
+            box(x - Double(half), y + Double(row), half * 2 + 1, 1, Double(row) > size * 0.35 ? shade ?? color : color)
+        }
+    }
+
+    private func fall(_ t: Double, _ count: Int, _ speed: Double, _ colors: [UInt32], _ sway: Double, _ w: Int = 1, _ h: Int = 1) {
+        for i in 0..<amount(count) {
+            let y = rest(chance(i) * Double(Self.height) * 3 + t * speed * (0.7 + chance(i + 9) * 0.6), Double(Self.height + 4)) - 3
+            let x = rest(chance(i + 50) * Double(width) + sin(t * 1.5 + Double(i)) * sway + Double(width), Double(width))
+            box(x, y, w, h, colors[i % colors.count])
+        }
+    }
+
+    /// As many on every width as there are on 185 pixels.
+    private func amount(_ count: Int) -> Int { Int((Double(count * width) / 185).rounded(.up)) }
+
+    // MARK: - The two of them
+
+    private func cat(_ x: Double, _ direction: Int, _ pose: Pose, up: Double = 0) { pet(true, x, direction, pose, up) }
+    private func dog(_ x: Double, _ direction: Int, _ pose: Pose, up: Double = 0) { pet(false, x, direction, pose, up) }
+
+    /// One long flat block with legs. x is the middle, direction the way it faces.
+    private func pet(_ isCat: Bool, _ x: Double, _ direction: Int, _ pose: Pose, _ up: Double) {
+        let frame = step((time + (isCat ? 0 : 0.4)) * 8)
+        let (middle, bottom) = (round(x), ground - round(up))
+        func part(_ left: Int, _ top: Int, _ w: Int, _ h: Int, _ color: UInt32) {
+            box(Double(direction > 0 ? middle + left : middle - left - w), Double(bottom + top), w, h, color)
+        }
+
+        let coat: UInt32 = isCat ? 0xF4A04E : 0xF6EAD8, patch: UInt32 = isCat ? 0xD5762C : 0xA8683C, dark: UInt32 = 0x1C1418
+        let lies = pose == .sleep, sits = pose == .sit || pose == .paw, goes = pose == .walk || pose == .run
+        let isOdd = frame % 2 == 1
+        let bob = lies ? (frame % 12 < 6 ? 2 : 1) : goes && isOdd ? -1 : 0
+        let tail = bob + (sits ? 2 : 0)
+        let wags = frame % 4 < 2
+
+        if lies {
+            part(-10, isCat ? -2 : -3, isCat ? 3 : 2, 2, patch)
+        } else if isCat {
+            part(-10, -7 + tail, 2, 2, coat)
+            part(wags ? -11 : -12, -10 + tail, 2, 3, patch)
+        } else {
+            part(-10, (wags ? -10 : -8) + tail, 2, 3, patch)
+        }
+
+        if sits {
+            part(-8, -6, 8, 6, coat)
+            part(-4, -7, 4, 6, coat)
+            part(-1, -8, 9, 6, coat)
+        } else {
+            part(-8, -8 + bob, 16, lies ? 8 - bob : 6, coat)
+        }
+        let back = sits ? 2 : bob
+        if isCat {
+            part(-6, -8 + back, 1, 3, patch)
+            part(-3, -8 + back, 1, 3, patch)
+        } else {
+            part(-7, -8 + back, 5, 3, patch)
+        }
+
+        if !lies {
+            let legs = sits ? [2, 5] : [-8, -5, 2, 5]
+            for (index, leg) in legs.enumerated() {
+                let steps = goes && (frame + index) % 2 == 1
+                part(leg + (goes ? (steps ? 1 : -1) : 0), -2 + bob, 2, (steps ? 1 : 2) - bob, coat)
+            }
+        }
+        if pose == .paw { part(8, frame % 4 < 2 ? -6 : -4, 3, 2, coat) }
+
+        let head = sits ? 0 : bob
+        if isCat {
+            part(0, -10 + head, 2, 2, coat)
+            part(6, -10 + head, 2, 2, coat)
+        } else {
+            part(0, -9 + head, 2, goes && isOdd ? 4 : 5, patch)
+            part(6, -9 + head, 2, 2, patch)
+            part(8, -6 + head, 2, 3, coat)
+            part(9, -6 + head, 1, 1, dark)
+            part(-1, -8 + head, 1, 6, 0xE8453C)
+        }
+        let blinks = lies || frame % 28 == 0
+        for eye in [2, 6] { part(eye, (blinks ? -5 : -6) + head, 1, blinks ? 1 : 2, dark) }
+
+        guard !lies, let hat else { return }
+        func wear(_ left: Int, _ top: Int, _ w: Int, _ h: Int, _ color: UInt32) { part(left, top + head, w, h, color) }
+        switch hat {
+        case .party:
+            wear(3, -10, 3, 2, isCat ? 0xFF4F9A : 0x46C8FF)
+            wear(4, -12, 1, 2, 0xFFE066)
+        case .flower:
+            wear(3, -10, 3, 2, pink)
+            wear(4, -10, 1, 1, 0xFFE066)
+        case .glasses:
+            wear(1, -6, 8, 1, 0x5F66D6)
+            wear(2, -6, 2, 2, 0x2B2F77)
+            wear(6, -6, 2, 2, 0x2B2F77)
+        case .straw:
+            wear(-1, -9, 11, 1, 0xE9C46A)
+            wear(2, -11, 5, 2, 0xE9C46A)
+            wear(2, -10, 5, 1, 0xE8453C)
+        case .coat:
+            wear(-8, -8, 9, 4, isCat ? 0xFFD23F : 0x4FB6FF)
+            wear(0, -9, 8, 2, isCat ? 0xFFD23F : 0x4FB6FF)
+        case .witch:
+            wear(0, -9, 9, 1, 0x8D5BD6)
+            wear(2, -10, 5, 1, 0xFF9A2E)
+            wear(2, -12, 3, 2, 0x6D3FB8)
+        case .santa:
+            wear(1, -9, 7, 1, white)
+            wear(2, -11, 5, 2, red)
+            wear(0, -11, 2, 2, white)
+            wear(-2, -8, 2, 6, isCat ? 0x39B36B : red)
+        }
+    }
+
+    // MARK: - The twelve months
+
+    /// What is there all the time, behind the two.
+    private func drawBack(_ month: Int, _ t: Double) {
+        let ground = Double(ground), wide = Double(width), high = Double(Self.height)
+        switch month {
+        case 1: fall(t, 14, 7, [0xFFE066, 0xFF4F9A, 0x46C8FF, 0x7BE08A], 2)
+        case 2: fall(t, 16, 6, [0xFFB3CD, 0xFF86AD], 5, 2)
+        case 3:
+            ball(wide - 16, 7, 3, 0xFFD23F)
+            for i in 0..<8 {
+                let angle = Double(i) * 0.785 + Double(step(t * 3)) * 0.39
+                box(wide - 16 + cos(angle) * 6, 7 + sin(angle) * 6, 1, 1, 0xFFB02E)
+            }
+            floor(0xE8C07A)
+        case 4: fall(t, 8, 16, [0x8FE3FF], 0, 1, 2)
+        case 5: floor(0x5AA552)
+        case 6:
+            for i in 0..<amount(30) {
+                let x = rest(chance(i + 50) * wide - rest(t * 7, wide) + wide, wide)
+                box(x, rest(chance(i) * 40 + t * 46, high + 6) - 4, 1, 3, 0x6FB4DC)
+            }
+        case 7: fall(t, 16, 40, [0x6FB4DC], 0, 1, 2)
+        case 8:
+            for (i, color) in ([0xFF5D5D, 0xFFB02E, 0xFFE066, 0x6FDC7A, 0x5AB4FF] as [UInt32]).enumerated() {
+                let radius = Double(60 - i)
+                for part in 0..<120 {
+                    let y = ground + 44 - sin(Double(part) * 0.0262) * radius
+                    if y >= 0 && y < ground { box(middle + cos(Double(part) * 0.0262) * radius * 1.25, y, 2, 1, color) }
+                }
+            }
+            floor(grass)
+        case 9:
+            floor(grass)
+            let petals: [UInt32] = [0xFF86AD, 0xFFE066, 0xB98CFF]
+            for place in stride(from: 5, to: width, by: 17) {
+                let (x, sway) = (Double(place), Double(step(t * 2 + Double(place)) % 2))
+                box(x, ground - 4, 1, 4, grass)
+                box(x - 1 + sway, ground - 5, 3, 1, petals[place % 3])
+                box(x + sway, ground - 6, 1, 3, petals[place % 3])
+            }
+        case 10:
+            for i in 0..<Int((wide / 90).rounded(.up)) {
+                let x = rest(Double(i * 90) + t * 13, wide + 16) - 8
+                let (y, wing) = (3 + sin(t * 3 + Double(i)) * 2, step(t * 6) % 2 == 1 ? -1.0 : 1)
+                box(x - 1, y, 3, 2, 0x9A7BD0)
+                box(x - 5, y + wing, 4, 1, 0x9A7BD0)
+                box(x + 2, y + wing, 4, 1, 0x9A7BD0)
+            }
+        case 11:
+            for i in 0..<amount(6) {
+                let x = rest(Double(i * 31 + 12) + sin(t + Double(i)) * 3, wide)
+                let y = high - rest(chance(i) * 40 + t * 3, high + 8)
+                box(x, y, 4, 4, 0xFFB347)
+                box(x + 1, y + 1, 2, 2, 0xFFF0B0)
+                box(x + 1, y + 4, 2, 1, 0xE0702A)
+            }
+            floor(0x2F6EA8, y: self.ground - 1, height: 2)
+            for x in stride(from: 0, to: width, by: 9) { box(Double(x + step(t * 3) % 9), ground - 1, 3, 1, 0x7FC0EE) }
+        default:
+            fall(t, 30, 6, [white, 0xCFE6FF], 3)
+            floor(0xEAF4FF)
+        }
+    }
+
+    private func drawScene(_ month: Int, _ t: Double) {
+        let c = middle, ground = Double(ground)
+        switch month {
+        case 1: // Fireworks
+            let sparks: [UInt32] = [0xFFE066, pink, 0x6FD8FF]
+            for i in 0..<3 {
+                let since = t + Double(i) * 0.9
+                let (age, round, x) = (rest(since, 2.7), step(since / 2.7), c + Double(i - 1) * 14)
+                if age < 0.7 {
+                    box(x, ground - age * 22, 1, 3, white)
+                } else if age < 1.7 {
+                    for spark in 0..<10 {
+                        let (angle, far) = (Double(spark) * 0.628, (age - 0.7) * 11)
+                        box(x + cos(angle) * far, 8 + sin(angle) * far * 0.7, 1, 1, spark % 2 == 1 ? sparks[(i + round) % 3] : white)
+                    }
+                }
+            }
+            cat(c - 34, 1, .stand, up: hop(t))
+            dog(c + 34, -1, .stand, up: hop(t + 0.5))
+        case 2: // Side by side, with hearts
+            let near = min(1, t / 1.5)
+            cat(c - 34 + near * 21, 1, near < 1 ? .walk : .sit)
+            dog(c + 34 - near * 20, -1, near < 1 ? .walk : .sit)
+            guard near == 1 else { return }
+            for i in 0..<3 {
+                let rise = rest(t * 0.6 + Double(i) / 3, 1)
+                picture(c - 1 + sin(rise * 6 + Double(i)) * 5, ground - 11 - rise * 7, ["x.x", "xxx", ".x."], ["x": i % 2 == 1 ? 0xFF9FC0 : 0xFF4F7B])
+            }
+        case 3: // A beach ball
+            let turn = rest(t, 2)
+            let part = turn < 1 ? turn : 2 - turn
+            let (x, y) = (c - 24 + part * 48, ground - 6 - sin(part * 3.14) * 7)
+            cat(c - 36, 1, .stand, up: part < 0.12 ? 3 : 0)
+            dog(c + 36, -1, .stand, up: part > 0.88 ? 3 : 0)
+            ball(x, y, 2, white)
+            box(x - 1, y - 2, 1, 5, 0xFF4F5E)
+            box(x + 1, y - 1, 1, 3, 0x46A8FF)
+        case 4: // Songkran
+            let isCats = step(t / 2) % 2 == 0
+            let (side, since) = (isCats ? 1.0 : -1, rest(t, 2))
+            cat(c - 30, 1, .stand, up: isCats ? 0 : hop(t, speed: 12))
+            dog(c + 30, -1, .stand, up: isCats ? hop(t, speed: 12) : 0)
+            for isLeft in [true, false] {
+                let (x, y) = (isLeft ? c - 17 : c + 17, ground - 5)
+                box(isLeft ? x - 2 : x - 4, y, 6, 2, isLeft ? 0xFF5D8F : 0x7BE04F)
+                box(x - 1, y - 2, 3, 2, 0xFFE066)
+                box(isLeft ? x - 1 : x, y + 2, 2, 2, 0xFFB02E)
+            }
+            for i in 0..<9 where since > 0.2 {
+                let part = rest(since * 1.6 + Double(i) / 9, 1)
+                box(c - side * 12 + side * part * 32, ground - 5 - sin(part * 3.1) * 4, 2, 1, i % 2 == 1 ? 0x8FE3FF : 0xDFF7FF)
+            }
+            for i in 0..<6 where since > 0.5 {
+                let drop = i + step(t * 8)
+                box(c + side * 26 + chance(drop) * 12 - 6, ground - chance(drop + 7) * 12, 1, 2, 0xBFF0FF)
+            }
+        case 5: // One ice cream
+            let eaten = step(t)
+            cat(c - 15, 1, step(t * 2) % 2 == 1 ? .paw : .sit)
+            dog(c + 16, -1, step(t * 2 + 1) % 2 == 1 ? .paw : .sit)
+            for row in 0..<5 {
+                box(c - 2 + Double(row / 2), ground - 5 + Double(row), 5 - row / 2 * 2, 1, row % 2 == 1 ? 0xD99A52 : 0xF0BD78)
+            }
+            if eaten < 6 { ball(c, ground - 7, eaten > 3 ? 1 : 2, 0xFFB3D1, 0xFF8FBB) }
+            if eaten < 4 { ball(c, ground - 10, eaten > 1 ? 1 : 2, 0xFFF1C9, 0xFFE19A) }
+            if eaten < 2 { box(c, ground - 14, 2, 2, red) }
+            if eaten < 6 { box(c + 3, ground - 6 + rest(t, 1.2) * 5, 1, 1, 0xFF8FBB) }
+        case 6: // Under one umbrella
+            let (x, way) = (c + sin(t * 0.78) * 16, cos(t * 0.78) > 0 ? 1 : -1)
+            box(x - 20, 5, 42, self.ground - 5, 0)
+            cat(x - Double(10 * way), way, .walk)
+            dog(x + Double(11 * way), way, .walk)
+            box(x, 3, 1, self.ground - 7, 0xE9D6B8)
+            for (row, cloth) in [(-7.0, 14), (-14, 28), (-20, 41)].enumerated() {
+                box(x + cloth.0, Double(1 + row), cloth.1, 1, 0xFF4F5E)
+                box(x - 4, Double(1 + row), 8, 1, 0xFFD9DC)
+            }
+            for i in 0..<5 { box(x - 20 + Double(i * 10), 1 - rest(t * 3 + Double(i) * 0.7, 1) * 2, 1, 1, 0xBFE6FF) }
+        case 7: // A puddle and a paper boat
+            box(c - 22, ground - 1, 45, 2, 0x3B8FC4)
+            box(c - 16, ground - 1, 9, 1, 0xA7DCFF)
+            picture(c + sin(t) * 5 - 3, ground - 5 + Double(step(t * 3) % 2), ["...w...", "..www..", "wwwwwww", ".ggggg."], ["w": white, "g": 0xCFD8E6])
+            for isCat in [true, false] {
+                let (x, since) = (isCat ? c - 24 : c + 24, rest(t + (isCat ? 0 : 1), 2))
+                pet(isCat, x, isCat ? 1 : -1, .stand, since < 1 ? sin(since * 3.14) * 5 : 0)
+                guard since > 1 && since < 1.5 else { continue }
+                for i in 0..<8 {
+                    box(x + (Double(i) - 3.5) * (since - 1) * 12, ground - sin((since - 1) * 6.2) * Double(4 + i % 3 * 2), 1, 2, 0x8FD8FF)
+                }
+            }
+        case 8: // A frog
+            let part = min(1, rest(t, 1.6) / 0.7)
+            let side = step(t / 1.6) % 2 == 1 ? -1.0 : 1
+            let up = sin(part * 3.14) * 8
+            picture(c - side * 8 + side * 16 * part - 2, ground - 4 - up, ["wk.wk", "ggggg", "grrrg", "g...g"],
+                    ["g": 0x6FDC5A, "k": 0x111111, "w": white, "r": 0xD6FFB8])
+            cat(c - 30, 1, .paw)
+            dog(c + 30, -1, up > 4 ? .stand : .sit, up: up > 4 ? 2 : 0)
+        case 9: // After a butterfly
+            let (x, y, way) = (c + sin(t * 1.3) * 30, 4 + sin(t * 4) * 2, cos(t * 1.3) > 0 ? 1 : -1)
+            let isWide = step(t * 8) % 2 == 1
+            cat(x - Double(20 * way), way, .run, up: hop(t, speed: 4, height: 5))
+            dog(x - Double(46 * way), way, .run, up: hop(t + 1, speed: 4))
+            box(x, y, 1, 4, white)
+            let wing = isWide ? 3 : 1
+            for left in [x - Double(wing), x + 1] {
+                box(left, y - 1, wing, 3, 0x7FD0FF)
+                box(isWide && left < x ? left + 1 : left, y + 2, isWide ? 2 : 1, 2, 0xFF9AD0)
+            }
+        case 10: // A pumpkin that jumps
+            let since = rest(t, 3)
+            let up = since > 1.5 && since < 2.2 ? sin((since - 1.5) * 4.5) * 4 : 0
+            let glow: UInt32 = step(t * 6) % 3 != 0 ? 0xFFE066 : 0xFFB02E
+            let y = ground - 8 - up
+            box(c - 5, y + 1, 11, 6, orange)
+            box(c - 4, y, 9, 8, orange)
+            box(c - 2, y, 1, 8, 0xD9660C)
+            box(c + 2, y, 1, 8, 0xD9660C)
+            box(c, y - 2, 1, 2, 0x5AA552)
+            box(c - 3, y + 2, 2, 2, glow)
+            box(c + 2, y + 2, 2, 2, glow)
+            box(c - 3, y + 5, 7, 1, glow)
+            cat(c - 24, 1, .paw)
+            dog(c + 25 + up, -1, up != 0 ? .run : .sit, up: up * 0.6)
+        case 11: // Loy Krathong
+            cat(c - 32, 1, t < 2 ? .paw : .sit, up: 2)
+            dog(c + 33, -1, .sit, up: 2)
+            picture(c - 17 + t * 3.2, ground - 6 - Double(step(t * 2) % 2),
+                    ["....y....", "....w....", ".p.pwp.p.", "pppppppppp", "ggggggggg", ".ggggggg."],
+                    ["y": 0xFFE066, "w": white, "p": 0xFF86C0, "g": 0x4FAE4A])
+        default: // A snowman
+            let snow: UInt32 = 0xF4F9FF, shade: UInt32 = 0xBCD6F2
+            let (low, belly, top) = (min(1, t / 1.6), min(1, (t - 1.6) / 1.3), min(1, (t - 2.9) / 1.1))
+            let isDone = t > 4.6
+            ball(c - (1 - low) * 12, ground - 3 + (1 - low) * 2, round(1 + low * 2), snow, shade)
+            if belly > 0 { ball(c, ground - 8 - (1 - belly) * 4, round(1 + belly), snow, shade) }
+            if top > 0 { ball(c, ground - 12 - (1 - top) * 3, 1, snow) }
+            if t > 4 {
+                box(c - 1, ground - 12, 1, 1, 0x111111)
+                box(c + 1, ground - 12, 1, 1, 0x111111)
+                box(c + 2, ground - 11, 2, 1, orange)
+                box(c - 2, ground - 10, 5, 1, red)
+                box(c, ground - 7, 1, 1, 0x334455)
+                box(c, ground - 4, 1, 1, 0x334455)
+            }
+            if isDone {
+                box(c - 2, ground - 14, 5, 1, slate)
+                box(c - 1, ground - 16, 3, 2, slate)
+                box(c - 6, ground - 9, 4, 1, wood)
+                box(c + 3, ground - 9, 4, 1, wood)
+            }
+            cat(c - 22 - (1 - low) * 12, 1, isDone ? .stand : low < 1 ? .walk : .paw, up: isDone ? hop(t) : 0)
+            dog(c + 23, -1, isDone ? .stand : .paw, up: isDone ? hop(t + 0.6) : 0)
+        }
+    }
+
+    // MARK: - The seven games
+
+    private func drawGame(_ game: Int, _ t: Double) {
+        let c = middle, ground = Double(ground)
+        switch game {
+        case 0: // Tag
+            let (x, way) = (c + sin(t * 1.57) * 44, cos(t * 1.57) > 0 ? 1 : -1)
+            cat(x + Double(14 * way), way, .run)
+            dog(x - Double(16 * way), way, .run)
+        case 1: // Leapfrog
+            let (part, side) = (rest(t, 2) / 2, step(t / 2) % 2 == 1 ? -1 : 1)
+            let jumps = part > 0.2 && part < 0.8
+            dog(c, 1, .sleep)
+            cat(c - Double(side * 28) + Double(side * 56) * part, side, jumps ? .run : .walk, up: jumps ? sin((part - 0.2) * 5.2) * 8 : 0)
+        case 2: // A nap
+            dog(c + 11, -1, .sleep)
+            cat(c - 11, 1, .sleep)
+            for i in 0..<2 {
+                let rise = rest(t * 0.5 + Double(i) / 2, 1)
+                picture(c + 3 + rise * 8, ground - 8 - rise * 9, ["xxxx", "..x.", ".x..", "xxxx"], ["x": 0xA9C8FF])
+            }
+        case 3: // A ball of yarn
+            let (swing, odd) = (sin(t * 1.57), Double(step(t * 8) % 2))
+            let x = c + swing * 18
+            box(c - 24, ground, round(x - c + 24), 1, pink)
+            cat(c - 34, 1, swing < -0.6 ? .paw : .sit)
+            dog(c + 34, -1, swing > 0.6 ? .paw : .sit)
+            ball(x, ground - 2, 2, pink)
+            box(x - 1, ground - 3 + odd, 3, 1, 0xFFB3D6)
+            box(x - 1 + odd, ground - 4, 1, 3, 0xFFB3D6)
+        case 4: // A dance
+            let (sway, way) = (step(t * 2) % 2 == 1 ? 2.0 : -2, step(t) % 2 == 1 ? 1 : -1)
+            cat(c - 14 + sway, way, .stand, up: hop(t, speed: 6.28, height: 2))
+            dog(c + 14 - sway, -way, .stand, up: hop(t + 0.5, speed: 6.28, height: 2))
+            for (i, color) in ([pink, 0xFFD23F, 0x6FD8FF, 0x8BE07A] as [UInt32]).enumerated() {
+                let rise = rest(t * 0.5 + Double(i) / 4, 1)
+                picture(c - 38 + Double(i * 24) + sin(rise * 6) * 2, ground - 10 - rise * 8, [".xx", ".x.", ".x.", "xx."], ["x": color])
+            }
+        case 5: // A ride
+            let (x, way) = (c + sin(t * 0.785) * 36, cos(t * 0.785) > 0 ? 1 : -1)
+            dog(x, way, .walk)
+            cat(x - Double(6 * way), -way, .sleep, up: Double(8 + step(t * 8) % 2))
+        default: // After its own tail
+            let (way, watches) = (step(t * 5) % 2 == 1 ? 1 : -1, rest(t, 4) <= 2.6)
+            dog(c + 18 + Double(way), way, .run, up: hop(t, speed: 8, height: 2))
+            cat(c - 22, 1, watches ? .sit : .stand, up: watches ? 0 : hop(t, speed: 9, height: 4))
+        }
+    }
+}

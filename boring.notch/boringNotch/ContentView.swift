@@ -61,6 +61,17 @@ struct ContentView: View {
         vm.notchState == .open ? max(0, (vm.notchSize.width - notchHeadWidth) / 2) : 0
     }
 
+    /// The queue and the apps need the whole notch.
+    private var showsPets: Bool { coordinator.currentView != .dock && !vm.isShowingQueue }
+
+    /// Without a camera there is an empty middle, and the two play there while the notch is closed.
+    @ViewBuilder
+    private var petsInGap: some View {
+        if (screen?.safeAreaInsets.top ?? 0) == 0 && vm.effectiveClosedNotchHeight >= CGFloat(PetScene.height) && !coordinator.expandingView.show {
+            PetView(pixelSize: 1).padding(.bottom, max(0, (vm.effectiveClosedNotchHeight - CGFloat(PetScene.height)) / 2))
+        }
+    }
+
     private var wingTop: CGFloat {
         max(24, vm.effectiveClosedNotchHeight, screen.map { $0.frame.maxY - $0.visibleFrame.maxY } ?? 0)
     }
@@ -375,6 +386,12 @@ struct ContentView: View {
                             .transition(.drift(x: 70))
                     }
                 }
+                .frame(maxHeight: .infinity, alignment: .top)
+                .padding(.bottom, showsPets ? petStripHeight : 0)
+                .overlay(alignment: .bottom) {
+                    // Down to just above the notch's edge
+                    if showsPets { PetView(pixelSize: 2).offset(y: 8).transition(.opacity) }
+                }
                 .transition(.bloom(anchor: .top).animation(.smooth(duration: 0.4)))
                 .zIndex(1)
                 .allowsHitTesting(vm.notchState == .open)
@@ -413,6 +430,7 @@ struct ContentView: View {
             Rectangle()
                 .fill(.black)
                 .frame(width: vm.closedNotchSize.width - cornerRadiusInsets.closed.top)
+                .overlay(alignment: .bottom) { petsInGap }
             ClockText(style: .time)
                 .foregroundStyle(.white)
                 .frame(width: closedSideWidth)
@@ -513,6 +531,7 @@ struct ContentView: View {
                         : vm.closedNotchSize.width
                             + -cornerRadiusInsets.closed.top
                 )
+                .overlay(alignment: .bottom) { petsInGap }
                 // Or the artist's name slides over the time as the notch narrows again
                 .clipped()
 

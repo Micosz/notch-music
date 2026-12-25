@@ -20,5 +20,6 @@
     <Compile Include="../Swoop.cs" />
     <Compile Include="../CoverFrame.cs" />
     <Compile Include="../Motion.cs" />
+    <Compile Include="../PetScene.cs" />
   </ItemGroup>
 </Project>
