@@ -28,6 +28,16 @@ precondition(rows.map(\.title) == ["One", "Two"] && rows.map(\.videoID) == ["v1"
 precondition(rows.map(\.length) == ["1:03:27", "4:02"] && rows.map(\.artist) == ["A", "A"] && rows.map(\.artistID) == ["UC1", "UC1"])
 precondition(rows[0].plays == "34M" && rows[1].playlistID == "P")
 
+func playing(_ artistID: String?, isCurrent: Bool = true) -> [YouTubeMusicSong] {
+    [YouTubeMusicSong(id: 0, videoID: "v1", title: "Song", artist: "Band", artistID: artistID, length: "3:00", artworkURL: nil, isCurrent: isCurrent)]
+}
+precondition(YouTubeMusicSong.artist(of: "Song", by: "Other", in: playing("UC1")) == YouTubeMusicArtist(id: "UC1", name: "Other"), "the title is enough")
+precondition(YouTubeMusicSong.artist(of: "Different", by: "Band", in: playing("UC1")) == YouTubeMusicArtist(id: "UC1", name: "Band"), "so is the artist")
+precondition(YouTubeMusicSong.artist(of: "Song", by: "", in: playing("UC1"))?.name == "Band", "a missing name comes from the queue")
+precondition(YouTubeMusicSong.artist(of: "Other", by: "Someone", in: playing("UC1")) == nil, "another song has another artist")
+precondition(YouTubeMusicSong.artist(of: "Song", by: "Band", in: playing(nil)) == nil, "an artist without a page cannot be opened")
+precondition(YouTubeMusicSong.artist(of: "Song", by: "Band", in: playing("UC1", isCurrent: false)) == nil, "nothing plays")
+
 let suite = "queue-decoding-check"
 let defaults = UserDefaults(suiteName: suite)!
 defaults.removePersistentDomain(forName: suite)

@@ -105,6 +105,13 @@ struct YouTubeMusicSong: Identifiable, Equatable, Sendable {
     var plays: String?
     let artworkURL: URL?
     var isCurrent = false
+
+    /// The artist of the song that plays in Home, if the queue knows their page.
+    static func artist(of title: String, by artist: String, in queue: [YouTubeMusicSong]) -> YouTubeMusicArtist? {
+        guard let current = queue.first(where: \.isCurrent), let id = current.artistID,
+              current.title == title || current.artist == artist else { return nil }
+        return YouTubeMusicArtist(id: id, name: artist.isEmpty ? current.artist : artist)
+    }
 }
 
 struct QueueResponse: Decodable, Sendable {
