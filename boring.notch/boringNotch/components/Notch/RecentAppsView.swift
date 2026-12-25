@@ -20,15 +20,31 @@ final class RecentApps: ObservableObject {
         .filter { FileManager.default.fileExists(atPath: $0) }
         .map { DockApp(url: URL(fileURLWithPath: $0), bundleID: nil) }
     private var changes: AnyCancellable?
+    /// The app in front, and the processes of all that have been.
+    private var front = NSWorkspace.shared.frontmostApplication
+    private var fronts: Set<pid_t> = []
 
     private init() {
         changes = NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)
             .compactMap { $0.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication }
-            // Only those that belong in the Dock, and not the notch's own settings
-            .filter { $0.activationPolicy == .regular && $0 != .current }
-            .compactMap(\.bundleURL)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] in self?.add($0) }
+            .sink { [weak self] in self?.cameToFront($0) }
+    }
+
+    /// macOS brings another app forward when one is quit or hidden. The user did not go to that one.
+    private func cameToFront(_ app: NSRunningApplication) {
+        let before = front
+        // One that is new was opened, also when a launcher quits as soon as it has started it
+        let isNew = fronts.insert(app.processIdentifier).inserted
+        front = app
+        // Only those that belong in the Dock, and not the notch's own settings
+        guard app.activationPolicy == .regular, app != .current, let url = app.bundleURL else { return }
+        Task {
+            // It takes a moment until the one before counts as quit
+            try? await Task.sleep(for: .milliseconds(400))
+            if !isNew, let before, before.isTerminated || before.isHidden { return }
+            add(url)
+        }
     }
 
     /// Puts an app first. The others move back, and the last one makes room.
