@@ -13,7 +13,6 @@
     <Compile Include="../QueueClient.cs" />
     <Compile Include="../ClientId.cs" />
     <Compile Include="../AppList.cs" />
-    <Compile Include="../RecentApps.cs" />
     <Compile Include="../Shell.cs" />
     <Compile Include="../Native.cs" />
     <Compile Include="../Mixer.cs" />
@@ -22,5 +21,6 @@
     <Compile Include="../CoverFrame.cs" />
     <Compile Include="../Motion.cs" />
     <Compile Include="../PetScene.cs" />
+    <Compile Include="../RecentApps.cs" />
   </ItemGroup>
 </Project>
