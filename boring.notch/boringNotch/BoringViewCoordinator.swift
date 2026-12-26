@@ -10,27 +10,14 @@ import Combine
 import Defaults
 import SwiftUI
 
-enum SneakContentType {
-    case brightness
-    case volume
-    case backlight
+enum ExpandedContentType {
     case music
-    case mic
     case battery
-    case download
-}
-
-struct sneakPeek {
-    var show: Bool = false
-    var type: SneakContentType = .music
-    var value: CGFloat = 0
-    var icon: String = ""
 }
 
 struct ExpandedItem {
     var show: Bool = false
-    var type: SneakContentType = .battery
-    var value: CGFloat = 0
+    var type: ExpandedContentType = .battery
 }
 
 @MainActor
@@ -39,15 +26,11 @@ class BoringViewCoordinator: ObservableObject {
 
     @Published var currentView: NotchViews = .home
     @Published var helloAnimationRunning: Bool = false
-    private var hudEnableTask: Task<Void, Never>?
 
     @AppStorage("firstLaunch") var firstLaunch: Bool = true
     @AppStorage("musicLiveActivityEnabled") var musicLiveActivityEnabled: Bool = true
-    @AppStorage("currentMicStatus") var currentMicStatus: Bool = true
 
     @AppStorage("openLastTabByDefault") var openLastTabByDefault: Bool = false
-    
-    @Default(.hudReplacement) var hudReplacement: Bool
     
     // Legacy storage for migration
     @AppStorage("preferred_screen_name") private var legacyPreferredScreenName: String?
@@ -63,9 +46,6 @@ class BoringViewCoordinator: ObservableObject {
     }
 
     @Published var selectedScreenUUID: String = NSScreen.main?.displayUUID ?? ""
-
-    private var accessibilityObserver: Any?
-    private var hudReplacementCancellable: AnyCancellable?
 
     private init() {
         // Perform migration from name-based to UUID-based storage
@@ -88,80 +68,15 @@ class BoringViewCoordinator: ObservableObject {
         }
         
         selectedScreenUUID = preferredScreenUUID ?? NSScreen.main?.displayUUID ?? ""
-        // Observe changes to accessibility authorization and react accordingly
-        accessibilityObserver = NotificationCenter.default.addObserver(
-            forName: Notification.Name.accessibilityAuthorizationChanged,
-            object: nil,
-            queue: .main
-        ) { _ in
-            Task { @MainActor in
-                if Defaults[.hudReplacement] {
-                    await MediaKeyInterceptor.shared.start(promptIfNeeded: false)
-                }
-            }
-        }
-
-        // Observe changes to hudReplacement
-        hudReplacementCancellable = Defaults.publisher(.hudReplacement)
-            .sink { [weak self] change in
-                Task { @MainActor in
-                    guard let self = self else { return }
-
-                    self.hudEnableTask?.cancel()
-                    self.hudEnableTask = nil
-
-                    if change.newValue {
-                        self.hudEnableTask = Task { @MainActor in
-                            let granted = await XPCHelperClient.shared.ensureAccessibilityAuthorization(promptIfNeeded: true)
-                            if Task.isCancelled { return }
-
-                            if granted {
-                                await MediaKeyInterceptor.shared.start()
-                            } else {
-                                Defaults[.hudReplacement] = false
-                            }
-                        }
-                    } else {
-                        MediaKeyInterceptor.shared.stop()
-                    }
-                }
-            }
-
-        Task { @MainActor in
-            helloAnimationRunning = firstLaunch
-
-            if Defaults[.hudReplacement] {
-                let authorized = await XPCHelperClient.shared.isAccessibilityAuthorized()
-                if !authorized {
-                    Defaults[.hudReplacement] = false
-                } else {
-                    await MediaKeyInterceptor.shared.start(promptIfNeeded: false)
-                }
-            }
-        }
+        helloAnimationRunning = firstLaunch
     }
-    
-    func toggleSneakPeek(
-        status: Bool, type: SneakContentType, duration: TimeInterval = 1.5, value: CGFloat = 0,
-        icon: String = ""
-    ) {
+
+    func toggleSneakPeek(status: Bool, duration: TimeInterval = 1.5) {
         sneakPeekDuration = duration
-        if type != .music {
-            if !Defaults[.hudReplacement] {
-                return
-            }
-        }
         Task { @MainActor in
             withAnimation(.smooth) {
-                self.sneakPeek.show = status
-                self.sneakPeek.type = type
-                self.sneakPeek.value = value
-                self.sneakPeek.icon = icon
+                self.isSneakPeekShown = status
             }
-        }
-
-        if type == .mic {
-            currentMicStatus = value == 1
         }
     }
 
@@ -177,16 +92,16 @@ class BoringViewCoordinator: ObservableObject {
             guard let self = self, !Task.isCancelled else { return }
             await MainActor.run {
                 withAnimation {
-                    self.toggleSneakPeek(status: false, type: .music)
+                    self.toggleSneakPeek(status: false)
                     self.sneakPeekDuration = 1.5
                 }
             }
         }
     }
 
-    @Published var sneakPeek: sneakPeek = .init() {
+    @Published var isSneakPeekShown = false {
         didSet {
-            if sneakPeek.show {
+            if isSneakPeekShown {
                 scheduleSneakPeekHide(after: sneakPeekDuration)
             } else {
                 sneakPeekTask?.cancel()
@@ -196,14 +111,12 @@ class BoringViewCoordinator: ObservableObject {
 
     func toggleExpandingView(
         status: Bool,
-        type: SneakContentType,
-        value: CGFloat = 0
+        type: ExpandedContentType
     ) {
         Task { @MainActor in
             withAnimation(.smooth) {
                 self.expandingView.show = status
                 self.expandingView.type = type
-                self.expandingView.value = value
             }
         }
     }
@@ -214,10 +127,9 @@ class BoringViewCoordinator: ObservableObject {
         didSet {
             if expandingView.show {
                 expandingViewTask?.cancel()
-                let duration: TimeInterval = (expandingView.type == .download ? 2 : 3)
                 let currentType = expandingView.type
                 expandingViewTask = Task { [weak self] in
-                    try? await Task.sleep(for: .seconds(duration))
+                    try? await Task.sleep(for: .seconds(3))
                     guard let self = self, !Task.isCancelled else { return }
                     self.toggleExpandingView(status: false, type: currentType)
                 }
