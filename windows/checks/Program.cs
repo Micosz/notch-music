@@ -51,6 +51,9 @@ Check(Pages.List(album, new Pick("Album", "", "art", "v2", "OL", null, null, "MP
 // Slider and loudness as YouTube Music itself pairs them
 Check(new[] { (0, 0), (17, 4), (50, 20), (75, 47), (90, 74), (100, 100) }.All(v => Math.Abs(Volume.PlaceOf(v.Item2) - v.Item1) <= 1), "a loudness becomes the slider's place");
 
+Check(Tabs.NameOf("Inbox - Gmail - Memory usage - 16.7 MB") == "Inbox - Gmail" && Tabs.NameOf("เพลง - การใช้งานหน่วยความจำ - 1,024 MB") == "เพลง", "a tab's name comes without its memory");
+Check(Tabs.NameOf("Docs - Report") == "Docs - Report" && Tabs.IsBrowser(@"C:\Zen Browser\zen.exe") && !Tabs.IsBrowser(@"C:\notepad.exe"), "other names stay, and browsers are known");
+
 var idFolder = Directory.CreateTempSubdirectory().FullName;
 var idFile = Path.Combine(idFolder, "new", "client-id");
 var id = ClientId.Load(idFile, "MICIN บ้าน/1");

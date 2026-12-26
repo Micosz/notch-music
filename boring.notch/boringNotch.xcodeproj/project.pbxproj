@@ -84,6 +84,7 @@
 		A1B2C3D42F00000100000021 /* Motion.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F00000100000022 /* Motion.swift */; };
 		A1B2C3D42F00000100000031 /* BrightnessView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F00000100000032 /* BrightnessView.swift */; };
 		A1B2C3D42F00000100000051 /* DockView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F00000100000052 /* DockView.swift */; };
+		A1B2C3D42F000001000000D1 /* WindowDropView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F000001000000D2 /* WindowDropView.swift */; };
 		7C5E00012EF0A1B200D3C4E5 /* RecentAppsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C5E00022EF0A1B200D3C4E5 /* RecentAppsView.swift */; };
 		A1B2C3D42F000001000000F1 /* PetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F000001000000F2 /* PetView.swift */; };
 		A1B2C3D42F000001000000E1 /* PetScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F000001000000E2 /* PetScene.swift */; };
@@ -250,6 +251,7 @@
 		A1B2C3D42F00000100000022 /* Motion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Motion.swift; sourceTree = "<group>"; };
 		A1B2C3D42F00000100000032 /* BrightnessView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrightnessView.swift; sourceTree = "<group>"; };
 		A1B2C3D42F00000100000052 /* DockView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockView.swift; sourceTree = "<group>"; };
+		A1B2C3D42F000001000000D2 /* WindowDropView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowDropView.swift; sourceTree = "<group>"; };
 		7C5E00022EF0A1B200D3C4E5 /* RecentAppsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentAppsView.swift; sourceTree = "<group>"; };
 		A1B2C3D42F000001000000F2 /* PetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetView.swift; sourceTree = "<group>"; };
 		A1B2C3D42F000001000000E2 /* PetScene.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetScene.swift; sourceTree = "<group>"; };
@@ -705,6 +707,7 @@
 				A1B2C3D42F00000100000022 /* Motion.swift */,
 				A1B2C3D42F00000100000032 /* BrightnessView.swift */,
 				A1B2C3D42F00000100000052 /* DockView.swift */,
+				A1B2C3D42F000001000000D2 /* WindowDropView.swift */,
 				7C5E00022EF0A1B200D3C4E5 /* RecentAppsView.swift */,
 				A1B2C3D42F000001000000F2 /* PetView.swift */,
 				A1B2C3D42F000001000000E2 /* PetScene.swift */,
@@ -930,6 +933,7 @@
 				A1B2C3D42F00000100000021 /* Motion.swift in Sources */,
 				A1B2C3D42F00000100000031 /* BrightnessView.swift in Sources */,
 				A1B2C3D42F00000100000051 /* DockView.swift in Sources */,
+				A1B2C3D42F000001000000D1 /* WindowDropView.swift in Sources */,
 				7C5E00012EF0A1B200D3C4E5 /* RecentAppsView.swift in Sources */,
 				A1B2C3D42F000001000000F1 /* PetView.swift in Sources */,
 				A1B2C3D42F000001000000E1 /* PetScene.swift in Sources */,

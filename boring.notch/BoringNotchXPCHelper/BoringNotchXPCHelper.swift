@@ -99,6 +99,20 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
     @objc func setKeyboardBrightness(_ value: Float, with reply: @escaping (Bool) -> Void) {
         reply(Self.keyboardClient.setBrightness(value))
     }
+    // MARK: - Windows and tabs
+
+    private let windows = AppWindows()
+
+    @objc func readWindows(of process: Int32, isBrowser: Bool, with reply: @escaping (Data?) -> Void) {
+        guard AXIsProcessTrusted() else { return reply(nil) }
+        reply(try? JSONEncoder().encode(windows.read(process, isBrowser: isBrowser)))
+    }
+
+    @objc func showWindow(_ window: Int, tab: Int, of process: Int32, with reply: @escaping () -> Void) {
+        windows.show(process, window: window, tab: tab < 0 ? nil : tab)
+        reply()
+    }
+
     // MARK: - Screen Brightness (moved from client app into helper)
 
     @objc func isScreenBrightnessAvailable(with reply: @escaping (Bool) -> Void) {
