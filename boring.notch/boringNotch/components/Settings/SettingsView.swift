@@ -619,10 +619,7 @@ struct Media: View {
             Section {
                 MusicSlotConfigurationView()
                 Defaults.Toggle(key: .enableLyrics) {
-                    HStack {
-                        Text("Show lyrics below artist name")
-                        customBadge(text: "Beta")
-                    }
+                    Text("Show subtitles and lyrics, with Thai below them")
                 }
             } header: {
                 Text("Media controls")
