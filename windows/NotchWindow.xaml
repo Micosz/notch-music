@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:NotchMusic"
-        Title="Notch Music" Width="1520" Height="345"
+        Title="Notch Music" Width="1520" Height="500"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize"
         Topmost="True" ShowInTaskbar="False" ShowActivated="False" UseLayoutRounding="True"
         FontFamily="Segoe UI Variable Text, Segoe UI, Leelawadee UI" FontSize="12" Foreground="White">
@@ -501,11 +501,13 @@
                     </local:SmoothScroller>
                 </Grid>
 
-                <Grid x:Name="Apps" Margin="0,34,0,0" Height="310" VerticalAlignment="Top" Opacity="0" IsHitTestVisible="False">
+                <Grid x:Name="Apps" Margin="0,34,0,0" Height="466" VerticalAlignment="Top" Opacity="0" IsHitTestVisible="False">
                     <!-- Drops out of a folder in the bar above -->
                     <Grid x:Name="FolderArea" VerticalAlignment="Top" Opacity="0" IsHitTestVisible="False">
                         <local:DockBar x:Name="FolderBar" />
                     </Grid>
+                    <!-- Drops out of an app that has windows to choose from -->
+                    <local:WindowDrop x:Name="WindowArea" HorizontalAlignment="Left" VerticalAlignment="Top" Opacity="0" IsHitTestVisible="False" />
                     <local:DockBar x:Name="AppsBar" VerticalAlignment="Top" />
                 </Grid>
             </Grid>

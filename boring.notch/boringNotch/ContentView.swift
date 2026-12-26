@@ -377,12 +377,27 @@ struct ContentView: View {
                         BrightnessView()
                             .transition(.drift(x: 70))
                     case .dock:
-                        DockView { count, isFolder in
-                            withAnimation(Motion.glide) {
-                                vm.resize(to: DockNotchSize.fitting(
-                                    count, isFolder: isFolder, on: screen?.frame.width ?? openNotchSize.width))
-                            }
-                        }
+                        DockView(
+                            onCount: { count, isFolder, drop in
+                                withAnimation(Motion.glide) {
+                                    var size = DockNotchSize.fitting(
+                                        count, isFolder: isFolder, on: screen?.frame.width ?? openNotchSize.width)
+                                    size.height += drop
+                                    vm.resize(to: size)
+                                }
+                            },
+                            windows: { await XPCHelperClient.shared.windows(of: $0, isBrowser: $1) },
+                            goTo: { process, window, tab in
+                                // Out of the way of what was asked for
+                                vm.close()
+                                Task {
+                                    await XPCHelperClient.shared.showWindow(window, tab: tab, of: process.processIdentifier)
+                                    guard let url = process.bundleURL else { return }
+                                    _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+                                }
+                            },
+                            askPermission: { XPCHelperClient.shared.requestAccessibilityAuthorization() }
+                        )
                             .transition(.drift(x: 70))
                     }
                 }

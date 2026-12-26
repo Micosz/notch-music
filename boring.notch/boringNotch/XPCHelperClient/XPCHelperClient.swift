@@ -184,6 +184,32 @@ final class XPCHelperClient: NSObject {
         }
     }
     
+    // MARK: - Windows and tabs
+
+    /// Nil without the Accessibility permission.
+    nonisolated func windows(of process: pid_t, isBrowser: Bool) async -> [OpenWindow]? {
+        do {
+            let service = await MainActor.run {
+                ensureRemoteService()
+            }
+            let data: Data? = try await service.withContinuation { service, continuation in
+                service.readWindows(of: process, isBrowser: isBrowser) { continuation.resume(returning: $0) }
+            }
+            return data.flatMap { try? JSONDecoder().decode([OpenWindow].self, from: $0) }
+        } catch {
+            return []
+        }
+    }
+
+    nonisolated func showWindow(_ window: Int, tab: Int?, of process: pid_t) async {
+        let service = await MainActor.run {
+            ensureRemoteService()
+        }
+        _ = try? await service.withContinuation { (service, continuation: CheckedContinuation<Bool, Error>) in
+            service.showWindow(window, tab: tab ?? -1, of: process) { continuation.resume(returning: true) }
+        }
+    }
+
     // MARK: - Screen Brightness
     
     nonisolated func isScreenBrightnessAvailable() async -> Bool {

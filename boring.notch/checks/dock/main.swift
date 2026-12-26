@@ -1,5 +1,5 @@
 // Checks reading the Dock's apps and how the icons move. Run from the repo root:
-// swiftc -o /tmp/dock-check checks/dock/main.swift boringNotch/components/Notch/{DockView,RecentAppsView,Motion,NotchShape}.swift && /tmp/dock-check
+// swiftc -o /tmp/dock-check checks/dock/main.swift boringNotch/components/Notch/{DockView,WindowDropView,RecentAppsView,Motion,NotchShape}.swift boringNotch/XPCHelperClient/BoringNotchXPCHelperProtocol.swift && /tmp/dock-check
 import Foundation
 
 func tile(_ url: String?, _ id: String?) -> [String: Any] {
@@ -33,4 +33,18 @@ precondition(abs(DockWave.shift(at: DockWave.reach - 0.001) - DockWave.push) < 0
 let recent = ["1", "2", "3", "4", "5", "6"].reduce(into: []) { $0 = RecentApps.adding($1, to: $0) }
 precondition(RecentApps.adding("7", to: recent) == ["7", "6", "5", "4", "3", "2"], "a seventh recent app takes the place of the oldest")
 precondition(RecentApps.adding("a", to: ["b", "a"]) == ["a", "b"], "an app used again comes first, and only once")
+
+precondition(OpenTab.clean("Inbox - Gmail - Memory usage - 16.7 MB") == "Inbox - Gmail", "a tab's name comes without its memory")
+precondition(OpenTab.clean("เพลง - การใช้งานหน่วยความจำ - 1,024 MB") == "เพลง" && OpenTab.clean("Docs - Report") == "Docs - Report")
+
+let tabs = (0..<9).map { OpenTab(name: "\($0)", isCurrent: $0 == 4) }
+var drop = WindowDrop(app: folders[0].url, process: .current, windows: [OpenWindow(title: "A", tabs: tabs), OpenWindow(title: "B", tabs: [])], middle: 0)
+precondition(drop.hasChoice && drop.open == nil, "of two windows, neither is open yet")
+let closed = drop.height
+drop.open = 0
+precondition(drop.height > closed && drop.height <= WindowDrop.tallest, "a long list scrolls")
+drop.open = 1
+precondition(drop.height == closed, "a window without tabs has no list")
+precondition(WindowDrop(app: folders[0].url, process: .current, windows: [OpenWindow(title: "A", tabs: tabs)], middle: 0).open == 0, "the only window is open at once")
+precondition(!WindowDrop(app: folders[0].url, process: .current, windows: [OpenWindow(title: "A", tabs: [])], middle: 0).hasChoice)
 print("ok")

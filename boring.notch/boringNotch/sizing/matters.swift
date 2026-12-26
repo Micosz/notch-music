@@ -46,8 +46,8 @@ enum DockNotchSize {
         return CGSize(width: width, height: min(max(barHeight, rows * FolderGrid.cell.height + 54), QueueNotchSize.list.height))
     }
 }
-/// Fits the largest notch. The part around the notch is clear and lets clicks through.
-let windowSize: CGSize = .init(width: DockNotchSize.widest, height: QueueNotchSize.list.height + shadowPadding)
+/// Fits the largest notch, which is the apps page with the tabs of a window below it. The part around the notch is clear and lets clicks through.
+let windowSize: CGSize = .init(width: DockNotchSize.widest, height: DockNotchSize.barHeight + WindowDrop.tallest + shadowPadding)
 let cornerRadiusInsets: (opened: (top: CGFloat, bottom: CGFloat), closed: (top: CGFloat, bottom: CGFloat)) = (opened: (top: 19, bottom: 24), closed: (top: 6, bottom: 14))
 
 enum MusicPlayerImageSizes {
