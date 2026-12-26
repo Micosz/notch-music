@@ -41,71 +41,50 @@ struct BoringHeader: View {
 
             HStack(spacing: 4) {
                 if vm.notchState == .open {
-                    if isHUDType(coordinator.sneakPeek.type) && coordinator.sneakPeek.show && Defaults[.showOpenNotchHUD] {
-                        OpenNotchHUD(type: $coordinator.sneakPeek.type, value: $coordinator.sneakPeek.value, icon: $coordinator.sneakPeek.icon)
-                            .transition(.bloom(anchor: .trailing))
-                    } else {
-                        // Without music, Home already shows a large clock, but the queue covers it
-                        if !musicManager.isPlayerIdle || coordinator.currentView != .home || vm.isShowingQueue {
-                            ClockText(style: .time)
-                                .foregroundStyle(.white)
-                                .padding(.trailing, 4)
-                                .arrives(1)
-                        }
-                        if pcAddress != nil {
-                            PlaybackDeviceButton().arrives(2)
-                        }
-                        if Defaults[.showMirror] {
-                            Button(action: {
-                                vm.toggleCameraPreview()
-                            }) {
-                                Capsule()
-                                    .fill(.black)
-                                    .frame(width: 30, height: 30)
-                                    .overlay {
-                                        Image(systemName: "web.camera")
-                                            .foregroundColor(.white)
-                                            .padding()
-                                            .imageScale(.medium)
-                                    }
+                    // Without music, Home already shows a large clock, but the queue covers it
+                    if !musicManager.isPlayerIdle || coordinator.currentView != .home || vm.isShowingQueue {
+                        ClockText(style: .time)
+                            .foregroundStyle(.white)
+                            .padding(.trailing, 4)
+                            .arrives(1)
+                    }
+                    if pcAddress != nil {
+                        PlaybackDeviceButton().arrives(2)
+                    }
+                    if Defaults[.settingsIconInNotch] {
+                        Button(action: {
+                            DispatchQueue.main.async {
+                                SettingsWindowController.shared.showWindow()
                             }
-                            .buttonStyle(PlainButtonStyle())
-                        }
-                        if Defaults[.settingsIconInNotch] {
-                            Button(action: {
-                                DispatchQueue.main.async {
-                                    SettingsWindowController.shared.showWindow()
+                            
+                        }) {
+                            Capsule()
+                                .fill(.black)
+                                .frame(width: 30, height: 30)
+                                .overlay {
+                                    Image(systemName: "gear")
+                                        .rotationEffect(.degrees(isHoveringSettings ? 90 : 0))
+                                        .foregroundColor(.white)
+                                        .padding()
+                                        .imageScale(.medium)
                                 }
-                                
-                            }) {
-                                Capsule()
-                                    .fill(.black)
-                                    .frame(width: 30, height: 30)
-                                    .overlay {
-                                        Image(systemName: "gear")
-                                            .rotationEffect(.degrees(isHoveringSettings ? 90 : 0))
-                                            .foregroundColor(.white)
-                                            .padding()
-                                            .imageScale(.medium)
-                                    }
-                            }
-                            .buttonStyle(PressStyle())
-                            .onHover { hovering in withAnimation(Motion.glide) { isHoveringSettings = hovering } }
-                            .arrives(2)
                         }
-                        if Defaults[.showBatteryIndicator] {
-                            BoringBatteryView(
-                                batteryWidth: 30,
-                                isCharging: batteryModel.isCharging,
-                                isInLowPowerMode: batteryModel.isInLowPowerMode,
-                                isPluggedIn: batteryModel.isPluggedIn,
-                                levelBattery: batteryModel.levelBattery,
-                                maxCapacity: batteryModel.maxCapacity,
-                                timeToFullCharge: batteryModel.timeToFullCharge,
-                                isForNotification: false
-                            )
-                            .arrives(3)
-                        }
+                        .buttonStyle(PressStyle())
+                        .onHover { hovering in withAnimation(Motion.glide) { isHoveringSettings = hovering } }
+                        .arrives(2)
+                    }
+                    if Defaults[.showBatteryIndicator] {
+                        BoringBatteryView(
+                            batteryWidth: 30,
+                            isCharging: batteryModel.isCharging,
+                            isInLowPowerMode: batteryModel.isInLowPowerMode,
+                            isPluggedIn: batteryModel.isPluggedIn,
+                            levelBattery: batteryModel.levelBattery,
+                            maxCapacity: batteryModel.maxCapacity,
+                            timeToFullCharge: batteryModel.timeToFullCharge,
+                            isForNotification: false
+                        )
+                        .arrives(3)
                     }
                 }
             }
@@ -117,15 +96,6 @@ struct BoringHeader: View {
         }
         .foregroundColor(.gray)
         .environmentObject(vm)
-    }
-
-    func isHUDType(_ type: SneakContentType) -> Bool {
-        switch type {
-        case .volume, .brightness, .backlight, .mic:
-            return true
-        default:
-            return false
-        }
     }
 }
 
