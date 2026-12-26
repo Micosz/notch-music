@@ -282,9 +282,13 @@ struct QueueHomeView<Content: View>: View {
         }
         .animation(.smooth, value: hasSongs)
         .onChange(of: showsPage) { _, isShown in
-            withAnimation(animation) { vm.resize(to: isShown && BoringViewCoordinator.shared.currentView == .home ? QueueNotchSize.list : vm.pageSize) }
+            vm.isQueueExpanded = isShown
+            withAnimation(animation) { vm.resizeToPage() }
         }
-        .onDisappear { vm.resize(to: vm.pageSize) }
+        .onDisappear {
+            vm.isQueueExpanded = false
+            vm.resizeToPage()
+        }
         .task(id: "\(queue.attempt) \(queue.device.baseURL)") {
             if isRunning && (queue.isAllowed || queue.attempt > 0) { await queue.poll() }
         }

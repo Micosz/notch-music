@@ -229,7 +229,10 @@ struct ContentView: View {
         .environmentObject(vm)
         .translatesTimedText(isOpen: vm.notchState == .open)
         .onChange(of: coordinator.currentView) { oldView, newView in
-            if oldView == .dock || newView == .dock { withAnimation(Motion.glide) { vm.resize(to: vm.pageSize) } }
+            // Home and the shelf tell their size themselves
+            if [oldView, newView].contains(where: { $0 == .dock || $0 == .brightness }) {
+                withAnimation(Motion.glide) { vm.resizeToPage() }
+            }
         }
         .onChange(of: vm.anyDropZoneTargeting) { _, isTargeted in
             anyDropDebounceTask?.cancel()
