@@ -9,9 +9,11 @@ import {
 } from '@/types/datahost-get-state';
 
 import { API_VERSION } from '../api-version';
+import { type CaptionFile, pickCaptions, toLines } from '../captions';
 import {
   AddSongToQueueSchema,
   BrowseSchema,
+  CaptionsSchema,
   GoBackSchema,
   GoForwardScheme,
   MoveSongInQueueSchema,
@@ -31,6 +33,7 @@ import type { APIServerConfig } from '../../config';
 import type { HonoApp } from '../types';
 import type { SongInfo } from '@/providers/song-info';
 import type { BackendContext } from '@/types/contexts';
+import type { PlayerCaptionsTracklistRenderer } from '@/types/get-player-response';
 import type { QueueResponse } from '@/types/music-player-desktop-internal';
 import type { Context } from 'hono';
 
@@ -596,6 +599,52 @@ const routes = {
       },
     },
   }),
+  captions: createRoute({
+    method: 'get',
+    path: `/api/${API_VERSION}/captions`,
+    summary: 'get the captions of the current video',
+    description:
+      'get the captions of the current video. `lines` is empty when there are none',
+    responses: {
+      200: {
+        description: 'Success',
+        content: {
+          'application/json': {
+            schema: CaptionsSchema,
+          },
+        },
+      },
+      204: {
+        description: 'Nothing is loaded in the player',
+      },
+      502: {
+        description: 'The captions could not be loaded',
+      },
+    },
+  }),
+  thaiCaptions: createRoute({
+    method: 'get',
+    path: `/api/${API_VERSION}/captions/thai`,
+    summary: 'get the Thai captions of the current video',
+    description:
+      'get the hand-made or translated Thai captions of the current video. Translating a long one can take most of a minute, or fail',
+    responses: {
+      200: {
+        description: 'Success',
+        content: {
+          'application/json': {
+            schema: CaptionsSchema,
+          },
+        },
+      },
+      204: {
+        description: 'Nothing is loaded in the player',
+      },
+      502: {
+        description: 'The captions could not be loaded',
+      },
+    },
+  }),
   watch: createRoute({
     method: 'post',
     path: `/api/${API_VERSION}/watch`,
@@ -931,6 +980,48 @@ export const register = (
     ctx.status(200);
     return ctx.json(response);
   });
+  // Only the player's own page is given the captions
+  const captions = async (ctx: Context, isThai: boolean) => {
+    const inPage = (script: string): Promise<unknown> =>
+      window.webContents.executeJavaScript(script);
+
+    try {
+      const video = (await inPage(`(() => {
+        const it = document.querySelector('#movie_player')?.getPlayerResponse?.();
+        return {
+          id: it?.videoDetails?.videoId,
+          type: it?.videoDetails?.musicVideoType,
+          captions: it?.captions?.playerCaptionsTracklistRenderer,
+        };
+      })()`)) as {
+        id?: string;
+        type?: string;
+        captions?: PlayerCaptionsTracklistRenderer;
+      };
+      if (!video.id) return ctx.body(null, 204);
+
+      const picked = pickCaptions(video.captions, video.type);
+      const url = isThai ? picked?.thaiUrl : picked?.url;
+      const file = url
+        ? await inPage(
+            `fetch(${JSON.stringify(`${url}&fmt=json3`)}).then((it) => it.json())`,
+          )
+        : null;
+      return ctx.json(
+        {
+          videoId: video.id,
+          languageCode: isThai ? 'th' : picked?.languageCode,
+          lines: toLines(file as CaptionFile | null),
+        },
+        200,
+      );
+    } catch (error) {
+      console.error('Could not load the captions', error);
+      return ctx.body(null, 502);
+    }
+  };
+  app.openapi(routes.captions, (ctx) => captions(ctx, false));
+  app.openapi(routes.thaiCaptions, (ctx) => captions(ctx, true));
   app.openapi(routes.watch, (ctx) => {
     const { videoId, playlistId, params } = ctx.req.valid('json');
     controller.watch(videoId, playlistId, params);
