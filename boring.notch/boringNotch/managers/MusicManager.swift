@@ -52,6 +52,10 @@ class MusicManager: ObservableObject {
     @Published var usingAppIconForArtwork: Bool = false
     /// The captions of the video or the lyrics of the song that plays.
     @Published private(set) var timedText = TimedText()
+    /// Whether the translator is waiting for a language to be downloaded.
+    @Published var needsLanguage = false
+    /// Bumped to have macOS ask about the download again.
+    @Published var languageRequests = 0
     private var timedTextTask: Task<Void, Never>?
     private var timedTextSong: [String?] = []
     /// Kept, as the length that tells which one is right can come after them.
@@ -372,6 +376,7 @@ class MusicManager: ObservableObject {
     @MainActor private func loadTimedText() {
         timedTextTask?.cancel()
         foundLyrics = []
+        needsLanguage = false
         timedText = TimedText()
         guard Defaults[.enableLyrics], !timedTextSong.isEmpty, !songTitle.isEmpty else { return }
         let (title, artist, videoID) = (songTitle, artistName, timedTextSong.last ?? nil)
