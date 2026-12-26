@@ -188,6 +188,8 @@ struct DockView: View {
     let windows: (_ process: pid_t, _ isBrowser: Bool) async -> [OpenWindow]?
     let goTo: (_ process: NSRunningApplication, _ window: Int, _ tab: Int?) -> Void
     let askPermission: () -> Void
+    /// macOS's own question comes up by itself only once each time the notch is started.
+    private static var hasAsked = false
     /// The folders opened one inside the other. Empty shows the Dock.
     @State private var folders: [URL] = []
     @ObservedObject private var running = RunningApps.shared
@@ -234,6 +236,10 @@ struct DockView: View {
             let next = await drop(of: tile, middle: middle)
             guard !Task.isCancelled else { return }
             show(next)
+            if let next, next.windows == nil, !Self.hasAsked {
+                Self.hasAsked = true
+                askPermission()
+            }
         }
     }
 
