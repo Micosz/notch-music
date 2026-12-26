@@ -113,10 +113,6 @@ class BoringViewModel: NSObject, ObservableObject {
     }
 
     var chinHeight: CGFloat {
-        if !Defaults[.hideTitleBar] {
-            return 0
-        }
-
         guard let currentScreen = screenUUID.flatMap({ NSScreen.screen(withUUID: $0) }) else {
             return 0
         }
@@ -267,7 +263,7 @@ class BoringViewModel: NSObject, ObservableObject {
         // Otherwise, if the user has not enabled openLastShelfByDefault, set the view to home
     if Defaults[.boringShelf] && !ShelfStateViewModel.shared.isEmpty && Defaults[.openShelfByDefault] {
             coordinator.currentView = .shelf
-        } else if !coordinator.openLastTabByDefault || (coordinator.currentView == .shelf && !Defaults[.boringShelf]) {
+        } else if !coordinator.openLastTabByDefault || !coordinator.currentView.isShown {
             coordinator.currentView = .home
         }
     }

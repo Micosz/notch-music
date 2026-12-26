@@ -4,6 +4,7 @@
 //
 
 import AppKit
+import Defaults
 import SwiftUI
 
 /// Reads and controls the YouTube Music queue on its own, so it works with any selected music source.
@@ -252,7 +253,7 @@ struct QueueHomeView<Content: View>: View {
     private var hasSongs: Bool { queue.status == .ready && !queue.songs.isEmpty }
 
     var body: some View {
-        let isRunning = queue.isAvailable
+        let isRunning = Defaults[.showQueue] && queue.isAvailable
         let showsPage = isExpanded && isRunning && hasSongs
         ZStack {
             if showsPage {

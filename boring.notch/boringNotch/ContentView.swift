@@ -33,6 +33,7 @@ struct ContentView: View {
     @Default(.useMusicVisualizer) var useMusicVisualizer
 
     @Default(.showNotHumanFace) var showNotHumanFace
+    @Default(.showPets) private var hasPets
 
     // Shared interactive spring for movement/resizing to avoid conflicting animations
     private let animationSpring = Animation.interactiveSpring(response: 0.38, dampingFraction: 0.8, blendDuration: 0)
@@ -62,12 +63,12 @@ struct ContentView: View {
     }
 
     /// The queue and the apps need the whole notch.
-    private var showsPets: Bool { coordinator.currentView != .dock && !vm.isShowingQueue }
+    private var showsPets: Bool { hasPets && coordinator.currentView != .dock && !vm.isShowingQueue }
 
     /// Without a camera there is an empty middle, and the two play there while the notch is closed.
     @ViewBuilder
     private var petsInGap: some View {
-        if (screen?.safeAreaInsets.top ?? 0) == 0 && vm.effectiveClosedNotchHeight >= CGFloat(PetScene.height) && !coordinator.expandingView.show {
+        if hasPets && (screen?.safeAreaInsets.top ?? 0) == 0 && vm.effectiveClosedNotchHeight >= CGFloat(PetScene.height) && !coordinator.expandingView.show {
             PetView(pixelSize: 1).padding(.bottom, max(0, (vm.effectiveClosedNotchHeight - CGFloat(PetScene.height)) / 2))
         }
     }
@@ -390,7 +391,8 @@ struct ContentView: View {
                                     vm.resizeDock(to: size)
                                 }
                             },
-                            windows: { await XPCHelperClient.shared.windows(of: $0, isBrowser: $1) },
+                            // None, rather than nil, so it does not ask for the permission either
+                            windows: { await Defaults[.showAppWindows] ? XPCHelperClient.shared.windows(of: $0, isBrowser: $1) : [] },
                             goTo: { process, window, tab in
                                 // Out of the way of what was asked for
                                 vm.close()
