@@ -2,7 +2,7 @@
 //  QueueBrowseView.swift
 //  boringNotch
 //
-//  The pages next to the queue: listen again, search and artists.
+//  The pages next to the queue: listen again, search, artists, albums and playlists.
 //
 
 import SwiftUI
@@ -45,6 +45,7 @@ private struct LoadingView<Value, Content: View>: View {
 
 struct ListenAgainPage: View {
     let onArtist: (YouTubeMusicArtist) -> Void
+    let onList: (YouTubeMusicPick) -> Void
     let onPlay: (YouTubeMusicPick) -> Void
     /// Kept between visits, so the shelf is there at once and only updates behind.
     private static var lastPicks: [YouTubeMusicPick] = []
@@ -56,7 +57,13 @@ struct ListenAgainPage: View {
                 LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(Array(picks.enumerated()), id: \.element.id) { index, pick in
                         PickCard(pick: pick) {
-                            if let id = pick.artistID { onArtist(YouTubeMusicArtist(id: id, name: pick.title)) } else { onPlay(pick) }
+                            if let id = pick.artistID {
+                                onArtist(YouTubeMusicArtist(id: id, name: pick.title))
+                            } else if pick.listID != nil {
+                                onList(pick)
+                            } else {
+                                onPlay(pick)
+                            }
                         }
                         .arrives(index)
                         .sinksAtScrollEdges()
@@ -73,8 +80,8 @@ struct ListenAgainPage: View {
     }
 }
 
-private struct PickCard: View {
-    private static let size: CGFloat = 132
+struct PickCard: View {
+    static let size: CGFloat = 132
     let pick: YouTubeMusicPick
     let action: () -> Void
     @State private var isHovering = false
@@ -85,7 +92,7 @@ private struct PickCard: View {
                 QueueCover(url: pick.artworkURL, size: Self.size)
                     .clipShape(RoundedRectangle(cornerRadius: pick.artistID == nil ? 0 : Self.size / 2))
                     .overlay {
-                        Image(systemName: pick.artistID == nil ? "play.fill" : "chevron.right")
+                        Image(systemName: pick.isPage ? "chevron.right" : "play.fill")
                             .font(.system(size: 24)).foregroundStyle(.white).shadow(radius: 4)
                             .scaleEffect(isHovering ? 1 : 0.4)
                             .opacity(isHovering ? 1 : 0)
@@ -279,11 +286,17 @@ private struct TypingWindow: NSViewRepresentable {
     func updateNSView(_ view: Anchor, context: Context) {}
 }
 
-// MARK: - Artist
+// MARK: - Artist, album or playlist
 
-struct ArtistPage: View {
-    let artist: YouTubeMusicArtist
+struct SongsPage: View {
+    let title: String
+    var note: String?
+    let ifEmpty: String
+    let request: (YouTubeMusicHTTPClient, String) async throws -> [YouTubeMusicSong]
     let onBack: () -> Void
+    var onPlayAll: (() -> Void)?
+    /// Nil on the artist's own page.
+    var onArtist: ((YouTubeMusicArtist) -> Void)?
     let onPlay: (YouTubeMusicSong) -> Void
     @ObservedObject private var queue = YouTubeMusicQueue.shared
     @State private var state: Loading<[YouTubeMusicSong]> = .loading
@@ -295,19 +308,30 @@ struct ArtistPage: View {
                     Image(systemName: "chevron.left").frame(width: 24, height: 24).contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle()).accessibilityLabel("ย้อนกลับ")
-                Text(artist.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                Text("เพลงยอดนิยม").font(.system(size: 11)).opacity(0.6)
+                Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                if let note { Text(note).font(.system(size: 11)).opacity(0.6) }
                 Spacer()
+                if let onPlayAll {
+                    Button(action: onPlayAll) {
+                        Label("เล่นทั้งหมด", systemImage: "play.fill")
+                            .font(.system(size: 11, weight: .medium))
+                            .padding(.horizontal, 10).frame(height: 24)
+                            .background(Capsule().fill(.white.opacity(0.16)))
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(PressStyle())
+                    .fixedSize()
+                }
             }
             .foregroundStyle(.white)
             LoadingView(state: state) { songs in
                 if songs.isEmpty {
-                    Text("ไม่มีเพลงยอดนิยม").font(.system(size: 12)).foregroundStyle(.white.opacity(0.65))
+                    Text(ifEmpty).font(.system(size: 12)).foregroundStyle(.white.opacity(0.65))
                 } else {
                     ScrollView(.vertical, showsIndicators: false) {
                         LazyVStack(spacing: 2) {
                             ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
-                                QueueRow(song: song, isCurrent: song.videoID == queue.currentVideoID, order: index) { onPlay(song) }
+                                QueueRow(song: song, isCurrent: song.videoID == queue.currentVideoID, order: index, onArtist: onArtist) { onPlay(song) }
                             }
                         }
                     }
@@ -315,7 +339,7 @@ struct ArtistPage: View {
             }
         }
         .task {
-            let new = await Loading.from { try await queue.load { try await $0.popularSongs(ofArtist: artist.id, token: $1) } }
+            let new = await Loading.from { try await queue.load(request) }
             if !Task.isCancelled { state = new }
         }
     }

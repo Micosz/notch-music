@@ -28,6 +28,21 @@ precondition(rows.map(\.title) == ["One", "Two"] && rows.map(\.videoID) == ["v1"
 precondition(rows.map(\.length) == ["1:03:27", "4:02"] && rows.map(\.artist) == ["A", "A"] && rows.map(\.artistID) == ["UC1", "UC1"])
 precondition(rows[0].plays == "34M" && rows[1].playlistID == "P")
 
+// "Listen again" cards: a mix only plays, a playlist and an album open their songs
+func card(_ title: String, _ browseID: String, _ playlistID: String) -> String {
+    #"{"musicTwoRowItemRenderer":{"title":{"runs":[{"text":"\#(title)"}]},"navigationEndpoint":{"browseEndpoint":{"browseId":"\#(browseID)"}},"thumbnailOverlay":{"playNavigationEndpoint":{"watchPlaylistEndpoint":{"playlistId":"\#(playlistID)"}}}}}"#
+}
+let picks = try YouTubeMusicPage(Data(#"{"musicCarouselShelfRenderer":{"contents":[\#(card("Mix", "FEmix", "RD")),\#(card("Mine", "VLPL1", "PL1")),\#(card("Album", "MPRE1", "OL"))]}}"#.utf8)).listenAgain
+precondition(picks.map(\.listID) == [nil, "VLPL1", "MPRE1"] && picks.map(\.isPage) == [false, true, true])
+precondition(picks.map(\.playlistID) == ["RD", "PL1", "OL"])
+
+let albumRow = #"{"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"v3"},"flexColumns":[\#(column(#"{"text":"Intro"}"#)),{"x":{"text":{}}}],"fixedColumns":[{"x":{"text":{"runs":[{"text":"1:03"}]}}}]}}"#
+let album = try YouTubeMusicPage(Data(#"{"header":{"musicResponsiveHeaderRenderer":{"straplineTextOne":{"runs":[\#(artistRun)]}}},"tracks":{"musicShelfRenderer":{"contents":[\#(albumRow)]}}}"#.utf8)).songs(of: picks[2])
+precondition(album.map(\.title) == ["Intro"] && album[0].artist == "A" && album[0].artistID == "UC1", "an album's songs get its artist")
+precondition(album[0].playlistID == "OL" && album[0].length == "1:03", "and go on with the album")
+let playlist = try YouTubeMusicPage(Data(#"{"a":{"musicPlaylistShelfRenderer":{"contents":[\#(listed)]}},"b":{"musicShelfRenderer":{"contents":[\#(found)]}}}"#.utf8)).songs(of: picks[1])
+precondition(playlist.map(\.title) == ["Two"] && playlist[0].artist == "A" && playlist[0].playlistID == "P", "only the playlist's own songs")
+
 func playing(_ artistID: String?, isCurrent: Bool = true) -> [YouTubeMusicSong] {
     [YouTubeMusicSong(id: 0, videoID: "v1", title: "Song", artist: "Band", artistID: artistID, length: "3:00", artworkURL: nil, isCurrent: isCurrent)]
 }

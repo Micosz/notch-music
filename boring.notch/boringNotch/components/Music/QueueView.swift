@@ -381,7 +381,7 @@ private struct QueueCoverGrid: View {
     }
 }
 
-/// The current song next to the queue, the "listen again" shelf, search or an artist.
+/// The current song next to the queue, the "listen again" shelf, search, an artist, or an album or playlist.
 private struct QueuePage: View {
     /// The empty part of the open notch to the right of its content.
     static let edge = cornerRadiusInsets.opened.top + 12
@@ -396,6 +396,8 @@ private struct QueuePage: View {
     @EnvironmentObject var vm: BoringViewModel
     @ObservedObject private var queue = YouTubeMusicQueue.shared
     @State private var tab: QueueTab = .queue
+    /// The open album or playlist, also while an artist opened from it is shown.
+    @State private var list: YouTubeMusicPick?
     @State private var hoverTask: Task<Void, Never>?
     @State private var isStarting = false
     @State private var hoveredTab: QueueTab?
@@ -415,7 +417,7 @@ private struct QueuePage: View {
                 // On top of each other, so the pages pass without pushing one another
                 ZStack {
                     page
-                        .id(artist?.id ?? tab.label)
+                        .id(artist?.id ?? list?.listID ?? tab.label)
                         .transition(.asymmetric(
                             insertion: .drift(y: goesForward ? 44 : -44), removal: .drift(y: goesForward ? -44 : 44)))
                 }
@@ -439,13 +441,25 @@ private struct QueuePage: View {
     @ViewBuilder
     private var page: some View {
         if let artist {
-            ArtistPage(artist: artist, onBack: { if isFromHome { onHome() } else { show(tab) } }) { song in
-                start(videoID: song.videoID, playlistID: song.playlistID)
-            }
+            SongsPage(
+                title: artist.name, note: "เพลงยอดนิยม", ifEmpty: "ไม่มีเพลงยอดนิยม",
+                request: { try await $0.popularSongs(ofArtist: artist.id, token: $1) },
+                onBack: { if isFromHome { onHome() } else if let list { open(list) } else { show(tab) } },
+                onPlay: { start(videoID: $0.videoID, playlistID: $0.playlistID) }
+            )
+        } else if let list {
+            SongsPage(
+                title: list.title, ifEmpty: "ไม่มีรายชื่อเพลงให้ดู",
+                request: { try await $0.songs(of: list, token: $1) },
+                onBack: { show(tab) },
+                onPlayAll: { start(videoID: list.videoID, playlistID: list.playlistID, params: list.params) },
+                onArtist: open,
+                onPlay: { start(videoID: $0.videoID, playlistID: $0.playlistID) }
+            )
         } else {
             switch tab {
             case .queue: QueueList(namespace: namespace, onArtist: open)
-            case .again: ListenAgainPage(onArtist: open) { start(videoID: $0.videoID, playlistID: $0.playlistID, params: $0.params) }
+            case .again: ListenAgainPage(onArtist: open, onList: open) { start(videoID: $0.videoID, playlistID: $0.playlistID, params: $0.params) }
             case .search: SearchPage(onArtist: open)
             }
         }
@@ -454,7 +468,7 @@ private struct QueuePage: View {
     private var rail: some View {
         VStack(spacing: 0) {
             ForEach(QueueTab.allCases, id: \.self) { item in
-                let isSelected = item == tab && artist == nil
+                let isSelected = item == tab && isTabItself
                 Button { show(item) } label: {
                     Image(systemName: item.icon)
                         .font(.system(size: 15, weight: .medium))
@@ -487,7 +501,7 @@ private struct QueuePage: View {
                     guard isHovering || hoveredTab == item else { return }
                     withAnimation(Motion.pop) { hoveredTab = isHovering ? item : nil }
                     hoverTask?.cancel()
-                    guard isHovering, item != tab || artist != nil else { return }
+                    guard isHovering, item != tab || !isTabItself else { return }
                     // A short wait, so crossing the icons does not switch pages or take the keyboard
                     hoverTask = Task {
                         try? await Task.sleep(for: .milliseconds(200))
@@ -498,11 +512,14 @@ private struct QueuePage: View {
         }
     }
 
+    /// Whether the tab's own page is shown, not one opened from it.
+    private var isTabItself: Bool { artist == nil && list == nil }
+
     private func show(_ item: QueueTab) {
         let order = QueueTab.allCases
-        goesForward = artist == nil && (order.firstIndex(of: item) ?? 0) >= (order.firstIndex(of: tab) ?? 0)
+        goesForward = isTabItself && (order.firstIndex(of: item) ?? 0) >= (order.firstIndex(of: tab) ?? 0)
         withAnimation(Motion.glide) {
-            artist = nil
+            (artist, list) = (nil, nil)
             isFromHome = false
             tab = item
             vm.resize(to: item == .again ? QueueNotchSize.covers : QueueNotchSize.list)
@@ -513,6 +530,15 @@ private struct QueuePage: View {
         goesForward = true
         withAnimation(Motion.glide) {
             artist = newArtist
+            vm.resize(to: QueueNotchSize.list)
+        }
+    }
+
+    private func open(_ newList: YouTubeMusicPick) {
+        // Back from an artist it is already there
+        goesForward = artist == nil
+        withAnimation(Motion.glide) {
+            (artist, list) = (nil, newList)
             vm.resize(to: QueueNotchSize.list)
         }
     }
@@ -528,8 +554,10 @@ private struct QueuePage: View {
 
     private var nowPlaying: some View {
         let song = queue.songs.first { $0.id == queue.currentID }
-        let size: CGFloat = 140
-        return VStack(spacing: 10) {
+        // Beside the shelf it is one more card in the row: same size, same top, words in the same place
+        let isCard = tab == .again && isTabItself
+        let size = isCard ? PickCard.size : 140
+        return VStack(alignment: isCard ? .leading : .center, spacing: isCard ? 5 : 10) {
             QueueCover(url: song?.artworkURL, size: size, id: song?.id ?? -1, namespace: namespace)
                 .tilts(cornerRadius: size * 0.16)
             ZStack {
@@ -540,7 +568,14 @@ private struct QueuePage: View {
                     .transition(.asymmetric(insertion: .drift(x: 24), removal: .drift(x: -24)))
             }
             .arrives(3)
+            if isCard {
+                Text(song?.artist ?? "").font(.system(size: 10)).lineLimit(1).foregroundStyle(.white.opacity(0.6))
+                    .padding(.top, -3)
+                    .transition(.opacity)
+            }
         }
+        .frame(width: size)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isCard ? .topLeading : .center)
         .animation(Motion.glide, value: song?.id)
     }
 }

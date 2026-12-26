@@ -98,12 +98,12 @@ struct YouTubeMusicSong: Identifiable, Equatable, Sendable {
     /// The list the song was shown in, so playing it continues with that list.
     var playlistID: String?
     let title: String
-    let artist: String
-    let artistID: String?
+    var artist: String
+    var artistID: String?
     let length: String
     /// Only in search results and artist pages, already worded by YouTube Music.
     var plays: String?
-    let artworkURL: URL?
+    var artworkURL: URL?
     var isCurrent = false
 
     /// The artist of the song that plays in Home, if the queue knows their page.
