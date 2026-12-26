@@ -1,78 +1,131 @@
+<div align="center">
+
+<img src="docs/images/hero.webp" width="100%" alt="notch ขยายจากแคปซูลเล็กเป็นหน้าเพลงที่มีแมวกับหมาเล่นหิมะ แล้วเปิดคิวเพลง">
+
 # notch-music
 
-YouTube Music ใน notch ของ Mac: ดูคิวเพลง ค้นหา ฟังอีกครั้ง และดูเพลงยอดนิยมของศิลปิน โดยไม่ต้องสลับหน้าต่าง
+**YouTube Music ใน notch ของ Mac และ Windows**<br>
+ดูคิว ค้นหา เปิดแอป และปรับเสียงได้โดยไม่ต้องสลับหน้าต่าง<br>
+แถมแมวกับหมาที่มาเล่นด้วยทุกวัน
 
-ฝั่ง Mac โหลดครั้งเดียวได้สองแอปที่ทำงานคู่กัน ส่วนฝั่ง Windows เป็นรุ่นทดลอง:
+[![Release](https://img.shields.io/github/v/release/Micosz/notch-music?label=Mac&color=ff4f9a)](https://github.com/Micosz/notch-music/releases/latest)
+[![Check](https://github.com/Micosz/notch-music/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/Micosz/notch-music/actions/workflows/check.yml)
+![macOS 14+](https://img.shields.io/badge/macOS-14%2B-1b1b1e?logo=apple)
+![Windows 11](https://img.shields.io/badge/Windows-11-ff8a3d)
 
-| โฟลเดอร์ | แอป | มาจาก |
-|---|---|---|
-| `boring.notch` | Boring Notch (Swift) | [TheBoredTeam/boring.notch](https://github.com/TheBoredTeam/boring.notch) |
-| `pear-desktop` | YouTube Music (TypeScript) | [pear-devs/pear-desktop](https://github.com/pear-devs/pear-desktop) |
-| `windows` | notch สำหรับ Windows (C#) | เขียนใหม่ใน repo นี้ |
+[ติดตั้งบน Mac](#ติดตั้ง) · [ติดตั้งบน Windows](#windows-รุ่นทดลอง) · [ให้ Mac สั่งเพลงที่คอม](#เปิดให้-mac-สั่งเพลงที่คอม) · [build เอง](#แก้โค้ดและ-build-เอง) · [เครดิต](#เครดิตและใบอนุญาต)
 
-โค้ดทุกแอปอยู่ใน repo นี้ครบ รวมส่วนที่แก้เพิ่มแล้ว
+</div>
 
-*English: two modified open source apps that put the YouTube Music queue, search and artist pages in the Mac notch. Download the zip from Releases, unzip, and run `bash install.sh`. Unofficial, and not made by Google or either original project.*
+## ทำอะไรได้บ้าง
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/queue.webp" alt="รายการเพลงในคิว เพลงที่เล่นอยู่มีแถบสีชมพูส้ม"><br><b>คิวเพลง</b><br>เห็นเพลงก่อนหน้าและเพลงถัดไป กดเล่นเพลงไหนก็ได้</td>
+<td width="50%"><img src="docs/images/search.webp" alt="หน้าค้นหาที่แสดงศิลปินและเพลง"><br><b>ค้นหา ฟังอีกครั้ง และศิลปิน</b><br>หาเพลงใหม่ กลับไปฟังของเดิม หรือดูเพลงยอดนิยมของศิลปิน</td>
+</tr>
+<tr>
+<td><img src="docs/images/apps.webp" alt="แถวไอคอนแอปที่ขยายตามเมาส์ และแอปในโฟลเดอร์"><br><b>เปิดแอป</b><br>แถวไอคอนที่ขยายตามเมาส์ มีโฟลเดอร์ และแอปที่เพิ่งเปิดบนหน้าแรก</td>
+<td><img src="docs/images/mixer.webp" alt="แถบปรับเสียงแยกของแต่ละแอป"><br><b>เสียงแยกแต่ละแอป</b> (Windows)<br>ลดเสียงเกมแต่เพิ่มเสียงแชตได้จาก notch</td>
+</tr>
+</table>
+
+### แมวกับหมาประจำ notch
+
+ฉากเปลี่ยนเองตามเดือน และมีท่าเล่นวันละแบบ พอเหนื่อยก็กลับไปพักในคอนโดแมวกับบ้านหมา คืนส่งท้ายปีทั้งคู่จะออกมานับถอยหลังด้วยกัน
+
+<img src="docs/images/seasons.webp" width="100%" alt="แมวส้มกับหมาขาวน้ำตาลเล่นกันในฉากของทั้ง 12 เดือน เช่น เล่นน้ำสงกรานต์ ลอยกระทง และปั้นตุ๊กตาหิมะ">
+
+<sub>รูปทั้งหมดเป็นภาพวาดตามหน้าตาของแอป เพลง ศิลปิน และแอปในรูปเป็นของสมมติ ส่วนแมวกับหมามาจากโค้ดตัวเดียวกับในแอป</sub>
+
+### เครื่องไหนมีอะไร
+
+| | Mac รุ่นที่โหลดได้ (v1.2.0) | Mac จากโค้ดล่าสุด | Windows (รุ่นทดลอง) |
+|---|:---:|:---:|:---:|
+| เพลงที่เล่นอยู่ คิว ค้นหา ฟังอีกครั้ง ศิลปิน | ✅ | ✅ | ✅ |
+| ปรับความสว่างแยกแต่ละจอ | ✅ | ✅ | |
+| ฝากไฟล์ไว้ใน notch | ✅ | ✅ | |
+| หน้าเปิดแอป และ 6 แอปล่าสุด | | ✅ | ✅ |
+| แมวกับหมา | | ✅ | ✅ |
+| ให้ Mac สั่งเพลงที่คอม | | ✅ | ✅ |
+| เสียงแยกแต่ละแอป | | | ✅ |
+
+ช่อง "โค้ดล่าสุด" ต้อง [build เอง](#แก้โค้ดและ-build-เอง) จนกว่าจะมีรุ่นใหม่ในหน้า Releases
 
 ## ติดตั้ง
 
-ต้องใช้ Mac ชิป Apple (M1 ขึ้นไป) และ macOS 14 ขึ้นไป
+สำหรับ Mac ชิป Apple (M1 ขึ้นไป) และ macOS 14 ขึ้นไป โหลดครั้งเดียวได้สองแอปที่ทำงานคู่กัน คือ Boring Notch กับ YouTube Music
 
 1. โหลด `notch-music-arm64.zip` จากหน้า [Releases](https://github.com/Micosz/notch-music/releases/latest) แล้วแตกไฟล์
 2. เปิด Terminal พิมพ์ `bash ` (เว้นวรรคท้าย) ลากไฟล์ `install.sh` มาวาง แล้วกด Return
 
 ถ้ามีสองแอปนี้อยู่แล้ว ตัวเดิมจะถูกย้ายไปถังขยะ ไม่ได้ลบทิ้ง
 
-## เปิดครั้งแรก
+### เปิดครั้งแรก
 
-แอปไม่ได้เซ็นกับ Apple ครั้งแรก macOS จะไม่ยอมเปิด ให้ลองเปิดแอปหนึ่งครั้ง แล้วไปที่ **System Settings → Privacy & Security** กด **Open Anyway** ทำทีละแอป ถ้าไม่สบายใจ อ่านโค้ดแล้ว build เองได้ตามหัวข้อข้างล่าง
+> [!IMPORTANT]
+> แอปไม่ได้เซ็นกับ Apple ครั้งแรก macOS จะไม่ยอมเปิด ให้ลองเปิดแอปหนึ่งครั้ง แล้วไปที่ **System Settings → Privacy & Security** กด **Open Anyway** ทำทีละแอป ถ้าไม่สบายใจ อ่านโค้ดแล้ว [build เอง](#แก้โค้ดและ-build-เอง)ได้
 
 1. เปิด **YouTube Music** แล้วล็อกอิน
 2. ที่เมนู **Plugins → API Server** กดเปิดใช้ และตั้ง Hostname เป็น `127.0.0.1` เพื่อให้เข้าถึงได้เฉพาะจากเครื่องตัวเอง
 3. เปิด **Boring Notch** เลื่อนเมาส์ไปที่ notch เมื่อ YouTube Music ถามว่าจะให้ชื่อที่ขึ้นต้นด้วย `boringNotch-` ตามด้วยชื่อเครื่องเชื่อมต่อไหม ให้กดอนุญาต
 
-ถ้าจะอัปเดต ให้โหลดรุ่นใหม่จากหน้า [Releases](https://github.com/Micosz/notch-music/releases/latest) ปุ่มอัปเดตในทั้งสองแอปเปิดหน้านั้นให้ YouTube Music แจ้งตามรุ่นของต้นฉบับ จึงอาจแจ้งก่อนที่หน้านั้นจะมีรุ่นใหม่ อย่าโหลดตัวต้นฉบับมาทับ
+### อัปเดต
 
-## แก้โค้ดและ build เอง
-
-ต้องมี Xcode และ Node.js 22 ขึ้นไป
-
-```bash
-git clone https://github.com/Micosz/notch-music.git
-cd notch-music
-./build.sh
-bash ~/Library/Caches/notch-music/dist/notch-music/install.sh
-```
-
-คำสั่งสุดท้ายติดตั้งแอปที่เพิ่ง build แทนตัวเดิมในเครื่อง
-
-ไฟล์ที่ได้จากการ build ทั้งหมดอยู่ที่ `~/Library/Caches/notch-music` ไม่ได้อยู่ใน repo จึงวาง repo ไว้ใน Google Drive ได้ และลบโฟลเดอร์นั้นเมื่อไหร่ก็ได้ถ้าอยากได้พื้นที่คืน
-
-`MediaRemoteAdapter.framework` เก็บเป็น zip เพราะ Google Drive ทำ symlink ข้างในพัง Xcode จะแตกไฟล์ให้เองตอน build
+โหลดรุ่นใหม่จากหน้า [Releases](https://github.com/Micosz/notch-music/releases/latest) แล้วรัน `install.sh` ทับได้เลย อย่าโหลดตัวต้นฉบับมาทับ YouTube Music แจ้งตามรุ่นของต้นฉบับ จึงอาจแจ้งก่อนที่หน้านั้นจะมีรุ่นใหม่
 
 ## Windows (รุ่นทดลอง)
 
-โฟลเดอร์ `windows` คือ notch สำหรับ Windows 11 เขียนใหม่ด้วย C# (WPF) โดยใช้ดีไซน์ของฝั่ง Mac ตอนนี้มีแคปซูลกลางขอบบนจอ เพลงที่เล่นอยู่ คิวเพลง ค้นหา ฟังอีกครั้ง หน้าศิลปิน และหน้าเปิดแอป ส่วนความสว่างและฝากไฟล์ยังไม่มี
-
-ต้องมี [.NET SDK 10](https://dotnet.microsoft.com/download) ขึ้นไป รันจากโฟลเดอร์ของ repo
+notch สำหรับ Windows 11 เขียนใหม่ด้วย C# (WPF) โดยใช้ดีไซน์ของฝั่ง Mac ยังไม่มีไฟล์ให้โหลด ต้องมี [.NET SDK 10](https://dotnet.microsoft.com/download) ขึ้นไป แล้วรันจากโฟลเดอร์ของ repo
 
 ```powershell
 dotnet run --project windows -c Release
 ```
 
-- เพลงที่เล่นอยู่มาจาก Windows เอง ใช้ได้กับทุกแอปโดยไม่ต้องตั้งค่า
-- ชี้รูปลำโพงข้างปุ่มเล่นเพื่อปรับเสียงของ YouTube Music ลากเส้นหรือหมุนล้อเมาส์ก็ได้ กดลำโพงเพื่อปิดเสียง
-- ไอคอนที่สามด้านบนปรับเสียงแยกแต่ละแอป เช่น ลดเสียงเกมแต่เพิ่ม Discord ค่าเดียวกับ Volume mixer ของ Windows ซึ่งจำไว้ให้ แอปจะขึ้นเมื่อเริ่มใช้เสียง
-- กดเพลย์ลิสต์หรืออัลบั้มในฟังอีกครั้งเพื่อดูรายชื่อเพลงก่อน แล้วเลือกเล่นจากเพลงไหนก็ได้ (แสดง 100 เพลงแรก)
-- คิวและค้นหาใช้แอป YouTube Music ([pear-desktop](https://github.com/pear-devs/pear-desktop/releases)) ตัวปกติได้ แต่ฟังอีกครั้งกับหน้าศิลปินต้องใช้ตัวใน repo นี้ build ได้จากโฟลเดอร์ `pear-desktop` (ต้องมี Node.js 22 ขึ้นไป) ด้วย `npx pnpm@12 install`, `npx pnpm@12 build` แล้ว `npx pnpm@12 exec electron-builder --win dir:x64 -p never` แอปจะอยู่ที่ `pear-desktop\pack\win-unpacked`
-- ตั้งค่าใน YouTube Music: เปิด **Plugins → API Server** ตั้ง Hostname เป็น `127.0.0.1` และ Port เป็น `26538` แล้วกด **เชื่อมต่อ** ใน notch
-- ขึ้นทุกจอที่ต่ออยู่ และขยายโชว์ชื่อเพลงชั่วครู่เมื่อเปลี่ยนเพลง
-- หน้าแอปดึงทางลัดจากโฟลเดอร์ Start Menu ของผู้ใช้ (`%APPDATA%\Microsoft\Windows\Start Menu\Programs`) เพิ่มหรือลบทางลัดในนั้นแล้วหน้าแอปจะเปลี่ยนตาม ชี้โฟลเดอร์ค้างไว้เพื่อดูแอปข้างใน กดไอคอนเพื่อเปิดแอปหรือดึงขึ้นมาข้างหน้า กดอีกทีเพื่อพับ ลากไอคอนเพื่อเรียงใหม่ได้ แอปอื่นที่เปิดอยู่จะต่อท้ายแถว คลิกขวาที่ไอคอนเพื่อปิดแอป หรือเก็บแอปนั้นไว้ในแถบ
-- อยากให้เปิดเองพร้อม Windows ให้ใส่ทางลัดของ `NotchMusic.exe` ในโฟลเดอร์ `shell:startup`
-- เมื่อไม่มีหน้าต่างเต็มจอหรือขยายเต็ม แคปซูลจะใหญ่ขึ้นและบอกชื่อเพลง ศิลปิน เวลา และเล่นถึงไหนแล้ว ถ้ามีจะหดเหลือปกกับคลื่นเสียง แยกกันแต่ละจอ
-- แคปซูลอยู่บนจอตลอด แม้มีแอปเต็มจอ ยกเว้นเกมที่ตั้งเป็น Exclusive Fullscreen ปิดแอปได้โดยคลิกขวาที่แคปซูล
+จากนั้นต่อกับ YouTube Music
 
-### เปิดให้ Mac สั่งเพลงที่คอม
+1. เพลงที่เล่นอยู่มาจาก Windows เอง ใช้ได้กับทุกแอปโดยไม่ต้องตั้งค่า ส่วนคิวกับค้นหาต้องมีแอป YouTube Music ([pear-desktop](https://github.com/pear-devs/pear-desktop/releases)) และถ้าอยากได้ฟังอีกครั้งกับหน้าศิลปิน ให้ build ตัวใน repo นี้
+2. ใน YouTube Music เปิด **Plugins → API Server** ตั้ง Hostname เป็น `127.0.0.1` และ Port เป็น `26538`
+3. กด **เชื่อมต่อ** ใน notch
+
+<details>
+<summary><b>build YouTube Music บน Windows</b></summary>
+
+ต้องมี Node.js 22 ขึ้นไป แอปที่ได้จะอยู่ที่ `pear-desktop\pack\win-unpacked`
+
+```powershell
+cd pear-desktop
+npx pnpm@12 install
+npx pnpm@12 build
+npx pnpm@12 exec electron-builder --win dir:x64 -p never
+```
+
+</details>
+
+<details>
+<summary><b>วิธีใช้และทิป</b></summary>
+
+**เพลง**
+- กดเพลย์ลิสต์หรืออัลบั้มในฟังอีกครั้งเพื่อดูรายชื่อเพลงก่อน แล้วเลือกเล่นจากเพลงไหนก็ได้ (แสดง 100 เพลงแรก)
+- คลิกขวาที่เพลงในคิวเพื่อลบออก
+- ชี้รูปลำโพงข้างปุ่มเล่นเพื่อปรับเสียงของ YouTube Music ลากเส้นหรือหมุนล้อเมาส์ก็ได้ กดลำโพงเพื่อปิดเสียง
+- ไอคอนที่สามด้านบนปรับเสียงแยกแต่ละแอป แอปจะขึ้นเมื่อเริ่มใช้เสียง
+
+**แอป**
+- หน้าแอปแสดงทุกแอปใน Start menu รวมแอปจาก Store ถ้าขาดตัวไหน กด + ท้ายแถวเพื่อเพิ่ม
+- ลากไอคอนเพื่อเรียงใหม่ ลากไปทับอีกแอปเพื่อทำโฟลเดอร์ คลิกขวาที่โฟลเดอร์เพื่อเปลี่ยนชื่อ
+- กดไอคอนเพื่อเปิดแอปหรือดึงขึ้นมาข้างหน้า กดอีกทีเพื่อพับ ถ้าเปิดไว้หลายหน้าต่างจะมีรายชื่อให้เลือก
+- ชี้ไอคอนของแอปที่เปิดอยู่ แล้วกด × เพื่อปิด
+
+**แคปซูล**
+- ขึ้นทุกจอที่ต่ออยู่ และขยายโชว์ชื่อเพลงชั่วครู่เมื่อเปลี่ยนเพลง
+- เมื่อไม่มีหน้าต่างเต็มจอ แคปซูลจะใหญ่ขึ้นและบอกชื่อเพลง เวลา และเล่นถึงไหนแล้ว ถ้ามีจะหดเหลือปกกับคลื่นเสียง
+- อยู่บนจอตลอด ยกเว้นเกมที่ตั้งเป็น Exclusive Fullscreen
+- คลิกขวาที่แคปซูลเพื่อปิดแอป อยากให้เปิดเองพร้อม Windows ให้ใส่ทางลัดของ `NotchMusic.exe` ในโฟลเดอร์ `shell:startup`
+
+</details>
+
+## เปิดให้ Mac สั่งเพลงที่คอม
 
 notch บน Mac เลือกได้ว่าจะให้เพลงดังที่ Mac หรือที่คอม Windows ในเน็ตบ้านเดียวกัน ทั้งสองเครื่องต้องใช้ YouTube Music และ notch จาก repo นี้รุ่นเดียวกัน
 
@@ -96,20 +149,35 @@ notch บน Mac เลือกได้ว่าจะให้เพลงด
 
 notch บนคอมใช้ได้เหมือนเดิม เครื่องที่ไม่เคยกดอนุญาตจะสั่งเพลงไม่ได้ เลิกใช้เมื่อไหร่ให้ตั้ง Hostname กลับเป็น `127.0.0.1` แล้วรัน `Remove-NetFirewallRule -DisplayName "notch-music"`
 
-## ทำงานหลายเครื่อง
+## แก้โค้ดและ build เอง
 
-`main` คือตัวหลักที่ทุกเครื่องใช้ตรงกัน งานใหม่แยกเป็น branch แล้วรวมกลับเข้า `main` ผ่าน pull request เสร็จแล้วลบ branch นั้นทิ้ง
+| โฟลเดอร์ | แอป | ภาษา |
+|---|---|---|
+| [`boring.notch`](boring.notch) | notch บน Mac | Swift |
+| [`pear-desktop`](pear-desktop) | YouTube Music | TypeScript |
+| [`windows`](windows) | notch บน Windows | C# |
 
-ก่อนเริ่มงานในเครื่องไหน ให้ดึงของล่าสุดก่อน
+ฝั่ง Mac ต้องมี Xcode และ Node.js 22 ขึ้นไป คำสั่งสุดท้ายติดตั้งแอปที่เพิ่ง build แทนตัวเดิมในเครื่อง
 
 ```bash
-git switch main
-git pull --ff-only
+git clone https://github.com/Micosz/notch-music.git
+cd notch-music
+./build.sh
+bash ~/Library/Caches/notch-music/dist/notch-music/install.sh
 ```
 
-ส่งโค้ดข้ามเครื่องผ่าน GitHub เท่านั้น ไม่ก๊อปโฟลเดอร์ไปมา
+<details>
+<summary><b>เรื่องที่ควรรู้เวลาแก้โค้ด</b></summary>
 
-## ดึงอัปเดตจากต้นทาง
+- ไฟล์ที่ได้จากการ build ทั้งหมดอยู่ที่ `~/Library/Caches/notch-music` ไม่ได้อยู่ใน repo จึงวาง repo ไว้ใน Google Drive ได้ และลบโฟลเดอร์นั้นเมื่อไหร่ก็ได้ถ้าอยากได้พื้นที่คืน
+- `MediaRemoteAdapter.framework` เก็บเป็น zip เพราะ Google Drive ทำ symlink ข้างในพัง Xcode จะแตกไฟล์ให้เองตอน build
+- `main` คือตัวหลักที่ทุกเครื่องใช้ตรงกัน งานใหม่แยกเป็น branch แล้วรวมกลับผ่าน pull request ก่อนเริ่มงานให้ดึงของล่าสุดด้วย `git switch main` แล้ว `git pull --ff-only`
+- ส่งโค้ดข้ามเครื่องผ่าน GitHub เท่านั้น ไม่ก๊อปโฟลเดอร์ไปมา
+
+</details>
+
+<details>
+<summary><b>ดึงอัปเดตจากต้นทาง</b></summary>
 
 commit งานของตัวเองให้เรียบร้อยก่อน แล้วรันทีละตัว จากนั้น build ใหม่
 
@@ -122,6 +190,22 @@ git subtree pull --squash --prefix=pear-desktop https://github.com/pear-devs/pea
 
 ต้องใส่ `--squash` ทุกครั้ง และดึงจากต้นทางโดยตรง ไม่ใช่จาก fork ไม่งั้นส่วนที่แก้เพิ่มอาจหายหรือชนกัน
 
-## ใบอนุญาต
+</details>
 
-Boring Notch เป็น GPL-3.0 และ pear-desktop เป็น MIT ใบอนุญาตเต็มอยู่ในโฟลเดอร์ของแต่ละตัว และในโฟลเดอร์ `licenses` ของไฟล์ zip
+## เครดิตและใบอนุญาต
+
+โปรเจกต์นี้ต่อยอดจากงานโอเพนซอร์สสองตัว ขอบคุณทีมที่ทำต้นฉบับไว้ดีมาก
+
+| ส่วน | ต้นฉบับ | ใบอนุญาต | ที่เปลี่ยนใน repo นี้ |
+|---|---|---|---|
+| `boring.notch` | [Boring Notch](https://github.com/TheBoredTeam/boring.notch) โดย TheBoredTeam | [GPL-3.0](boring.notch/LICENSE) | แก้ตั้งแต่ธันวาคม 2026: คิวและหน้าเพลง หน้าแอป ความสว่าง animation แมวกับหมา และสั่งเพลงที่คอม |
+| `pear-desktop` | [pear-desktop](https://github.com/pear-devs/pear-desktop) โดย th-ch และผู้ร่วมพัฒนา | [MIT](pear-desktop/license) | แก้ตั้งแต่ธันวาคม 2026: เพิ่มทางให้ notch อ่านหน้าเพลง และตัดส่วนที่ไม่ใช้ |
+| `windows` | เขียนใหม่ใน repo นี้ ใช้ดีไซน์ตาม Boring Notch | [GPL-3.0](windows/LICENSE) | |
+
+ไลบรารีอื่นที่ Boring Notch ใช้อยู่ใน [THIRD_PARTY_LICENSES](boring.notch/THIRD_PARTY_LICENSES) ในไฟล์ zip ก็มีใบอนุญาตครบในโฟลเดอร์ `licenses`
+
+โปรเจกต์นี้ไม่ใช่ของทางการ และไม่เกี่ยวข้องกับ Google, YouTube หรือทีมต้นฉบับทั้งสอง YouTube Music เป็นเครื่องหมายการค้าของ Google เจอปัญหาให้แจ้งที่ [Issues ของ repo นี้](https://github.com/Micosz/notch-music/issues) ไม่ต้องแจ้งทีมต้นฉบับ
+
+---
+
+<sub>**English:** notch-music puts the YouTube Music queue, search and artist pages in the Mac notch, with an experimental version for Windows 11. It is built on modified versions of Boring Notch (GPL-3.0) and pear-desktop (MIT). On an Apple silicon Mac, download the zip from [Releases](https://github.com/Micosz/notch-music/releases/latest), unzip it and run `bash install.sh`. Unofficial, and not affiliated with Google or either original project.</sub>
