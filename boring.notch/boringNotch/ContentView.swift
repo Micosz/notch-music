@@ -33,6 +33,7 @@ struct ContentView: View {
     @Default(.useMusicVisualizer) var useMusicVisualizer
 
     @Default(.showNotHumanFace) var showNotHumanFace
+    @Default(.showPets) private var hasPets
 
     // Shared interactive spring for movement/resizing to avoid conflicting animations
     private let animationSpring = Animation.interactiveSpring(response: 0.38, dampingFraction: 0.8, blendDuration: 0)
@@ -62,12 +63,12 @@ struct ContentView: View {
     }
 
     /// The queue and the apps need the whole notch.
-    private var showsPets: Bool { coordinator.currentView != .dock && !vm.isShowingQueue }
+    private var showsPets: Bool { hasPets && coordinator.currentView != .dock && !vm.isShowingQueue }
 
     /// Without a camera there is an empty middle, and the two play there while the notch is closed.
     @ViewBuilder
     private var petsInGap: some View {
-        if (screen?.safeAreaInsets.top ?? 0) == 0 && vm.effectiveClosedNotchHeight >= CGFloat(PetScene.height) && !coordinator.expandingView.show {
+        if hasPets && (screen?.safeAreaInsets.top ?? 0) == 0 && vm.effectiveClosedNotchHeight >= CGFloat(PetScene.height) && !coordinator.expandingView.show {
             PetView(pixelSize: 1).padding(.bottom, max(0, (vm.effectiveClosedNotchHeight - CGFloat(PetScene.height)) / 2))
         }
     }
@@ -227,8 +228,12 @@ struct ContentView: View {
         }
         .preferredColorScheme(.dark)
         .environmentObject(vm)
-        .onChange(of: coordinator.currentView) { oldView, _ in
-            if oldView == .dock { withAnimation(Motion.glide) { vm.resize(to: vm.pageSize) } }
+        .translatesTimedText(isOpen: vm.notchState == .open)
+        .onChange(of: coordinator.currentView) { oldView, newView in
+            // Home and the shelf tell their size themselves
+            if [oldView, newView].contains(where: { $0 == .dock || $0 == .brightness }) {
+                withAnimation(Motion.glide) { vm.resizeToPage() }
+            }
         }
         .onChange(of: vm.anyDropZoneTargeting) { _, isTargeted in
             anyDropDebounceTask?.cancel()
@@ -377,12 +382,29 @@ struct ContentView: View {
                         BrightnessView()
                             .transition(.drift(x: 70))
                     case .dock:
-                        DockView { count, isFolder in
-                            withAnimation(Motion.glide) {
-                                vm.resize(to: DockNotchSize.fitting(
-                                    count, isFolder: isFolder, on: screen?.frame.width ?? openNotchSize.width))
-                            }
-                        }
+                        DockView(
+                            onCount: { count, isFolder, drop in
+                                withAnimation(Motion.glide) {
+                                    var size = DockNotchSize.fitting(
+                                        count, isFolder: isFolder, on: screen?.frame.width ?? openNotchSize.width)
+                                    size.height += drop
+                                    vm.resizeDock(to: size)
+                                }
+                            },
+                            // None, rather than nil, so it does not ask for the permission either
+                            windows: { await Defaults[.showAppWindows] ? XPCHelperClient.shared.windows(of: $0, isBrowser: $1) : [] },
+                            goTo: { process, window, tab in
+                                // Out of the way of what was asked for
+                                vm.close()
+                                Task {
+                                    await XPCHelperClient.shared.showWindow(window, tab: tab, of: process.processIdentifier)
+                                    guard let url = process.bundleURL else { return }
+                                    _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+                                }
+                            },
+                            permissionPage: XPCHelperClient.accessibilityPage,
+                            askPermission: { XPCHelperClient.shared.requestAccessibilityAuthorization(for: $0.bundleIdentifier, opensSettings: $1) }
+                        )
                             .transition(.drift(x: 70))
                     }
                 }

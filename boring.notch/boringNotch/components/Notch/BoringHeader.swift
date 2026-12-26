@@ -13,13 +13,12 @@ struct BoringHeader: View {
     @ObservedObject var batteryModel = BatteryStatusViewModel.shared
     @ObservedObject var coordinator = BoringViewCoordinator.shared
     @ObservedObject var musicManager = MusicManager.shared
-    @StateObject var tvm = ShelfStateViewModel.shared
     @AppStorage(YouTubeMusicDevice.addressKey) private var pcAddress: String?
     @State private var isHoveringSettings = false
     var body: some View {
         HStack(spacing: 0) {
             HStack {
-                if (!tvm.isEmpty || coordinator.alwaysShowTabs) && Defaults[.boringShelf] {
+                if shownTabs.count > 1 {
                     TabSelectionView()
                         .arrives(isEnabled: vm.notchState == .open)
                 } else if vm.notchState == .open {

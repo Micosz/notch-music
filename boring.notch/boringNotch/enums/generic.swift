@@ -29,6 +29,16 @@ public enum NotchViews {
     case shelf
     case brightness
     case dock
+
+    /// Whether the settings leave this page in the notch.
+    var isShown: Bool {
+        switch self {
+        case .home: true
+        case .shelf: Defaults[.boringShelf]
+        case .brightness: Defaults[.showBrightnessPage]
+        case .dock: Defaults[.showAppsPage]
+        }
+    }
 }
 
 enum MirrorShapeEnum: String, Defaults.Serializable {

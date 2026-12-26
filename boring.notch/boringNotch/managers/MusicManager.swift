@@ -50,9 +50,16 @@ class MusicManager: ObservableObject {
     @Published var volumeControlSupported: Bool = true
     @ObservedObject var coordinator = BoringViewCoordinator.shared
     @Published var usingAppIconForArtwork: Bool = false
-    @Published var currentLyrics: String = ""
-    @Published var isFetchingLyrics: Bool = false
-    @Published var syncedLyrics: [(time: Double, text: String)] = []
+    /// The captions of the video or the lyrics of the song that plays.
+    @Published private(set) var timedText = TimedText()
+    /// Whether the translator is waiting for a language to be downloaded.
+    @Published var needsLanguage = false
+    /// Bumped to have macOS ask about the download again.
+    @Published var languageRequests = 0
+    private var timedTextTask: Task<Void, Never>?
+    private var timedTextSong: [String?] = []
+    /// Kept, as the length that tells which one is right can come after them.
+    private var foundLyrics: [FoundLyrics] = []
     @Published var canFavoriteTrack: Bool = false
     @Published var isFavoriteTrack: Bool = false
 
@@ -71,6 +78,11 @@ class MusicManager: ObservableObject {
             .sink { [weak self] _ in
                 self?.setActiveControllerBasedOnPreference()
             }
+            .store(in: &cancellables)
+
+        Defaults.publisher(.enableLyrics, options: [])
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.loadTimedText() }
             .store(in: &cancellables)
 
         // Initialize deprecation check asynchronously
@@ -277,9 +289,6 @@ class MusicManager: ObservableObject {
             if !state.title.isEmpty && !state.artist.isEmpty && state.isPlaying {
                 self.updateSneakPeek()
             }
-
-            // Fetch lyrics on content change
-            self.fetchLyricsIfAvailable(bundleIdentifier: state.bundleIdentifier, title: state.title, artist: state.artist)
         }
 
         let durationChanged = state.duration != self.songDuration
@@ -335,6 +344,15 @@ class MusicManager: ObservableObject {
             self.elapsedTime = state.currentTime
             self.timestampDate = state.lastUpdated
         }
+
+        // Not for the stand-in shown before a player has said anything
+        let song = state.lastUpdated == .distantPast ? [] : [state.bundleIdentifier, state.title, state.artist, state.videoID]
+        if song != timedTextSong {
+            timedTextSong = song
+            loadTimedText()
+        } else if durationChanged {
+            pickLyrics()
+        }
     }
 
     func toggleFavoriteTrack() {
@@ -354,170 +372,45 @@ class MusicManager: ObservableObject {
         }
     }
 
-    // MARK: - Lyrics
-    private func fetchLyricsIfAvailable(bundleIdentifier: String?, title: String, artist: String) {
-        guard Defaults[.enableLyrics], !title.isEmpty else {
-            DispatchQueue.main.async {
-                self.isFetchingLyrics = false
-                self.currentLyrics = ""
-            }
-            return
-        }
+    // MARK: - Captions and lyrics
+    @MainActor private func loadTimedText() {
+        timedTextTask?.cancel()
+        foundLyrics = []
+        needsLanguage = false
+        timedText = TimedText()
+        guard Defaults[.enableLyrics], !timedTextSong.isEmpty, !songTitle.isEmpty else { return }
+        let (title, artist, videoID) = (songTitle, artistName, timedTextSong.last ?? nil)
+        let player = activeController as? YouTubeMusicController
 
-        // Prefer native Apple Music lyrics when available
-        if let bundleIdentifier = bundleIdentifier, bundleIdentifier.contains("com.apple.Music") {
-            Task { @MainActor in
-                let runningApps = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music")
-                guard !runningApps.isEmpty else {
-                    await self.fetchLyricsFromWeb(title: title, artist: artist)
-                    return
-                }
-
-                self.isFetchingLyrics = true
-                self.currentLyrics = ""
-                do {
-                    let script = """
-                    tell application \"Music\"
-                        if it is running then
-                            if player state is playing or player state is paused then
-                                try
-                                    set l to lyrics of current track
-                                    if l is missing value then
-                                        return \"\"
-                                    else
-                                        return l
-                                    end if
-                                on error
-                                    return \"\"
-                                end try
-                            else
-                                return \"\"
-                            end if
-                        else
-                            return \"\"
-                        end if
-                    end tell
-                    """
-                    if let result = try await AppleScriptHelper.execute(script), let lyricsString = result.stringValue, !lyricsString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        self.currentLyrics = lyricsString.trimmingCharacters(in: .whitespacesAndNewlines)
-                        self.isFetchingLyrics = false
-                        self.syncedLyrics = []
-                        return
-                    }
-                } catch {
-                    // fall through to web lookup
-                }
-                await self.fetchLyricsFromWeb(title: title, artist: artist)
-            }
-        } else {
-            Task { @MainActor in
-                self.isFetchingLyrics = true
-                self.currentLyrics = ""
-                await self.fetchLyricsFromWeb(title: title, artist: artist)
-            }
-        }
-    }
-
-    private func normalizedQuery(_ string: String) -> String {
-        string
-            .folding(options: .diacriticInsensitive, locale: .current)
-            .replacingOccurrences(of: "\u{FFFD}", with: "")
-    }
-
-    @MainActor
-    private func fetchLyricsFromWeb(title: String, artist: String) async {
-        let cleanTitle = normalizedQuery(title)
-        let cleanArtist = normalizedQuery(artist)
-        guard let encodedTitle = cleanTitle.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-              let encodedArtist = cleanArtist.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else {
-            self.currentLyrics = ""
-            self.isFetchingLyrics = false
-            return
-        }
-
-        // LRCLIB simple search (no auth): https://lrclib.net/api/search?track_name=...&artist_name=...
-        let urlString = "https://lrclib.net/api/search?track_name=\(encodedTitle)&artist_name=\(encodedArtist)"
-        guard let url = URL(string: urlString) else {
-            self.currentLyrics = ""
-            self.isFetchingLyrics = false
-            return
-        }
-        do {
-            let (data, response) = try await URLSession.shared.data(from: url)
-            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-                self.currentLyrics = ""
-                self.isFetchingLyrics = false
+        timedTextTask = Task { @MainActor [weak self] in
+            if let player, let videoID, let captions = await player.captions(of: videoID) {
+                guard !Task.isCancelled else { return }
+                self?.timedText.lines = captions.lines
+                guard captions.languageCode?.hasPrefix("th") != true else { return }
+                let thai = await player.captions(of: videoID, inThai: true)
+                guard !Task.isCancelled else { return }
+                self?.timedText.thai = thai?.lines ?? []
+                self?.timedText.needsThai = thai == nil
                 return
             }
-            if let jsonArray = try JSONSerialization.jsonObject(with: data) as? [[String: Any]],
-               let first = jsonArray.first {
-                // Prefer plain lyrics (syncedLyrics may also be present)
-                let plain = (first["plainLyrics"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                let synced = (first["syncedLyrics"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                let resolved = plain.isEmpty ? synced : plain
-                self.currentLyrics = resolved
-                self.isFetchingLyrics = false
-                if !synced.isEmpty {
-                    self.syncedLyrics = self.parseLRC(synced)
-                } else {
-                    self.syncedLyrics = []
-                }
-            } else {
-                self.currentLyrics = ""
-                self.isFetchingLyrics = false
-                self.syncedLyrics = []
-            }
-        } catch {
-            self.currentLyrics = ""
-            self.isFetchingLyrics = false
-            self.syncedLyrics = []
+            let found = await FoundLyrics.search(title: title, artist: artist)
+            guard !Task.isCancelled else { return }
+            self?.foundLyrics = found
+            self?.pickLyrics()
         }
     }
 
-    // MARK: - Synced lyrics helpers
-    private func parseLRC(_ lrc: String) -> [(time: Double, text: String)] {
-        var result: [(Double, String)] = []
-        lrc.split(separator: "\n").forEach { lineSub in
-            let line = String(lineSub)
-            // Match [mm:ss.xx] or [m:ss]
-            let pattern = #"\[(\d{1,2}):(\d{2})(?:\.(\d{1,2}))?\]"#
-            guard let regex = try? NSRegularExpression(pattern: pattern) else { return }
-            let nsLine = line as NSString
-            if let match = regex.firstMatch(in: line, range: NSRange(location: 0, length: nsLine.length)) {
-                let minStr = nsLine.substring(with: match.range(at: 1))
-                let secStr = nsLine.substring(with: match.range(at: 2))
-                let csRange = match.range(at: 3)
-                let centiStr = csRange.location != NSNotFound ? nsLine.substring(with: csRange) : "0"
-                let minutes = Double(minStr) ?? 0
-                let seconds = Double(secStr) ?? 0
-                let centis = Double(centiStr) ?? 0
-                let time = minutes * 60 + seconds + centis / 100.0
-                let textStart = match.range.location + match.range.length
-                let text = nsLine.substring(from: textStart).trimmingCharacters(in: .whitespaces)
-                if !text.isEmpty {
-                    result.append((time, text))
-                }
-            }
-        }
-        return result.sorted { $0.0 < $1.0 }
+    @MainActor private func pickLyrics() {
+        guard !foundLyrics.isEmpty else { return }
+        let lines = FoundLyrics.lines(in: foundLyrics, lasting: songDuration)
+        if lines != timedText.lines { timedText = TimedText(lines: lines, needsThai: !lines.isEmpty) }
     }
 
-    func lyricLine(at elapsed: Double) -> String {
-        guard !syncedLyrics.isEmpty else { return currentLyrics }
-        // Binary search for last line with time <= elapsed
-        var low = 0
-        var high = syncedLyrics.count - 1
-        var idx = 0
-        while low <= high {
-            let mid = (low + high) / 2
-            if syncedLyrics[mid].time <= elapsed {
-                idx = mid
-                low = mid + 1
-            } else {
-                high = mid - 1
-            }
-        }
-        return syncedLyrics[idx].text
+    /// Adds translated lines, unless something else plays by now. Without any, the original stays alone.
+    @MainActor func addThai(_ thai: [TimedLine], to lines: [TimedLine], isLast: Bool) {
+        guard timedText.lines == lines else { return }
+        timedText.thai = (timedText.thai + thai).sorted { $0.start < $1.start }
+        if isLast { timedText.needsThai = false }
     }
 
     private func updateArtwork(_ artworkData: Data) {

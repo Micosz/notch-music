@@ -79,6 +79,7 @@ struct AuthResponse: Decodable, Sendable {
 
 struct PlaybackResponse: Decodable, Sendable {
     let isPaused: Bool
+    let videoId: String?
     let title: String?
     let artist: String?
     let album: String?
@@ -90,6 +91,12 @@ struct PlaybackResponse: Decodable, Sendable {
     let volume: Double?
 }
 
+struct CaptionsResponse: Decodable, Sendable {
+    let videoId: String
+    let languageCode: String?
+    let lines: [TimedLine]
+}
+
 // MARK: - Queue
 struct YouTubeMusicSong: Identifiable, Equatable, Sendable {
     /// Position in its list. For the queue this is the player's own index, which `PATCH /queue` expects.
@@ -98,12 +105,12 @@ struct YouTubeMusicSong: Identifiable, Equatable, Sendable {
     /// The list the song was shown in, so playing it continues with that list.
     var playlistID: String?
     let title: String
-    let artist: String
-    let artistID: String?
+    var artist: String
+    var artistID: String?
     let length: String
     /// Only in search results and artist pages, already worded by YouTube Music.
     var plays: String?
-    let artworkURL: URL?
+    var artworkURL: URL?
     var isCurrent = false
 
     /// The artist of the song that plays in Home, if the queue knows their page.
@@ -262,6 +269,7 @@ extension PlaybackResponse {
 
         return PlaybackResponse(
             isPaused: isPaused,
+            videoId: songData?["videoId"] as? String,
             title: title,
             artist: artist,
             album: album,

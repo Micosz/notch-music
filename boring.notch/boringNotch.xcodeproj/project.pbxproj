@@ -35,6 +35,7 @@
 		1132E5162E777C140068732D /* YouTubeMusicAuthentication.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1132E5152E777C140068732D /* YouTubeMusicAuthentication.swift */; };
 		1153BD8F2D986B1F00979FB0 /* MediaControllerProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1153BD8D2D986B1F00979FB0 /* MediaControllerProtocol.swift */; };
 		1153BD912D986DB300979FB0 /* PlaybackState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1153BD902D986DB300979FB0 /* PlaybackState.swift */; };
+		A1B2C3D42F0000FE00000001 /* TimedText.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F0000FE00000002 /* TimedText.swift */; };
 		1153BD932D986E4300979FB0 /* AppleMusicController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1153BD922D986E4300979FB0 /* AppleMusicController.swift */; };
 		1153BD982D9881F900979FB0 /* AppleScriptHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1153BD972D9881F900979FB0 /* AppleScriptHelper.swift */; };
 		1153BD9A2D98824300979FB0 /* SpotifyController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1153BD992D98824300979FB0 /* SpotifyController.swift */; };
@@ -80,10 +81,12 @@
 		1443E7F32C609DCE0027C1FC /* matters.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1443E7F22C609DCE0027C1FC /* matters.swift */; };
 		147163982C5D35B70068B555 /* MusicVisualizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 147163972C5D35B70068B555 /* MusicVisualizer.swift */; };
 		A1B2C3D42F00000100000001 /* QueueView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F00000100000002 /* QueueView.swift */; };
+		A1B2C3D42F0000FE00000003 /* TimedTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F0000FE00000004 /* TimedTextView.swift */; };
 		A1B2C3D42F00000100000011 /* ClockView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F00000100000012 /* ClockView.swift */; };
 		A1B2C3D42F00000100000021 /* Motion.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F00000100000022 /* Motion.swift */; };
 		A1B2C3D42F00000100000031 /* BrightnessView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F00000100000032 /* BrightnessView.swift */; };
 		A1B2C3D42F00000100000051 /* DockView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F00000100000052 /* DockView.swift */; };
+		A1B2C3D42F000001000000D1 /* WindowDropView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F000001000000D2 /* WindowDropView.swift */; };
 		7C5E00012EF0A1B200D3C4E5 /* RecentAppsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C5E00022EF0A1B200D3C4E5 /* RecentAppsView.swift */; };
 		A1B2C3D42F000001000000F1 /* PetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F000001000000F2 /* PetView.swift */; };
 		A1B2C3D42F000001000000E1 /* PetScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F000001000000E2 /* PetScene.swift */; };
@@ -203,6 +206,7 @@
 		1132E5152E777C140068732D /* YouTubeMusicAuthentication.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YouTubeMusicAuthentication.swift; sourceTree = "<group>"; };
 		1153BD8D2D986B1F00979FB0 /* MediaControllerProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaControllerProtocol.swift; sourceTree = "<group>"; };
 		1153BD902D986DB300979FB0 /* PlaybackState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackState.swift; sourceTree = "<group>"; };
+		A1B2C3D42F0000FE00000002 /* TimedText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimedText.swift; sourceTree = "<group>"; };
 		1153BD922D986E4300979FB0 /* AppleMusicController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleMusicController.swift; sourceTree = "<group>"; };
 		1153BD972D9881F900979FB0 /* AppleScriptHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleScriptHelper.swift; sourceTree = "<group>"; };
 		1153BD992D98824300979FB0 /* SpotifyController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyController.swift; sourceTree = "<group>"; };
@@ -246,10 +250,12 @@
 		1443E7F42C609E650027C1FC /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		147163972C5D35B70068B555 /* MusicVisualizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicVisualizer.swift; sourceTree = "<group>"; };
 		A1B2C3D42F00000100000002 /* QueueView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueueView.swift; sourceTree = "<group>"; };
+		A1B2C3D42F0000FE00000004 /* TimedTextView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimedTextView.swift; sourceTree = "<group>"; };
 		A1B2C3D42F00000100000012 /* ClockView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClockView.swift; sourceTree = "<group>"; };
 		A1B2C3D42F00000100000022 /* Motion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Motion.swift; sourceTree = "<group>"; };
 		A1B2C3D42F00000100000032 /* BrightnessView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrightnessView.swift; sourceTree = "<group>"; };
 		A1B2C3D42F00000100000052 /* DockView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockView.swift; sourceTree = "<group>"; };
+		A1B2C3D42F000001000000D2 /* WindowDropView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowDropView.swift; sourceTree = "<group>"; };
 		7C5E00022EF0A1B200D3C4E5 /* RecentAppsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentAppsView.swift; sourceTree = "<group>"; };
 		A1B2C3D42F000001000000F2 /* PetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetView.swift; sourceTree = "<group>"; };
 		A1B2C3D42F000001000000E2 /* PetScene.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetScene.swift; sourceTree = "<group>"; };
@@ -627,6 +633,7 @@
 				14D570C82C5F38890011E668 /* BoringViewModel.swift */,
 				14D570CA2C5F4B2C0011E668 /* BatteryStatusViewModel.swift */,
 				1153BD902D986DB300979FB0 /* PlaybackState.swift */,
+				A1B2C3D42F0000FE00000002 /* TimedText.swift */,
 			);
 			path = models;
 			sourceTree = "<group>";
@@ -690,6 +697,7 @@
 				B19424082CD0FEFE003E5DC2 /* LottieAnimationView.swift */,
 				147163972C5D35B70068B555 /* MusicVisualizer.swift */,
 				A1B2C3D42F00000100000002 /* QueueView.swift */,
+				A1B2C3D42F0000FE00000004 /* TimedTextView.swift */,
 				A1B2C3D42F00000100000004 /* QueueBrowseView.swift */,
 			);
 			path = Music;
@@ -705,6 +713,7 @@
 				A1B2C3D42F00000100000022 /* Motion.swift */,
 				A1B2C3D42F00000100000032 /* BrightnessView.swift */,
 				A1B2C3D42F00000100000052 /* DockView.swift */,
+				A1B2C3D42F000001000000D2 /* WindowDropView.swift */,
 				7C5E00022EF0A1B200D3C4E5 /* RecentAppsView.swift */,
 				A1B2C3D42F000001000000F2 /* PetView.swift */,
 				A1B2C3D42F000001000000E2 /* PetScene.swift */,
@@ -926,10 +935,12 @@
 				1100292A2E8691B400035A57 /* FileShareView.swift in Sources */,
 				147163982C5D35B70068B555 /* MusicVisualizer.swift in Sources */,
 				A1B2C3D42F00000100000001 /* QueueView.swift in Sources */,
+				A1B2C3D42F0000FE00000003 /* TimedTextView.swift in Sources */,
 				A1B2C3D42F00000100000011 /* ClockView.swift in Sources */,
 				A1B2C3D42F00000100000021 /* Motion.swift in Sources */,
 				A1B2C3D42F00000100000031 /* BrightnessView.swift in Sources */,
 				A1B2C3D42F00000100000051 /* DockView.swift in Sources */,
+				A1B2C3D42F000001000000D1 /* WindowDropView.swift in Sources */,
 				7C5E00012EF0A1B200D3C4E5 /* RecentAppsView.swift in Sources */,
 				A1B2C3D42F000001000000F1 /* PetView.swift in Sources */,
 				A1B2C3D42F000001000000E1 /* PetScene.swift in Sources */,
@@ -985,6 +996,7 @@
 				B172AAC02C95DA0B001623F1 /* InlineHUD.swift in Sources */,
 				B1B112912C6A572100093D8F /* EditPanelView.swift in Sources */,
 				1153BD912D986DB300979FB0 /* PlaybackState.swift in Sources */,
+				A1B2C3D42F0000FE00000001 /* TimedText.swift in Sources */,
 				B1A78C822C8BA08100BD51B0 /* FullscreenMediaDetection.swift in Sources */,
 				14D570C92C5F38890011E668 /* BoringViewModel.swift in Sources */,
 				14D570BC2C5E98EB0011E668 /* generic.swift in Sources */,

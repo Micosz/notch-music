@@ -113,10 +113,6 @@ class BoringViewModel: NSObject, ObservableObject {
     }
 
     var chinHeight: CGFloat {
-        if !Defaults[.hideTitleBar] {
-            return 0
-        }
-
         guard let currentScreen = screenUUID.flatMap({ NSScreen.screen(withUUID: $0) }) else {
             return 0
         }
@@ -209,8 +205,31 @@ class BoringViewModel: NSObject, ObservableObject {
         if isMouseHovering(in: oldSize) && !isMouseHovering() { shrunkFrom = oldSize }
     }
 
-    /// How large the open notch is on the current page, apart from the queue and the apps.
+    /// What the apps page needs. Kept here, as a page that is quickly returned to does not appear anew and tell its size again.
+    private var dockSize = openNotchSize
+
+    /// Resizes the notch for the apps, unless another page has taken over since.
+    func resizeDock(to size: CGSize) {
+        dockSize = size
+        if coordinator.currentView == .dock { resize(to: size) }
+    }
+
+    /// Whether Home shows the full queue. Kept here for the same reason as the apps page's size.
+    var isQueueExpanded = false
+
+    /// Resizes the notch for the page that was just changed to.
+    func resizeToPage() {
+        resize(to: coordinator.currentView == .home && isQueueExpanded ? QueueNotchSize.list : pageSize)
+    }
+
+    /// How large the open notch is on the current page, apart from the queue.
     var pageSize: CGSize {
+        if coordinator.currentView == .dock { return dockSize }
+        if coordinator.currentView == .brightness {
+            // Not looked up yet the first time the page opens
+            let known = DisplayBrightness.shared.displays.count
+            return BrightnessNotchSize.fitting(known > 0 ? known : NSScreen.screens.count, below: effectiveClosedNotchHeight)
+        }
         let music = MusicManager.shared
         let showsClock = coordinator.currentView == .home && !music.isPlaying && music.isPlayerIdle
         return showsClock && !Defaults[.showCalendar] && !isCameraExpanded ? clockNotchSize : openNotchSize
@@ -244,7 +263,7 @@ class BoringViewModel: NSObject, ObservableObject {
         // Otherwise, if the user has not enabled openLastShelfByDefault, set the view to home
     if Defaults[.boringShelf] && !ShelfStateViewModel.shared.isEmpty && Defaults[.openShelfByDefault] {
             coordinator.currentView = .shelf
-        } else if !coordinator.openLastTabByDefault || (coordinator.currentView == .shelf && !Defaults[.boringShelf]) {
+        } else if !coordinator.openLastTabByDefault || !coordinator.currentView.isShown {
             coordinator.currentView = .home
         }
     }

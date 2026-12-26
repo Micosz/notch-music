@@ -78,6 +78,20 @@ final class YouTubeMusicHTTPClient: ObservableObject {
         return data.isEmpty ? [] : try Self.decoder.decode(QueueResponse.self, from: data).songs
     }
 
+    // MARK: - Captions
+    /// The captions of the video that plays, or its Thai ones, which YouTube may still have to translate.
+    func getCaptions(inThai: Bool, token: String) async throws -> CaptionsResponse {
+        let request = try createAuthenticatedRequest(
+            endpoint: "/api/v1/captions" + (inThai ? "/thai" : ""), method: "GET", token: token)
+        let patient = URLSessionConfiguration.ephemeral
+        patient.timeoutIntervalForRequest = 60
+        let patientSession = URLSession(configuration: patient)
+        defer { patientSession.finishTasksAndInvalidate() }
+        let (data, response) = try await patientSession.data(for: request)
+        try validateResponse(response)
+        return try Self.decoder.decode(CaptionsResponse.self, from: data)
+    }
+
     // MARK: - Like / Favourites
     struct LikeStateResponse: Decodable, Sendable {
         let state: String?

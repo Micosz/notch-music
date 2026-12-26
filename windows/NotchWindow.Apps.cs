@@ -21,11 +21,13 @@ public partial class NotchWindow
     /// Opens and closes folders a moment after the pointer came to an icon, so passing by does nothing.
     private readonly DispatcherTimer _folderHover = new();
     private AppItem? _folderTarget;
+    /// The app whose windows are shown below the bar.
+    private AppItem? _shown;
 
     private int AppCount => AppList.Items.Count + _others.Count + 1;
     private double AppsWidth => Math.Clamp(DockGrid.For(AppCount, AppsBar.Room).Width + 60, NotchShape.Strip, ActualWidth - 40);
     private double BarHeight => Math.Max(126, DockGrid.For(AppCount, AppsBar.Room).Height + 60);
-    private double AppsHeight => BelowTabs + BarHeight + (_folder == null ? 0 : FolderBar.Height);
+    private double AppsHeight => BelowTabs + BarHeight + (_folder != null ? FolderBar.Height : _shown != null ? WindowArea.FullHeight : 0);
 
     // An open folder is a part of the notch's outline, and may still be there a moment after it closed
     private bool _hasDrop;
@@ -36,7 +38,7 @@ public partial class NotchWindow
     private NotchShape.Drop? DropNow(double width, double height)
     {
         var top = _page switch { Page.Home => HomeHeight, Page.Sound => SoundHeight, _ => BelowTabs + BarHeight };
-        if (_folder == null && height <= top + 1) _hasDrop = false;
+        if (_folder == null && _shown == null && height <= top + 1) _hasDrop = false;
         // Its sides are measured in the page, which is wider than the island on the way
         var from = (Open.Width - width) / 2;
         return _hasDrop ? new(top, (double)GetValue(DropLeftProperty) - from, (double)GetValue(DropRightProperty) - from) : null;
@@ -49,7 +51,9 @@ public partial class NotchWindow
         RecentApps.Changed += ShowRecentApps;
         ShowRecentApps();
         AppsBar.PointedAt += PointAt;
-        _folderHover.Tick += (_, _) => { _folderHover.Stop(); OpenFolder(_folderTarget); };
+        _folderHover.Tick += (_, _) => { _folderHover.Stop(); if (_folderTarget is { Items: null }) ShowWindowsOf(_folderTarget); else OpenFolder(_folderTarget); };
+        WindowArea.Picked += GoTo;
+        WindowArea.Resized += () => { if (_shown != null && _page == Page.Apps) Motion.To(Island, HeightProperty, AppsHeight, Motion.Glide); };
         AppsBar.Picked += PickApp;
         FolderBar.Picked += PickApp;
         AppsBar.DragStarted += () => { _folderHover.Stop(); OpenFolder(null); };
@@ -169,6 +173,8 @@ public partial class NotchWindow
             var isSame = windows.Select(w => w.Program).ToHashSet().SetEquals(_windows.Select(w => w.Program)) && others.SequenceEqual(_others);
             (_windows, _others) = (windows, others);
             if (!isSame) ShowApps();
+            // One of the windows shown closed, or another opened
+            if (_shown != null && !_hasMenu && !WindowsToShow(_shown).Select(w => w.Handle).ToHashSet().SetEquals(WindowArea.Handles)) ShowWindowsOf(_shown);
         }
         catch (Exception e) { Debug.WriteLine(e); }
         finally { _isLooking = false; }
@@ -241,16 +247,20 @@ public partial class NotchWindow
     {
         _folderHover.Stop();
         // Nothing: the pointer may be on its way down into the folder
-        if (app == null || app == _folder || (app.Items == null && _folder == null)) return;
-        _folderTarget = app.Items == null ? null : app;
+        if (app == null || app == _folder || app.Path == _shown?.Path) return;
+        _folderTarget = app.Items != null || WindowsToShow(app).Count > 0 ? app : null;
+        var isOpen = _folder != null || _shown != null;
+        if (_folderTarget == null && !isOpen) return;
         // Longer to close than to open, as the way down can lead over the next icon
-        _folderHover.Restart(app.Items == null ? 450 : 220);
+        _folderHover.Restart(_folderTarget == null || _shown != null ? 450 : 220);
     }
 
     /// Drops a folder's apps out below the bar, or takes them away.
     private void OpenFolder(AppItem? folder, bool isUpdate = false)
     {
-        var wasOpen = _folder != null;
+        _shown = null;
+        WindowArea.IsHitTestVisible = false;
+        Motion.Fade(WindowArea, 0, 120);
         _folder = folder;
         AppsBar.Hold(folder);
         FolderArea.IsHitTestVisible = folder != null;
@@ -262,16 +272,53 @@ public partial class NotchWindow
             FolderBar.Height = DockGrid.For(folder.Items!.Count, FolderBar.Room).Height + 46;
             FolderArea.Height = FolderBar.Height;
             FolderBar.Show(folder.Items!, IsRunning);
-            var (left, right) = FolderBar.Extent;
-            var time = _hasDrop ? Motion.Glide.Duration : TimeSpan.Zero;
-            _hasDrop = true;
-            Motion.Run(this, DropLeftProperty, left, time, Motion.Glide);
-            Motion.Run(this, DropRightProperty, right, time, Motion.Glide);
+            ReachDown(FolderBar.Extent);
             Motion.Fade(FolderArea, 1, 160);
             if (!isUpdate) FolderBar.Arrive(drops: true);
         }
         if (_page == Page.Apps && !isUpdate)
             Motion.To(Island, HeightProperty, AppsHeight, Motion.Glide);
+    }
+
+    /// Widens the outline below the bar for what drops out of it.
+    private void ReachDown((double Left, double Right) sides)
+    {
+        var time = _hasDrop ? Motion.Glide.Duration : TimeSpan.Zero;
+        _hasDrop = true;
+        Motion.Run(this, DropLeftProperty, sides.Left, time, Motion.Glide);
+        Motion.Run(this, DropRightProperty, sides.Right, time, Motion.Glide);
+    }
+
+    /// Those there is something to choose from: several windows, or a browser's tabs.
+    private List<AppWindow> WindowsToShow(AppItem app)
+    {
+        var open = _windows.Where(w => AppList.Owns(app, w)).ToList();
+        return open.Count > 1 || (open.Count == 1 && Tabs.IsBrowser(open[0].Program)) ? open : [];
+    }
+
+    /// Drops the app's windows out below the bar, or takes them away when there is nothing to choose from any more.
+    private void ShowWindowsOf(AppItem app)
+    {
+        var windows = WindowsToShow(app);
+        OpenFolder(null);
+        if (windows.Count == 0 || _page != Page.Apps) return;
+        _shown = app;
+        AppsBar.Hold(app);
+        var side = (Open.Width - AppsWidth) / 2;
+        WindowArea.Margin = new Thickness(0, BarHeight, 0, 0);
+        WindowArea.Room = Apps.Height - BarHeight;
+        // Always in the same order, or the boxes would change places whenever another window comes forward
+        ReachDown(WindowArea.Show([.. windows.OrderBy(w => w.Handle)], AppsBar.WhereIs(app), side, side + AppsWidth));
+        WindowArea.IsHitTestVisible = true;
+        Motion.Fade(WindowArea, 1, 160);
+        Motion.To(Island, HeightProperty, AppsHeight, Motion.Glide);
+    }
+
+    private async void GoTo(AppWindow window, BrowserTab? tab)
+    {
+        Show(Page.Closed); // Out of the way of what was asked for
+        if (tab != null) await Task.Run(tab.Select);
+        Native.BringForward(window.Handle);
     }
 
     /// The windows that a click folded, from front to back, so that the next click brings back the same ones. For the notches of all monitors.

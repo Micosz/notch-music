@@ -13,10 +13,10 @@ let shadowPadding: CGFloat = 20
 /// The part of the open notch in the menu bar's row. Pages reach out further below it, so the menus stay free.
 let notchHeadWidth: CGFloat = 640
 /// The bottom of the open notch, where the cat and the dog play.
-let petStripHeight: CGFloat = 32
-let openNotchSize: CGSize = .init(width: 780, height: 190 + petStripHeight)
+var petStripHeight: CGFloat { Defaults[.showPets] ? 32 : 0 }
+var openNotchSize: CGSize { .init(width: 780, height: 190 + petStripHeight) }
 /// Home while it shows the clock, which needs less room than a song.
-let clockNotchSize: CGSize = .init(width: 680, height: openNotchSize.height)
+var clockNotchSize: CGSize { .init(width: 680, height: openNotchSize.height) }
 /// The open notch grows to one of these while the queue pages are shown. Never narrower than Home, so the pointer stays inside.
 enum QueueNotchSize {
     static let list = CGSize(width: openNotchSize.width, height: 310)
@@ -46,8 +46,22 @@ enum DockNotchSize {
         return CGSize(width: width, height: min(max(barHeight, rows * FolderGrid.cell.height + 54), QueueNotchSize.list.height))
     }
 }
-/// Fits the largest notch. The part around the notch is clear and lets clicks through.
-let windowSize: CGSize = .init(width: DockNotchSize.widest, height: QueueNotchSize.list.height + shadowPadding)
+/// The brightness page, as tall as its sliders need. More displays than fit are scrolled to.
+enum BrightnessNotchSize {
+    static let rowHeight: CGFloat = 48
+    static let spacing: CGFloat = 18
+    static let top: CGFloat = 10
+
+    static func fitting(_ displays: Int, below headerHeight: CGFloat) -> CGSize {
+        let rows = CGFloat(max(1, displays))
+        let sliders = rows * rowHeight + (rows - 1) * spacing
+        // The header, the space below it, the sliders, the cat and the dog, and the space at the notch's edge
+        let height = max(24, headerHeight) + 8 + top + sliders + 6 + petStripHeight + 12
+        return CGSize(width: openNotchSize.width, height: min(height, QueueNotchSize.list.height))
+    }
+}
+/// Fits the largest notch, which is the apps page with the tabs of a window below it. The part around the notch is clear and lets clicks through.
+let windowSize: CGSize = .init(width: DockNotchSize.widest, height: DockNotchSize.barHeight + WindowDrop.tallest + shadowPadding)
 let cornerRadiusInsets: (opened: (top: CGFloat, bottom: CGFloat), closed: (top: CGFloat, bottom: CGFloat)) = (opened: (top: 19, bottom: 24), closed: (top: 6, bottom: 14))
 
 enum MusicPlayerImageSizes {

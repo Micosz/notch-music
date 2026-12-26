@@ -182,20 +182,97 @@ struct DockView: View {
     }
 
     /// Told how many icons there are and whether they are a folder's, to make room for them.
-    let onCount: (_ count: Int, _ isFolder: Bool) -> Void
+    /// The last is the height of what drops out below the bar.
+    let onCount: (_ count: Int, _ isFolder: Bool, _ drop: Double) -> Void
+    /// Reads an app's open windows. Nil without the permission to do so.
+    let windows: (_ process: pid_t, _ isBrowser: Bool) async -> [OpenWindow]?
+    let goTo: (_ process: NSRunningApplication, _ window: Int, _ tab: Int?) -> Void
+    /// What System Settings calls the page with the permission.
+    let permissionPage: String
+    let askPermission: (_ app: NSRunningApplication, _ opensSettings: Bool) -> Void
+    /// macOS's own question comes up by itself only once each time the notch is started.
+    private static var hasAsked = false
     /// The folders opened one inside the other. Empty shows the Dock.
     @State private var folders: [URL] = []
     @ObservedObject private var running = RunningApps.shared
     @State private var tiles: [Tile] = []
     @State private var pointer: Double?
+    @State private var pointedAt: URL?
+    /// Opens and closes the windows a moment after the pointer came to an icon, so passing by does nothing.
+    @State private var hover: Task<Void, Never>?
+    /// The app whose windows are shown below the bar.
+    @State private var shown: WindowDrop?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Group {
-            if folders.isEmpty { bar.transition(.drift(x: -70)) } else { folder.transition(.drift(x: 70)) }
+            if folders.isEmpty {
+                VStack(spacing: 0) {
+                    bar
+                    if let shown {
+                        WindowDropView(drop: shown, onOpen: open, onPick: pick, permissionPage: permissionPage) {
+                            askPermission(shown.process, true)
+                        }
+                        .frame(height: shown.height)
+                        .transition(.drift(y: -16))
+                    }
+                }
+                .transition(.drift(x: -70))
+            } else { folder.transition(.drift(x: 70)) }
         }
         .onAppear(perform: reload)
         .onChange(of: running.apps.map(\.process.processIdentifier)) { reload() }
+        .onDisappear { hover?.cancel() }
+    }
+
+    // MARK: - The windows of an app
+
+    private func point(at tile: Tile?, middle: Double) {
+        guard tile?.id != pointedAt else { return }
+        pointedAt = tile?.id
+        hover?.cancel()
+        // Nothing: the pointer may be on its way down to the windows
+        guard let tile, tile.id != shown?.app else { return }
+        hover = Task {
+            // Longer to change than to open, as the way down can lead over the next icon
+            try? await Task.sleep(for: .milliseconds(shown == nil ? 220 : 450))
+            guard !Task.isCancelled else { return }
+            let next = await drop(of: tile, middle: middle)
+            guard !Task.isCancelled else { return }
+            show(next)
+            if let next, next.windows == nil, !Self.hasAsked {
+                Self.hasAsked = true
+                askPermission(next.process, false)
+            }
+        }
+    }
+
+    /// Nil when there is nothing to choose from.
+    private func drop(of tile: Tile, middle: Double) async -> WindowDrop? {
+        guard let process = tile.processes.first else { return nil }
+        let isBrowser = WindowDrop.browsers.contains(process.bundleIdentifier ?? "")
+        let found = await windows(process.processIdentifier, isBrowser)
+        if found == nil && !isBrowser { return nil }
+        let drop = WindowDrop(app: tile.id, process: process, windows: found, middle: middle)
+        return drop.hasChoice ? drop : nil
+    }
+
+    private func show(_ drop: WindowDrop?) {
+        guard drop != nil || shown != nil else { return }
+        withAnimation(Motion.glide) { shown = drop }
+        onCount(tiles.count, false, drop?.height ?? 0)
+    }
+
+    private func open(_ window: Int) {
+        guard var drop = shown, drop.open != window else { return }
+        drop.open = window
+        show(drop)
+    }
+
+    private func pick(_ window: Int, _ tab: Int?) {
+        guard let process = shown?.process else { return }
+        show(nil)
+        goTo(process, window, tab)
     }
 
     private var folder: some View {
@@ -267,6 +344,8 @@ struct DockView: View {
                 withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
                     if case .active(let location) = phase { pointer = location.x } else { pointer = nil }
                 }
+                let index = pointer.map { Int((($0 - start) / slot).rounded(.down)) }
+                point(at: index.flatMap { tiles.indices.contains($0) ? tiles[$0] : nil }, middle: start + (Double(index ?? 0) + 0.5) * slot)
             }
         }
     }
@@ -324,6 +403,7 @@ struct DockView: View {
     private func show(_ path: [URL]) {
         withAnimation(Motion.glide) {
             pointer = nil
+            shown = nil
             folders = path
             reload()
         }
@@ -348,7 +428,7 @@ struct DockView: View {
         }
         .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         // One more for the way back
-        onCount(tiles.count + 1, true)
+        onCount(tiles.count + 1, true, 0)
     }
 
     private func showDock() {
@@ -376,7 +456,8 @@ struct DockView: View {
         })
         let firstOther = tiles.firstIndex { tile in !kept.contains { $0.url == tile.id } } ?? tiles.count - 1
         tiles[firstOther].startsGroup = true
-        onCount(tiles.count, false)
+        if let process = shown?.process, process.isTerminated { shown = nil }
+        onCount(tiles.count, false, shown?.height ?? 0)
     }
 }
 
