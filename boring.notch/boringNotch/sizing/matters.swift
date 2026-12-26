@@ -13,10 +13,10 @@ let shadowPadding: CGFloat = 20
 /// The part of the open notch in the menu bar's row. Pages reach out further below it, so the menus stay free.
 let notchHeadWidth: CGFloat = 640
 /// The bottom of the open notch, where the cat and the dog play.
-let petStripHeight: CGFloat = 32
-let openNotchSize: CGSize = .init(width: 780, height: 190 + petStripHeight)
+var petStripHeight: CGFloat { Defaults[.showPets] ? 32 : 0 }
+var openNotchSize: CGSize { .init(width: 780, height: 190 + petStripHeight) }
 /// Home while it shows the clock, which needs less room than a song.
-let clockNotchSize: CGSize = .init(width: 680, height: openNotchSize.height)
+var clockNotchSize: CGSize { .init(width: 680, height: openNotchSize.height) }
 /// The open notch grows to one of these while the queue pages are shown. Never narrower than Home, so the pointer stays inside.
 enum QueueNotchSize {
     static let list = CGSize(width: openNotchSize.width, height: 310)
