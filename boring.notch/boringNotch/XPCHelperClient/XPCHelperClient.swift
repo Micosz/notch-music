@@ -87,13 +87,25 @@ final class XPCHelperClient: NSObject {
 
     // MARK: - Accessibility
     
-    nonisolated func requestAccessibilityAuthorization() {
+    /// What System Settings calls the page with this permission.
+    static var accessibilityPage: String {
+        if #available(macOS 27.3, *) { return "System & App Protection Override" }
+        if #available(macOS 27, *) { return "Device Control and Data Access" }
+        return "Accessibility"
+    }
+
+    /// `opensSettings`: newer versions of macOS may not show a window of their own that leads there.
+    nonisolated func requestAccessibilityAuthorization(for bundleID: String? = nil, opensSettings: Bool = false) {
         Task {
             let service = await MainActor.run {
                 ensureRemoteService()
             }
             try? await service.withService { service in
-                service.requestAccessibilityAuthorization()
+                service.requestAccessibilityAuthorization(for: bundleID)
+            }
+            if opensSettings, #available(macOS 27, *),
+               let page = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+                NSWorkspace.shared.open(page)
             }
         }
     }
@@ -186,7 +198,7 @@ final class XPCHelperClient: NSObject {
     
     // MARK: - Windows and tabs
 
-    /// Nil without the Accessibility permission.
+    /// Nil without the Accessibility permission for this app.
     nonisolated func windows(of process: pid_t, isBrowser: Bool) async -> [OpenWindow]? {
         do {
             let service = await MainActor.run {

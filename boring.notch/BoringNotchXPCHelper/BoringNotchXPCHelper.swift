@@ -5,6 +5,7 @@
 //  Created by Alexander on 2025-11-16.
 //
 
+import AppKit
 import Foundation
 import ApplicationServices
 import IOKit
@@ -16,9 +17,19 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         reply(AXIsProcessTrusted())
     }
 
-    @objc func requestAccessibilityAuthorization() {
-        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-        AXIsProcessTrustedWithOptions(options)
+    /// From macOS 27.3 on, the permission can be for chosen apps only. Looked up while running, as older SDKs do not have it.
+    private static let targetOption = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "kAXTrustedCheckOptionTargetBundleIdentifier")
+        .map { $0.assumingMemoryBound(to: CFString.self).pointee as String }
+
+    @discardableResult
+    private func isTrusted(for bundleID: String?, prompt: Bool) -> Bool {
+        var options: [String: Any] = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: prompt]
+        if let bundleID, let target = Self.targetOption { options[target] = bundleID }
+        return AXIsProcessTrustedWithOptions(options as CFDictionary)
+    }
+
+    @objc func requestAccessibilityAuthorization(for bundleID: String?) {
+        isTrusted(for: bundleID, prompt: true)
     }
 
     @objc func ensureAccessibilityAuthorization(_ promptIfNeeded: Bool, with reply: @escaping (Bool) -> Void) {
@@ -28,7 +39,7 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         }
 
         if promptIfNeeded {
-            requestAccessibilityAuthorization()
+            requestAccessibilityAuthorization(for: nil)
         }
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
@@ -104,7 +115,8 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
     private let windows = AppWindows()
 
     @objc func readWindows(of process: Int32, isBrowser: Bool, with reply: @escaping (Data?) -> Void) {
-        guard AXIsProcessTrusted() else { return reply(nil) }
+        let bundleID = NSRunningApplication(processIdentifier: process)?.bundleIdentifier
+        guard isTrusted(for: bundleID, prompt: false) else { return reply(nil) }
         reply(try? JSONEncoder().encode(windows.read(process, isBrowser: isBrowser)))
     }
 
