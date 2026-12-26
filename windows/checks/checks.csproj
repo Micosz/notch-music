@@ -7,6 +7,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../TimedText.cs" />
+    <Compile Include="../Subtitles.cs" />
+    <Compile Include="../NowPlaying.cs" />
+    <Compile Include="../CoverArt.cs" />
     <Compile Include="../Song.cs" />
     <Compile Include="../Saved.cs" />
     <Compile Include="../Pages.cs" />
