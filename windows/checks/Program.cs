@@ -77,6 +77,9 @@ var made = AppFolders.Apply(apps, new Dictionary<string, string> { [@"Alone\One.
 Check(made.Select(a => a.Name).Order(StringComparer.Ordinal).SequenceEqual(["A", "Mine", "Zed"]) && made.Find(a => a.Name == "Mine")!.Items!.Count == 4, "apps go where the user put them, whole folders too, and one left alone is just that app");
 Check(AppFolders.Apply(apps, new Dictionary<string, string>(), (_, _) => throw new Exception()) == apps, "nothing moves by itself");
 Check(AppFolders.Reorder([apps[1], apps[2], apps[0], apps[3]], made) is var kept && kept.Count == 3 && kept[0] == "Zed.lnk", "the row keeps its order when folders are made");
+const string steam = @"C:\Program Files (x86)\Steam\Steam.exe";
+Check(AppList.Runs(steam, @"C:\Program Files (x86)\Steam\bin\cef\cef.win64\steamwebhelper.exe"), "a window of an app's helper is the app's");
+Check(!AppList.Runs(steam, @"C:\Program Files (x86)\Steam\steamapps\common\Remnant2\Remnant2.exe"), "a game of a launcher is not");
 const string claude = @"C:\Program Files\WindowsApps\Claude_1.2.0.0_x64__pzs8\app\claude.exe";
 Check(AppList.Runs("Claude_pzs8!Claude", claude) && !AppList.Runs("Claude_other!Claude", claude) && !AppList.Runs("Claude_pzs8!Claude", @"C:\Claude\claude.exe"), "a Store app is found by its package");
 var (storeApp, plain) = (new AppItem(@"shell:AppsFolder\Claude_pzs8!Claude", "Claude", null, "Claude_pzs8!Claude"), new AppItem("Zed.lnk", "Zed", null, @"C:\Zed.exe"));
