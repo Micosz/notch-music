@@ -227,8 +227,8 @@ struct ContentView: View {
         }
         .preferredColorScheme(.dark)
         .environmentObject(vm)
-        .onChange(of: coordinator.currentView) { oldView, _ in
-            if oldView == .dock { withAnimation(Motion.glide) { vm.resize(to: vm.pageSize) } }
+        .onChange(of: coordinator.currentView) { oldView, newView in
+            if oldView == .dock || newView == .dock { withAnimation(Motion.glide) { vm.resize(to: vm.pageSize) } }
         }
         .onChange(of: vm.anyDropZoneTargeting) { _, isTargeted in
             anyDropDebounceTask?.cancel()
@@ -383,7 +383,7 @@ struct ContentView: View {
                                     var size = DockNotchSize.fitting(
                                         count, isFolder: isFolder, on: screen?.frame.width ?? openNotchSize.width)
                                     size.height += drop
-                                    vm.resize(to: size)
+                                    vm.resizeDock(to: size)
                                 }
                             },
                             windows: { await XPCHelperClient.shared.windows(of: $0, isBrowser: $1) },

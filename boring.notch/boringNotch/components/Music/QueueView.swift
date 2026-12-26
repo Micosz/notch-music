@@ -282,10 +282,9 @@ struct QueueHomeView<Content: View>: View {
         }
         .animation(.smooth, value: hasSongs)
         .onChange(of: showsPage) { _, isShown in
-            withAnimation(animation) { vm.resize(to: isShown ? QueueNotchSize.list : vm.pageSize) }
+            withAnimation(animation) { vm.resize(to: isShown && BoringViewCoordinator.shared.currentView == .home ? QueueNotchSize.list : vm.pageSize) }
         }
-        // Comes after the next page has appeared, and the apps page has set its own size by then
-        .onDisappear { if BoringViewCoordinator.shared.currentView != .dock { vm.resize(to: vm.pageSize) } }
+        .onDisappear { vm.resize(to: vm.pageSize) }
         .task(id: "\(queue.attempt) \(queue.device.baseURL)") {
             if isRunning && (queue.isAllowed || queue.attempt > 0) { await queue.poll() }
         }

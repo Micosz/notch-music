@@ -209,8 +209,18 @@ class BoringViewModel: NSObject, ObservableObject {
         if isMouseHovering(in: oldSize) && !isMouseHovering() { shrunkFrom = oldSize }
     }
 
-    /// How large the open notch is on the current page, apart from the queue and the apps.
+    /// What the apps page needs. Kept here, as a page that is quickly returned to does not appear anew and tell its size again.
+    private var dockSize = openNotchSize
+
+    /// Resizes the notch for the apps, unless another page has taken over since.
+    func resizeDock(to size: CGSize) {
+        dockSize = size
+        if coordinator.currentView == .dock { resize(to: size) }
+    }
+
+    /// How large the open notch is on the current page, apart from the queue.
     var pageSize: CGSize {
+        if coordinator.currentView == .dock { return dockSize }
         let music = MusicManager.shared
         let showsClock = coordinator.currentView == .home && !music.isPlaying && music.isPlayerIdle
         return showsClock && !Defaults[.showCalendar] && !isCameraExpanded ? clockNotchSize : openNotchSize
