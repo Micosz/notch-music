@@ -43,26 +43,31 @@ final class AppWindows {
 
     private func windows(of app: AXUIElement, isBrowser: Bool) -> [(window: AXUIElement, tabs: [AXUIElement])] {
         (app.value(kAXWindowsAttribute) as? [AXUIElement] ?? [])
-            .filter { $0.text(kAXSubroleAttribute) == kAXStandardWindowSubrole && $0.text(kAXTitleAttribute)?.isEmpty == false }
+            // Minimized windows can call themselves dialogs
+            .filter { $0.text(kAXSubroleAttribute) == kAXStandardWindowSubrole || ($0.value(kAXMinimizedAttribute) as? Bool) == true }
+            .filter { $0.text(kAXTitleAttribute)?.isEmpty == false }
             .map { ($0, isBrowser ? tabs(in: $0) : []) }
     }
 
     private func tabs(in window: AXUIElement) -> [AXUIElement] {
         var tabs: [AXUIElement] = []
-        var left = [window]
+        // Zen keeps the tabs of its other workspaces beside the ones it shows, so there a tab has to be within `shown`
+        var left: [(part: AXUIElement, shown: CGRect?)] = [(window, nil)]
         var looked = 0
         // Far more than the frame of a browser has
         while looked < min(left.count, 800) {
-            let part = left[looked]
+            var (part, shown) = left[looked]
             looked += 1
+            if part.text("AXDOMIdentifier") == "zen-tabs-wrapper" { shown = part.frame }
             for child in part.value(kAXChildrenAttribute) as? [AXUIElement] ?? [] {
                 let role = child.text(kAXRoleAttribute)
                 // Never into the page: it is large, and may have tabs of its own
                 if role == "AXWebArea" { continue }
                 if role == kAXRadioButtonRole, child.text(kAXSubroleAttribute) == "AXTabButton" {
+                    if let shown, let tab = child.frame, !(shown.minX...shown.maxX).contains(tab.midX) { continue }
                     if !child.tabName.isEmpty { tabs.append(child) }
                 } else {
-                    left.append(child)
+                    left.append((child, shown))
                 }
             }
         }
@@ -77,6 +82,14 @@ private extension AXUIElement {
     }
 
     func text(_ attribute: String) -> String? { value(attribute) as? String }
+
+    /// Nil for what has no size.
+    var frame: CGRect? {
+        guard let value = value("AXFrame"), CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
+        var frame = CGRect.zero
+        // Checked just above
+        return AXValueGetValue(value as! AXValue, .cgRect, &frame) && !frame.isEmpty ? frame : nil
+    }
 
     var tabName: String {
         let title = text(kAXTitleAttribute) ?? ""
