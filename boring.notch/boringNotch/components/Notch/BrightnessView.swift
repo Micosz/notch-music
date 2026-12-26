@@ -136,20 +136,26 @@ enum SoftwareDimming {
 }
 
 struct BrightnessView: View {
+    @EnvironmentObject private var vm: BoringViewModel
     @ObservedObject private var brightness = DisplayBrightness.shared
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 18) {
+            VStack(spacing: BrightnessNotchSize.spacing) {
                 ForEach(Array(brightness.displays.enumerated()), id: \.element.id) { index, display in
                     BrightnessRow(display: display).arrives(index * 2)
                 }
             }
-            .padding(.top, 10)
+            .padding(.top, BrightnessNotchSize.top)
         }
         .scrollIndicators(.never)
         .scrollBounceBehavior(.basedOnSize)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // A display was connected or removed while the page is open
+        .onChange(of: brightness.displays.count) {
+            guard BoringViewCoordinator.shared.currentView == .brightness else { return }
+            withAnimation(Motion.glide) { vm.resizeToPage() }
+        }
         .task {
             // Also follows the keyboard and automatic brightness
             while !Task.isCancelled {
@@ -192,6 +198,7 @@ private struct BrightnessRow: View {
             }
             .font(.system(size: 13))
         }
+        .frame(height: BrightnessNotchSize.rowHeight)
         .onChange(of: isDragging) { DisplayBrightness.shared.isDragging = isDragging }
     }
 }
