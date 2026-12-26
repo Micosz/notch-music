@@ -11,6 +11,8 @@ struct TabButton: View {
     let label: String
     let icon: String
     let selected: Bool
+    /// The sides with no other tab beside them, where a near miss should count too
+    var openSides: Edge.Set = []
     let onClick: () -> Void
     @State private var isHovering = false
     @State private var hoverTask: Task<Void, Never>?
@@ -21,7 +23,10 @@ struct TabButton: View {
                 .symbolEffect(.bounce, value: selected)
                 .scaleEffect(isHovering && !selected ? 1.18 : 1)
                 .padding(.horizontal, 15)
-                .contentShape(Capsule())
+                // As tall as the header, so the pointer need not land on the icon itself
+                .frame(maxHeight: .infinity)
+                .padding(openSides, Self.reach)
+                .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
         .accessibilityLabel(label)
@@ -36,7 +41,10 @@ struct TabButton: View {
             }
         }
         .onDisappear { hoverTask?.cancel() }
+        .padding(openSides, -Self.reach)
     }
+
+    private static let reach: CGFloat = 20
 }
 
 #Preview {
