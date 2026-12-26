@@ -140,6 +140,8 @@ struct MusicControlsView: View {
     @State private var isVolumeExpanded = false
     @Default(.musicControlSlots) private var slotConfig
     @Default(.musicControlSlotLimit) private var slotLimit
+    @Default(.enableLyrics) private var showsTimedText
+    private static let timedTextButtonWidth: CGFloat = 30
 
     var body: some View {
         VStack(alignment: .leading) {
@@ -162,48 +164,41 @@ struct MusicControlsView: View {
 
     private func songInfo(width: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Constants, so the title that slides out still shows the song before
-            ZStack(alignment: .topLeading) {
-                VStack(alignment: .leading, spacing: 0) {
-                    MarqueeText(
-                        .constant(musicManager.songTitle), font: .headline, nsFont: .headline, textColor: .white,
-                        frameWidth: width)
-                    artistName(width: width)
+            HStack(alignment: .top, spacing: 0) {
+                // Constants, so the title that slides out still shows the song before
+                ZStack(alignment: .topLeading) {
+                    let width = width - Self.timedTextButtonWidth
+                    VStack(alignment: .leading, spacing: 0) {
+                        MarqueeText(
+                            .constant(musicManager.songTitle), font: .headline, nsFont: .headline, textColor: .white,
+                            frameWidth: width)
+                        artistName(width: width)
+                    }
+                    .id(musicManager.songTitle)
+                    .transition(.asymmetric(insertion: .drift(x: 36), removal: .drift(x: -36)))
                 }
-                .id(musicManager.songTitle)
-                .transition(.asymmetric(insertion: .drift(x: 36), removal: .drift(x: -36)))
+                timedTextButton
             }
             // Two headlines, held open while the titles change places
             .frame(height: 34, alignment: .top)
             .animation(Motion.glide, value: musicManager.songTitle)
-            if Defaults[.enableLyrics] {
-                TimelineView(.animation(minimumInterval: 0.25)) { timeline in
-                    let line: String = {
-                        if musicManager.isFetchingLyrics { return "Loading lyrics…" }
-                        if !musicManager.syncedLyrics.isEmpty {
-                            return musicManager.lyricLine(at: musicManager.estimatedPlaybackPosition(at: timeline.date))
-                        }
-                        let trimmed = musicManager.currentLyrics.trimmingCharacters(in: .whitespacesAndNewlines)
-                        return trimmed.isEmpty ? "No lyrics found" : trimmed.replacingOccurrences(of: "\n", with: " ")
-                    }()
-                    let isPersian = line.unicodeScalars.contains { scalar in
-                        let v = scalar.value
-                        return v >= 0x0600 && v <= 0x06FF
-                    }
-                    MarqueeText(
-                        .constant(line),
-                        font: .subheadline,
-                        nsFont: .subheadline,
-                        textColor: musicManager.isFetchingLyrics ? .gray.opacity(0.7) : .gray,
-                        frameWidth: width
-                    )
-                    .font(isPersian ? .custom("Vazirmatn-Regular", size: NSFont.preferredFont(forTextStyle: .subheadline).pointSize) : .subheadline)
-                    .lineLimit(1)
-                    .opacity(musicManager.isPlaying ? 1 : 0)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-                }
-            }
+            if showsTimedText && !musicManager.timedText.lines.isEmpty { TimedTextView() }
         }
+    }
+
+    private var timedTextButton: some View {
+        Button { showsTimedText.toggle() } label: {
+            Image(systemName: showsTimedText ? "captions.bubble.fill" : "captions.bubble")
+                .font(.system(size: 13))
+                .foregroundStyle(showsTimedText ? .white : .gray)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: Self.timedTextButtonWidth, height: 30)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .help(showsTimedText ? "ปิดซับและเนื้อเพลง" : "เปิดซับและเนื้อเพลง")
+        .accessibilityLabel("ซับและเนื้อเพลง")
+        .accessibilityAddTraits(showsTimedText ? .isSelected : [])
     }
 
     @ViewBuilder

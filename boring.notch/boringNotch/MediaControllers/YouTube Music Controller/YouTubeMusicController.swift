@@ -140,6 +140,18 @@ final class YouTubeMusicController: MediaControllerProtocol {
         }
     }
     
+    /// Nil when there are none, also when the player is too old to give them.
+    func captions(of videoID: String, inThai: Bool = false) async -> CaptionsResponse? {
+        for _ in 0..<5 {
+            guard let token = try? await authManager.authenticate(),
+                  let found = try? await httpClient.getCaptions(inThai: inThai, token: token) else { return nil }
+            if found.videoId == videoID { return found.lines.isEmpty ? nil : found }
+            // The player says which video is next a moment before it has it
+            try? await Task.sleep(for: .seconds(1))
+        }
+        return nil
+    }
+
     @MainActor func updatePlaybackInfo() async {
         guard isActive() else {
             resetPlaybackState()
@@ -477,6 +489,10 @@ final class YouTubeMusicController: MediaControllerProtocol {
 
         if let artist = response.artist {
             newState.artist = artist
+        }
+
+        if let videoID = response.videoId {
+            newState.videoID = videoID
         }
 
         if let album = response.album {

@@ -1,5 +1,5 @@
 // Checks reading the YouTube Music queue and pages, the name this Mac connects with, and where the music plays. Run from the repo root:
-// swiftc -o /tmp/queue-check checks/queue-decoding/main.swift "boringNotch/MediaControllers/YouTube Music Controller/"YouTubeMusic{Models,Pages,Networking}.swift && /tmp/queue-check
+// swiftc -o /tmp/queue-check checks/queue-decoding/main.swift "boringNotch/MediaControllers/YouTube Music Controller/"YouTubeMusic{Models,Pages,Networking}.swift boringNotch/models/TimedText.swift && /tmp/queue-check
 import Foundation
 
 func songs(_ json: String) throws -> [YouTubeMusicSong] {

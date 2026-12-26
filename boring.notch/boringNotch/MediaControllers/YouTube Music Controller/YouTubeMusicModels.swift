@@ -79,6 +79,7 @@ struct AuthResponse: Decodable, Sendable {
 
 struct PlaybackResponse: Decodable, Sendable {
     let isPaused: Bool
+    let videoId: String?
     let title: String?
     let artist: String?
     let album: String?
@@ -88,6 +89,12 @@ struct PlaybackResponse: Decodable, Sendable {
     let repeatMode: Int?
     let isShuffled: Bool?
     let volume: Double?
+}
+
+struct CaptionsResponse: Decodable, Sendable {
+    let videoId: String
+    let languageCode: String?
+    let lines: [TimedLine]
 }
 
 // MARK: - Queue
@@ -262,6 +269,7 @@ extension PlaybackResponse {
 
         return PlaybackResponse(
             isPaused: isPaused,
+            videoId: songData?["videoId"] as? String,
             title: title,
             artist: artist,
             album: album,

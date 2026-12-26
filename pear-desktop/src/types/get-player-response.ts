@@ -47,6 +47,7 @@ export interface PlayerCaptionsTracklistRenderer {
 
 export interface AudioTrack {
   captionTrackIndices: number[];
+  defaultCaptionTrackIndex?: number;
 }
 
 export interface CaptionTrack {

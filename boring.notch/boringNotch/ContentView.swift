@@ -227,6 +227,7 @@ struct ContentView: View {
         }
         .preferredColorScheme(.dark)
         .environmentObject(vm)
+        .translatesTimedText(isOpen: vm.notchState == .open)
         .onChange(of: coordinator.currentView) { oldView, newView in
             if oldView == .dock || newView == .dock { withAnimation(Motion.glide) { vm.resize(to: vm.pageSize) } }
         }
