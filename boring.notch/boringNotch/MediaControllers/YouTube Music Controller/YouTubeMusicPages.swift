@@ -18,6 +18,11 @@ struct YouTubeMusicPick: Identifiable, Equatable, Sendable {
     let playlistID: String?
     let params: String?
     let artistID: String?
+    /// The page with the songs of an album or playlist.
+    var listID: String?
+
+    /// Opens a page instead of playing.
+    var isPage: Bool { artistID != nil || listID != nil }
 }
 
 struct YouTubeMusicArtist: Equatable, Sendable {
@@ -105,6 +110,9 @@ struct YouTubeMusicPage {
             let target = play["watchEndpoint"].exists ? play["watchEndpoint"] : play["watchPlaylistEndpoint"]
             let artistID = target.exists ? nil : card["navigationEndpoint"].artistID
             guard target.exists || artistID != nil else { return nil }
+            // "VL" playlists and "MPRE" albums. Mixes and podcasts have no list of songs to read, so those still play
+            let listID = card["navigationEndpoint"]["browseEndpoint"]["browseId"].string
+                .flatMap { $0.hasPrefix("VL") || $0.hasPrefix("MPRE") ? $0 : nil }
             return YouTubeMusicPick(
                 id: index,
                 title: card["title"].text,
@@ -113,8 +121,23 @@ struct YouTubeMusicPage {
                 videoID: target["videoId"].string,
                 playlistID: target["playlistId"].string,
                 params: target["params"].string,
-                artistID: artistID
+                artistID: artistID,
+                listID: listID
             )
+        }
+    }
+
+    /// The songs of an album or playlist. Album rows leave out what they all share.
+    func songs(of pick: YouTubeMusicPick) -> [YouTubeMusicSong] {
+        let playlist = first("musicPlaylistShelfRenderer")
+        let shelf = playlist.exists ? playlist : first("musicShelfRenderer")
+        let by = first("musicResponsiveHeaderRenderer")["straplineTextOne"]
+        return shelf.songs.map { song in
+            var song = song
+            if song.artist.isEmpty { (song.artist, song.artistID) = (by.text, by.artistID) }
+            song.artworkURL = song.artworkURL ?? pick.artworkURL
+            song.playlistID = song.playlistID ?? pick.playlistID
+            return song
         }
     }
 
@@ -133,6 +156,11 @@ extension YouTubeMusicHTTPClient {
 
     func listenAgain(token: String) async throws -> [YouTubeMusicPick] {
         try await page("/browse", ["browseId": "FEmusic_home"], token: token).listenAgain
+    }
+
+    func songs(of pick: YouTubeMusicPick, token: String) async throws -> [YouTubeMusicSong] {
+        guard let listID = pick.listID else { return [] }
+        return try await page("/browse", ["browseId": listID], token: token).songs(of: pick)
     }
 
     func search(_ query: String, token: String) async throws -> YouTubeMusicSearchResult {
