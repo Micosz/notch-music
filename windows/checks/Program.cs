@@ -54,6 +54,29 @@ Check(new[] { (0, 0), (17, 4), (50, 20), (75, 47), (90, 74), (100, 100) }.All(v 
 Check(Tabs.NameOf("Inbox - Gmail - Memory usage - 16.7 MB") == "Inbox - Gmail" && Tabs.NameOf("เพลง - การใช้งานหน่วยความจำ - 1,024 MB") == "เพลง", "a tab's name comes without its memory");
 Check(Tabs.NameOf("Docs - Report") == "Docs - Report" && Tabs.IsBrowser(@"C:\Zen Browser\zen.exe") && !Tabs.IsBrowser(@"C:\notepad.exe"), "other names stay, and browsers are known");
 
+TimedText Text(TimedLine[] lines, params TimedLine[] thai) => new(lines, thai);
+bool Shows(TimedText text, double time, params string[] lines) => text.ShownAt(time).SequenceEqual(lines);
+var talk = Text([new(1, 3, "Hello"), new(5, 7, "Bye")]);
+Check(Shows(TimedText.None, 2) && Shows(talk, 0) && Shows(talk, 4) && Shows(talk, 7), "no line while nothing is said");
+Check(Shows(talk, 1, "Hello") && Shows(talk, 6, "Bye") && Shows(talk, 2.9, "Hello"), "the line that is said, also after jumping back");
+talk = talk with { Thai = [new(1, 3.5, "สวัสดี"), new(5, 7, "Bye")] };
+Check(Shows(talk, 2, "Hello", "สวัสดี") && Shows(talk, 6, "Bye"), "Thai comes second, and the same words only once");
+// The same lines are in boring.notch/checks/timed-text
+const string longLine = "we are going to talk about how people learn things and why most of them forget it all within a single week";
+const string longThai = "เราจะพูดถึงวิธีที่ผู้คนเรียนรู้สิ่งต่างๆ และเหตุใดส่วนใหญ่จึงลืมทุกอย่างภายในหนึ่งสัปดาห์";
+var turns = new[] { 1.0, 3, 5 }.Select(t => Text([new(0, 6, longLine)], new TimedLine(0, 6, longThai)).ShownAt(t)).ToList();
+Check(string.Join(" ", turns.Select(t => t[0])) == longLine && string.Concat(turns.Select(t => t[1])).Replace(" ", "") == longThai.Replace(" ", ""), "a long line comes in turns, without losing a word");
+Check(turns.All(t => t.All(l => new System.Globalization.StringInfo(l).LengthInTextElements <= 50)), "each turn is short");
+Check(Shows(Text([new(0, double.PositiveInfinity, longLine)]), 99, longLine[longLine.IndexOf("and why", StringComparison.Ordinal)..]), "the last line of a song has no end");
+
+var sung = FoundLyrics.LinesOf("[ar: Someone]\n[00:10.50] One\n[00:12.00]\n[01:02.345] Two\r\n[00:20.00][00:30.00] Again\nno time");
+Check(sung.SequenceEqual([new(10.5, 12, "One"), new(20, 30, "Again"), new(30, 62.345, "Again"), new(62.345, double.PositiveInfinity, "Two")]), "lyrics are read with their times");
+Check(FoundLyrics.LinesOf("just words\nwithout times").Count == 0, "lyrics without times are left out");
+FoundLyrics[] versions = [new(300, "[00:01.00] Live"), new(200, null), new(201.4, "[00:01.00] Album"), new(null, null)];
+Check(FoundLyrics.LinesIn(versions, 200).Single().Text == "Album" && FoundLyrics.LinesIn(versions, 250).Count == 0, "only the version as long as the song");
+var captions = Captions.Read("""{"videoId":"v1","languageCode":"en","lines":[{"start":1.5,"end":2,"text":"Hi"}]}"""u8.ToArray());
+Check(captions is { VideoId: "v1", Language: "en" } && captions.Lines.Single() == new TimedLine(1.5, 2, "Hi") && Captions.Read([]) == null, "the player's captions are read");
+
 var idFolder = Directory.CreateTempSubdirectory().FullName;
 var idFile = Path.Combine(idFolder, "new", "client-id");
 var id = ClientId.Load(idFile, "MICIN บ้าน/1");

@@ -8,6 +8,7 @@ public partial class App : Application
 {
     private Mutex? _onlyOne;
     private NowPlaying? _music;
+    private Subtitles? _subtitles;
     private readonly QueueClient _queue = new();
     private List<nint> _monitors = [];
 
@@ -18,6 +19,7 @@ public partial class App : Application
         if (!isFirst) { Shutdown(); return; }
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         _music = new NowPlaying(Dispatcher);
+        _subtitles = new Subtitles(_music, _queue);
         ShowOnEveryMonitor();
         _ = AppList.Refresh();
         SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.InvokeAsync(ShowOnEveryMonitor);
@@ -35,6 +37,6 @@ public partial class App : Application
         }
         _monitors = monitors;
         foreach (var window in Windows.OfType<NotchWindow>().ToList()) window.Close();
-        foreach (var monitor in monitors) new NotchWindow(monitor, _music!, _queue).Show();
+        foreach (var monitor in monitors) new NotchWindow(monitor, _music!, _queue, _subtitles!).Show();
     }
 }
