@@ -187,7 +187,9 @@ struct DockView: View {
     /// Reads an app's open windows. Nil without the permission to do so.
     let windows: (_ process: pid_t, _ isBrowser: Bool) async -> [OpenWindow]?
     let goTo: (_ process: NSRunningApplication, _ window: Int, _ tab: Int?) -> Void
-    let askPermission: () -> Void
+    /// What System Settings calls the page with the permission.
+    let permissionPage: String
+    let askPermission: (_ app: NSRunningApplication, _ opensSettings: Bool) -> Void
     /// macOS's own question comes up by itself only once each time the notch is started.
     private static var hasAsked = false
     /// The folders opened one inside the other. Empty shows the Dock.
@@ -208,9 +210,11 @@ struct DockView: View {
                 VStack(spacing: 0) {
                     bar
                     if let shown {
-                        WindowDropView(drop: shown, onOpen: open, onPick: pick, onAllow: askPermission)
-                            .frame(height: shown.height)
-                            .transition(.drift(y: -16))
+                        WindowDropView(drop: shown, onOpen: open, onPick: pick, permissionPage: permissionPage) {
+                            askPermission(shown.process, true)
+                        }
+                        .frame(height: shown.height)
+                        .transition(.drift(y: -16))
                     }
                 }
                 .transition(.drift(x: -70))
@@ -238,7 +242,7 @@ struct DockView: View {
             show(next)
             if let next, next.windows == nil, !Self.hasAsked {
                 Self.hasAsked = true
-                askPermission()
+                askPermission(next.process, false)
             }
         }
     }

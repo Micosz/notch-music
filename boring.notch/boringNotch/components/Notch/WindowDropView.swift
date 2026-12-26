@@ -54,6 +54,7 @@ struct WindowDropView: View {
     let drop: WindowDrop
     let onOpen: (_ window: Int) -> Void
     let onPick: (_ window: Int, _ tab: Int?) -> Void
+    let permissionPage: String
     let onAllow: () -> Void
     @State private var hover: Task<Void, Never>?
 
@@ -150,7 +151,7 @@ struct WindowDropView: View {
         Button(action: onAllow) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("เลือกหน้าต่างกับแท็บจากตรงนี้ได้").font(.system(size: 13, weight: .medium))
-                Text("กดเพื่อเปิด Accessibility ให้ Boring Notch ใน System Settings ก่อน")
+                Text("กดเพื่อไปที่ \(permissionPage) ใน System Settings แล้วเปิดให้ Boring Notch ใช้กับ \(drop.process.localizedName ?? "แอปนี้")")
                     .font(.system(size: 11))
                     .foregroundStyle(.white.opacity(0.75))
             }

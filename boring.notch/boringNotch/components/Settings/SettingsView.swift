@@ -398,13 +398,13 @@ struct HUD: View {
                 
                 if !accessibilityAuthorized {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Accessibility access is required to replace the system HUD.")
+                        Text("Access under Privacy & Security > \(XPCHelperClient.accessibilityPage) is required to replace the system HUD.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
 
                         HStack(spacing: 12) {
                             Button("Request Accessibility") {
-                                XPCHelperClient.shared.requestAccessibilityAuthorization()
+                                XPCHelperClient.shared.requestAccessibilityAuthorization(opensSettings: true)
                             }
                             .buttonStyle(.borderedProminent)
                         }

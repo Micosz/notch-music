@@ -397,7 +397,8 @@ struct ContentView: View {
                                     _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
                                 }
                             },
-                            askPermission: { XPCHelperClient.shared.requestAccessibilityAuthorization() }
+                            permissionPage: XPCHelperClient.accessibilityPage,
+                            askPermission: { XPCHelperClient.shared.requestAccessibilityAuthorization(for: $0.bundleIdentifier, opensSettings: $1) }
                         )
                             .transition(.drift(x: 70))
                     }
