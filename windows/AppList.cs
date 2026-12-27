@@ -340,9 +340,18 @@ public static class AppList
             return package.Length == 5 && $"{package[0]}_{package[4]}".Equals(target[..target.IndexOf('!')], StringComparison.OrdinalIgnoreCase);
         }
         if (target.Equals(program, StringComparison.OrdinalIgnoreCase)) return true;
+        if (IsHelper(target, program)) return true;
         return System.IO.Path.GetFileName(target).Equals(System.IO.Path.GetFileName(program), StringComparison.OrdinalIgnoreCase)
             && program.StartsWith(System.IO.Path.GetDirectoryName(target) + "\\", StringComparison.OrdinalIgnoreCase);
     }
+
+    /// Some show their windows from a program of their own, such as Steam from steamwebhelper. It lies below the app and carries
+    /// its name. The folder alone would not do, as Steam's games are below it too.
+    private static bool IsHelper(string target, string program) =>
+        System.IO.Path.GetDirectoryName(target) is { Length: > 3 } folder && program.StartsWith(folder + "\\", StringComparison.OrdinalIgnoreCase)
+        && !System.IO.Path.GetDirectoryName(program)!.Equals(folder, StringComparison.OrdinalIgnoreCase)
+        && target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+        && System.IO.Path.GetFileName(program).StartsWith(System.IO.Path.GetFileNameWithoutExtension(target), StringComparison.OrdinalIgnoreCase);
 
     public static bool Owns(AppItem app, AppWindow window)
     {
@@ -395,11 +404,12 @@ public static class AppList
     public static Task<List<AppItem>> At(List<string> paths)
     {
         var items = Items.SelectMany(i => i.Items ?? [i]).ToList();
-        AppItem? Known(string path) => items.Find(i => i.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
-        if (paths.All(p => Known(p) != null)) return Task.FromResult(paths.Select(p => Known(p)!).ToList());
+        // A program remembered before its app was known by it opens as that app
+        AppItem? Known(string path) => items.Find(i => i.Path.Equals(path, StringComparison.OrdinalIgnoreCase)) ?? items.Find(i => i.Arguments == "" && Runs(i.Target, path));
+        if (paths.All(p => Known(p) != null)) return Task.FromResult(paths.Select(p => Known(p)!).Distinct().ToList());
         return OnOwnThread(() => paths
             .Select(p => Known(p) ?? (p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(p) ? Programs.GetOrAdd(p, ReadProgram) : null))
-            .OfType<AppItem>().ToList());
+            .OfType<AppItem>().Distinct().ToList());
     }
 
     private static AppItem ReadProgram(string program)
