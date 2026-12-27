@@ -234,8 +234,8 @@ extension EnvironmentValues {
 
 /// Home with the queue's covers on the right. Hovering the covers turns the whole page into the full queue.
 struct QueueHomeView<Content: View>: View {
-    /// Home's own content; receives whether the queue is taking the space on the right.
-    @ViewBuilder let content: (Bool) -> Content
+    /// Home's own content.
+    @ViewBuilder let content: () -> Content
 
     @EnvironmentObject private var vm: BoringViewModel
     @ObservedObject private var queue = YouTubeMusicQueue.shared
@@ -266,7 +266,7 @@ struct QueueHomeView<Content: View>: View {
                 .transition(.opacity)
             } else {
                 HStack(alignment: .top, spacing: 15) {
-                    content(isRunning && showsSide)
+                    content()
                         .environment(\.openArtist, isRunning && hasSongs ? { setExpanded(true, after: 0, artist: $0) } : nil)
                     if isRunning { side }
                 }

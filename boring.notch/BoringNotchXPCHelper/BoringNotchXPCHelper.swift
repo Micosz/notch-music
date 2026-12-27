@@ -13,10 +13,6 @@ import CoreGraphics
 
 class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
     
-    @objc func isAccessibilityAuthorized(with reply: @escaping (Bool) -> Void) {
-        reply(AXIsProcessTrusted())
-    }
-
     /// From macOS 27.3 on, the permission can be for chosen apps only. Looked up while running, as older SDKs do not have it.
     private static let targetOption = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "kAXTrustedCheckOptionTargetBundleIdentifier")
         .map { $0.assumingMemoryBound(to: CFString.self).pointee as String }
@@ -32,84 +28,6 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         isTrusted(for: bundleID, prompt: true)
     }
 
-    @objc func ensureAccessibilityAuthorization(_ promptIfNeeded: Bool, with reply: @escaping (Bool) -> Void) {
-        if AXIsProcessTrusted() {
-            reply(true)
-            return
-        }
-
-        if promptIfNeeded {
-            requestAccessibilityAuthorization(for: nil)
-        }
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-            reply(AXIsProcessTrusted())
-        }
-    }
-    
-    private class KeyboardBrightnessClient {
-        private static let keyboardID: UInt64 = 1
-        private var clientInstance: NSObject?
-        private let getSelector = NSSelectorFromString("brightnessForKeyboard:")
-        private let setSelector = NSSelectorFromString("setBrightness:forKeyboard:")
-
-        init() {
-            var loaded = false
-            let bundlePaths = [
-                "/System/Library/PrivateFrameworks/CoreBrightness.framework",
-                "/System/Library/PrivateFrameworks/CoreBrightness.framework/CoreBrightness"
-            ]
-            for path in bundlePaths where !loaded {
-                if let bundle = Bundle(path: path) {
-                    loaded = bundle.load()
-                }
-            }
-            if loaded, let cls = NSClassFromString("KeyboardBrightnessClient") as? NSObject.Type {
-                clientInstance = cls.init()
-            }
-        }
-
-        var isAvailable: Bool { clientInstance != nil }
-
-        func currentBrightness() -> Float? {
-            guard let clientInstance,
-                  let fn: BrightnessGetter = methodIMP(on: clientInstance, selector: getSelector, as: BrightnessGetter.self)
-            else { return nil }
-            return fn(clientInstance, getSelector, Self.keyboardID)
-        }
-
-        func setBrightness(_ value: Float) -> Bool {
-            guard let clientInstance,
-                  let fn: BrightnessSetter = methodIMP(on: clientInstance, selector: setSelector, as: BrightnessSetter.self)
-            else { return false }
-            return fn(clientInstance, setSelector, value, Self.keyboardID).boolValue
-        }
-
-        private typealias BrightnessGetter = @convention(c) (NSObject, Selector, UInt64) -> Float
-        private typealias BrightnessSetter = @convention(c) (NSObject, Selector, Float, UInt64) -> ObjCBool
-
-        private func methodIMP<T>(on object: NSObject, selector: Selector, as type: T.Type) -> T? {
-            guard let cls = object_getClass(object),
-                  let method = class_getInstanceMethod(cls, selector)
-            else { return nil }
-            let imp = method_getImplementation(method)
-            return unsafeBitCast(imp, to: type)
-        }
-    }
-
-    private static let keyboardClient = KeyboardBrightnessClient()
-
-    @objc func isKeyboardBrightnessAvailable(with reply: @escaping (Bool) -> Void) {
-        reply(Self.keyboardClient.isAvailable)
-    }
-
-    @objc func currentKeyboardBrightness(with reply: @escaping (NSNumber?) -> Void) {
-        reply(Self.keyboardClient.currentBrightness().map { NSNumber(value: $0) })
-    }
-
-    @objc func setKeyboardBrightness(_ value: Float, with reply: @escaping (Bool) -> Void) {
-        reply(Self.keyboardClient.setBrightness(value))
-    }
     // MARK: - Windows and tabs
 
     private let windows = AppWindows()

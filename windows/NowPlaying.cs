@@ -29,13 +29,15 @@ public class NowPlaying(Dispatcher ui)
     private (byte[] File, BitmapSource Image)? _read;
     private TimeSpan _position;
     private DateTimeOffset _positionAt;
+    /// Podcasts are often played faster.
+    private double _speed = 1;
 
     public TimeSpan Position
     {
         get
         {
             // Players report the position now and then; the time since is added here
-            var now = IsPlaying ? _position + (DateTimeOffset.Now - _positionAt) : _position;
+            var now = IsPlaying ? _position + (DateTimeOffset.Now - _positionAt) * _speed : _position;
             return now < TimeSpan.Zero ? TimeSpan.Zero : now > Duration ? Duration : now;
         }
     }
@@ -125,6 +127,7 @@ public class NowPlaying(Dispatcher ui)
 
     private void ReadTimeline(Session session)
     {
+        _speed = session.GetPlaybackInfo()?.PlaybackRate ?? 1;
         var timeline = session.GetTimelineProperties();
         Duration = timeline.EndTime - timeline.StartTime;
         (_position, _positionAt) = (timeline.Position - timeline.StartTime, timeline.LastUpdatedTime);

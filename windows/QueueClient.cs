@@ -82,6 +82,38 @@ public class QueueClient
     public Task SetVolume(double level) => Send(HttpMethod.Post, "/volume", new { volume = level });
     public Task ToggleMute() => Send(HttpMethod.Post, "/toggle-mute");
 
+    /// The captions of the song with this title, which may still be on its way to the player. Null when it does not come.
+    public async Task<Captions?> GetCaptions(string title)
+    {
+        string? video = null;
+        for (var i = 0; i < 5; i++)
+        {
+            if (i > 0) await Task.Delay(1000);
+            var json = await Send(HttpMethod.Get, "/song");
+            if (json.Length == 0) continue; // Nothing is loaded in the player yet
+            using var song = JsonDocument.Parse(json);
+            video = song.RootElement.At("videoId").String();
+            if (song.RootElement.At("title").String() == title || song.RootElement.At("alternativeTitle").String() == title) break;
+        }
+        // Some videos have another name in the player. By now it is the one that plays
+        return video == null ? null : await GetCaptions("/captions", video);
+    }
+
+    /// YouTube may still have to translate them, which can take most of a minute.
+    public Task<Captions?> GetThaiCaptions(string videoId) => GetCaptions("/captions/thai", videoId);
+
+    private async Task<Captions?> GetCaptions(string path, string videoId)
+    {
+        for (var i = 0; i < 5; i++)
+        {
+            if (i > 0) await Task.Delay(1000);
+            var json = await Send(HttpMethod.Get, path);
+            // Those of a long podcast are large
+            if (await Task.Run(() => Captions.Read(json)) is { } found && found.VideoId == videoId) return found;
+        }
+        return null;
+    }
+
     // /browse and /watch exist only in the player of this repository
 
     public Task Watch(string? videoId, string? playlistId, string? @params) =>

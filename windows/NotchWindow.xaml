@@ -222,8 +222,12 @@
                         </ItemsControl>
                     </StackPanel>
                     <Grid x:Name="BigCoverPlace" Grid.Column="1" VerticalAlignment="Center"><local:CoverView x:Name="BigCover" Side="116" Wide="176" Corner="18" Leans="True" /></Grid>
-                    <StackPanel Grid.Column="2" Margin="20,0,22,0" VerticalAlignment="Center">
-                        <local:SlidingText x:Name="SongTitle" TextElement.FontSize="16" TextElement.FontWeight="SemiBold" />
+                    <!-- A little taller than the page, as the lines with subtitles need it -->
+                    <StackPanel Grid.Column="2" Margin="20,-6,22,-6" VerticalAlignment="Center">
+                        <DockPanel>
+                            <Button x:Name="SubtitlesButton" DockPanel.Dock="Right" Style="{StaticResource Icon}" Content="&#xE7F0;" FontSize="14" Width="30" Height="22" Margin="6,0,0,0" Click="OnSubtitles" />
+                            <local:SlidingText x:Name="SongTitle" TextElement.FontSize="16" TextElement.FontWeight="SemiBold" />
+                        </DockPanel>
                         <local:SlidingText x:Name="SongArtist" TextElement.Foreground="{StaticResource Dim}" TextElement.FontSize="13" Margin="0,2,0,6"
                                            HorizontalAlignment="Left" Background="#01FFFFFF" MouseLeftButtonUp="OnHomeArtist">
                             <local:SlidingText.Resources>
@@ -241,6 +245,13 @@
                                 </Style>
                             </local:SlidingText.Resources>
                         </local:SlidingText>
+                        <!-- What is said or sung, with the Thai below it. Keeps its height while nothing is, so the page does not jump -->
+                        <Grid x:Name="SubtitleArea" SizeChanged="OnSubtitleRoom" Height="34" Margin="0,-4,0,0" Visibility="Collapsed" IsHitTestVisible="False">
+                            <StackPanel VerticalAlignment="Center">
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left"><TextBlock x:Name="FirstLine" FontWeight="Medium" /></Viewbox>
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left"><TextBlock x:Name="SecondLine" Foreground="{StaticResource Dim}" /></Viewbox>
+                            </StackPanel>
+                        </Grid>
                         <Grid x:Name="Track" Height="16" Background="#01FFFFFF" Cursor="Hand" MouseEnter="OnTrackEnter" MouseLeave="OnTrackLeave"
                               MouseLeftButtonDown="OnTrackDown" MouseMove="OnTrackMove" MouseLeftButtonUp="OnTrackUp">
                             <Grid Height="4" RenderTransformOrigin="0.5,0.5">

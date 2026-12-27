@@ -5,7 +5,6 @@
 //  Created by Harsh Vardhan  Goswami  on 02/08/24.
 //
 
-import AVFoundation
 import Combine
 import Defaults
 import KeyboardShortcuts
@@ -70,7 +69,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         MusicManager.shared.destroy()
         cleanupDragDetectors()
         cleanupWindows()
-        XPCHelperClient.shared.stopMonitoringAccessibilityAuthorization()
     }
 
     @MainActor
@@ -346,8 +344,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 self.coordinator.toggleExpandingView(status: newStatus, type: .music)
             } else {
                 self.coordinator.toggleSneakPeek(
-                    status: !self.coordinator.sneakPeek.show,
-                    type: .music,
+                    status: !self.coordinator.isSneakPeekShown,
                     duration: 3.0
                 )
             }

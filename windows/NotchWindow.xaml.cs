@@ -54,10 +54,10 @@ public partial class NotchWindow : Window
 
     private bool IsOpen => _page is Page.Home or Page.Queue or Page.Apps or Page.Sound;
 
-    public NotchWindow(nint monitor, NowPlaying music, QueueClient queue)
+    public NotchWindow(nint monitor, NowPlaying music, QueueClient queue, Subtitles subtitles)
     {
         InitializeComponent();
-        (_monitor, _music, _queue) = (monitor, music, queue);
+        (_monitor, _music, _queue, _subtitles) = (monitor, music, queue, subtitles);
         _music.Changed += ShowMusic;
         Rows.ItemsSource = _songs;
         SoundRows.ItemsSource = _sounds;
@@ -71,6 +71,7 @@ public partial class NotchWindow : Window
         SetUpPages();
         SetUpApps();
         SetUpVolume();
+        SetUpSubtitles();
         _drift.Tick += (_, _) => { _driftTime += _drift.Interval.TotalSeconds; Drift(); };
 
         _hover.Tick += (_, _) => { _hover.Stop(); _onHover?.Invoke(); };
@@ -93,9 +94,10 @@ public partial class NotchWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _music.Changed -= ShowMusic;
+        _subtitles.Changed -= ShowSubtitles;
         AppList.Changed -= ShowApps;
         RecentApps.Changed -= ShowRecentApps;
-        foreach (var timer in new[] { _tick, _hover, _newSong, _drift, _railHover, _searchPause, _folderHover, _volumeHover }) timer.Stop();
+        foreach (var timer in new[] { _tick, _hover, _newSong, _drift, _railHover, _searchPause, _folderHover, _volumeHover, _nextLine }) timer.Stop();
         _page = Page.Closed; // Ends the polling
         base.OnClosed(e);
     }
@@ -222,6 +224,7 @@ public partial class NotchWindow : Window
         RowBars.Moves = plays && _page == Page.Queue;
         _drift.IsEnabled = plays && IsOpen;
         Pets.Moves = _page == Page.Home;
+        FollowSubtitles();
     }
 
     /// The same paths as the Mac's aurora, each light with its own pace.
