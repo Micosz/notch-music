@@ -494,7 +494,7 @@ struct NotchHomeView: View {
 
     private var mainContent: some View {
         HStack(alignment: .top, spacing: 15) {
-            if Defaults[.showRecentApps] { RecentAppsView() }
+            HomeSideView()
 
             ZStack {
                 if musicManager.isPlaying || !musicManager.isPlayerIdle {

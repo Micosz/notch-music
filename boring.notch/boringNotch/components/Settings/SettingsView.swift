@@ -337,6 +337,9 @@ struct Features: View {
                 Defaults.Toggle(key: .showRecentApps) {
                     Text("Recent apps")
                 }
+                Defaults.Toggle(key: .showAIUsage) {
+                    Text("Claude and Codex usage, read by CodexBar")
+                }
                 Defaults.Toggle(key: .showQueue) {
                     Text("YouTube Music queue and playlists")
                 }
