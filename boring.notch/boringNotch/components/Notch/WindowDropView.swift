@@ -33,6 +33,17 @@ struct WindowDrop {
         open = windows?.count == 1 ? 0 : nil
     }
 
+    /// Whether a tab, or a window whose tabs are hidden, is on YouTube's page of this video, such as "(3) Title - YouTube".
+    static func showsYouTube(_ title: String, in windows: [OpenWindow]) -> Bool {
+        // Pages can have more spaces in the title than the tab shows
+        let words = { (text: String) in text.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+        let page = words(title) + " - YouTube"
+        return windows.flatMap { [$0.title] + $0.tabs.map(\.name) }.contains { name in
+            // The browser may add its own name or that the tab makes sound
+            words(name).replacing(#/^\(\d+\+?\) /#, with: "").hasPrefix(page)
+        }
+    }
+
     var hasChoice: Bool {
         guard let windows else { return true }
         return windows.count > 1 || windows.first?.tabs.isEmpty == false

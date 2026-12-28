@@ -361,17 +361,33 @@ class MusicManager: ObservableObject {
         }
     }
 
-    /// Looks a browser's video up on YouTube. Until it is found, or if it is not there, the picture stays what the browser gave.
+    /// Looks a browser's video up on YouTube, but only once one of its tabs shows that it plays there:
+    /// the names of videos on other sites must not leave this Mac. Until it is found, or if it is not there, the picture stays what the browser gave.
     @MainActor private func findVideoCover(for state: PlaybackState) {
         videoCoverTask?.cancel()
         hasVideoCover = false
         guard WindowDrop.browsers.contains(state.bundleIdentifier), !state.title.isEmpty, !state.artist.isEmpty else { return }
         videoCoverTask = Task { [weak self] in
-            guard let cover = try? await ImageService.shared.fetchVideoCover(title: state.title, channel: state.artist),
+            guard await Self.isOnYouTube(state), !Task.isCancelled,
+                  let cover = try? await ImageService.shared.fetchVideoCover(title: state.title, channel: state.artist),
                   let self, !Task.isCancelled, NSImage(data: cover) != nil else { return }
             self.hasVideoCover = true
             self.updateArtwork(cover)
         }
+    }
+
+    /// False if it cannot be told, such as without the permission to read tabs.
+    @MainActor private static func isOnYouTube(_ state: PlaybackState) async -> Bool {
+        guard Defaults[.showAppWindows],
+              let browser = NSRunningApplication.runningApplications(withBundleIdentifier: state.bundleIdentifier).first else { return false }
+        // The tab can get its new name after the video has started
+        for _ in 0..<3 {
+            guard let windows = await XPCHelperClient.shared.windows(of: browser.processIdentifier, isBrowser: true) else { return false }
+            if WindowDrop.showsYouTube(state.title, in: windows) { return true }
+            try? await Task.sleep(for: .seconds(1))
+            if Task.isCancelled { return false }
+        }
+        return false
     }
 
     func toggleFavoriteTrack() {
