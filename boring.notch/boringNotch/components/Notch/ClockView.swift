@@ -5,9 +5,9 @@
 
 import SwiftUI
 
-/// The time or the date, kept up to date every minute.
+/// The time or the weekday with its date, kept up to date every minute.
 struct ClockText: View {
-    enum Style { case time, day, fullDate }
+    enum Style { case time, day, fullDay }
     let style: Style
 
     var body: some View {
@@ -28,8 +28,22 @@ struct ClockText: View {
         case .time: date.formatted(Date.VerbatimFormatStyle(
             format: "\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits)",
             timeZone: .autoupdatingCurrent, calendar: .autoupdatingCurrent))
-        case .day: date.formatted(.dateTime.day().month(.abbreviated))
-        case .fullDate: date.formatted(.dateTime.weekday(.wide).day().month(.wide))
+        case .day: date.formatted(.dateTime.weekday(.abbreviated).day())
+        case .fullDay: date.formatted(.dateTime.weekday(.wide).day())
+        }
+    }
+}
+
+/// The day above the time, so it takes no extra width beside the camera.
+struct DayAndTime: View {
+    var body: some View {
+        VStack(spacing: -2) {
+            ClockText(style: .day)
+                .font(.system(size: 9, weight: .semibold, design: .rounded))
+                .foregroundStyle(.gray)
+            ClockText(style: .time)
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white)
         }
     }
 }
@@ -44,7 +58,7 @@ struct ClockHomeView: View {
     var body: some View {
         VStack(spacing: 2) {
             time.arrives(0)
-            ClockText(style: .fullDate)
+            ClockText(style: .fullDay)
                 .font(.system(size: 14, weight: .medium, design: .rounded))
                 .foregroundStyle(.gray)
                 .arrives(4)
