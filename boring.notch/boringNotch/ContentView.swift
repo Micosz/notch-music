@@ -27,7 +27,8 @@ struct ContentView: View {
 
     @State private var haptics: Bool = false
 
-    @Namespace var albumArtNamespace
+    @State private var coverFlight = CoverFlight()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @Default(.useMusicVisualizer) var useMusicVisualizer
 
@@ -99,10 +100,62 @@ struct ContentView: View {
         return chinWidth
     }
 
-    /// Room on each side of the closed notch: the cover and the bars on the left, the time on the right.
-    /// Both sides are equal so the middle stays on the camera.
-    private var closedSideWidth: CGFloat {
-        max(44, 2 * (vm.effectiveClosedNotchHeight - 12) + 6)
+    private let closedSpacing: CGFloat = 8
+
+    private var closedSideWidth: CGFloat { vm.closedSideWidth }
+
+    private var hasSong: Bool { musicManager.isPlaying || !musicManager.isPlayerIdle }
+
+    /// The song's name and artist on both sides of the camera.
+    private var showsInlineSneakPeek: Bool {
+        coordinator.expandingView.show && coordinator.expandingView.type == .music && Defaults[.sneakPeekStyles] == .inline
+    }
+
+    private var closedMiddleWidth: CGFloat {
+        showsInlineSneakPeek && vm.notchState == .closed ? 380 : vm.closedNotchSize.width - cornerRadiusInsets.closed.top
+    }
+
+    /// From the middle of the notch to the middle of either side of the closed one.
+    private var closedSideOffset: CGFloat { closedMiddleWidth / 2 + closedSpacing + closedSideWidth / 2 }
+
+    /// Whether the closed notch shows the song, or would if it were closed now.
+    private var showsClosedSong: Bool {
+        (!coordinator.expandingView.show || coordinator.expandingView.type == .music) && hasSong
+            && coordinator.musicLiveActivityEnabled && !vm.hideOnClosed && !coordinator.helloAnimationRunning
+    }
+
+    private var showsClock: Bool {
+        guard !coordinator.helloAnimationRunning else { return false }
+        return vm.notchState == .open || showsClosedSong || (!coordinator.expandingView.show && !vm.hideOnClosed)
+    }
+
+    /// Without a song the day has its own place, left of the closed notch or below Home's large clock.
+    private var clockShowsDay: Bool {
+        vm.notchState == .open ? hasSong || coordinator.currentView != .home || vm.isShowingQueue : showsClosedSong
+    }
+
+    /// Other pages and the queue have no cover to fly to.
+    private var coverIsAway: Bool {
+        vm.notchState == .open && coordinator.currentView == .home && !vm.isShowingQueue && !reduceMotion
+    }
+
+    /// The clock and the cover are in both the closed and the open notch. They are drawn once, on top of both,
+    /// so the clock stays where it is and the cover flies to its place in Home.
+    private var staysOnTop: some View {
+        ZStack(alignment: .top) {
+            DayAndTime(showsDay: clockShowsDay)
+                .frame(width: closedSideWidth, height: vm.notchState == .open ? max(24, vm.effectiveClosedNotchHeight) : vm.effectiveClosedNotchHeight)
+                .offset(x: closedSideOffset)
+                .opacity(showsClock ? 1 : 0)
+            FlyingCover(
+                flight: coverFlight,
+                side: max(0, vm.effectiveClosedNotchHeight - 12),
+                // Left of the bars, with their spacing of 6
+                x: -closedSideOffset - (max(0, vm.effectiveClosedNotchHeight - 12) + 6) / 2,
+                isAway: coverIsAway,
+                isShown: showsClosedSong && (vm.notchState == .closed || coverIsAway))
+        }
+        .allowsHitTesting(false)
     }
 
     var body: some View {
@@ -131,6 +184,7 @@ struct ContentView: View {
                             Aurora(cover: musicManager.albumArt, isShown: vm.notchState == .open && musicManager.isPlaying)
                         }
                     }
+                    .overlay(alignment: .top) { staysOnTop }
                     .clipShape(currentNotchShape)
                     .overlay {
                         EdgeLight(
@@ -156,7 +210,7 @@ struct ContentView: View {
                 mainLayout
                     // Leans out to meet the pointer before it opens
                     .scaleEffect(isHovering && vm.notchState == .closed ? 1.05 : 1, anchor: .top)
-                    .frame(width: vm.notchState == .open ? vm.notchSize.width : nil, height: vm.notchState == .open ? vm.notchSize.height : nil)
+                    .frame(width: vm.notchState == .open ? vm.notchSize.width : nil, height: vm.notchState == .open ? vm.notchSize.height : nil, alignment: .top)
                     .animation(
                         vm.notchState == .open
                             ? .spring(response: 0.46, dampingFraction: 0.7) : .spring(response: 0.45, dampingFraction: 1),
@@ -186,6 +240,11 @@ struct ContentView: View {
                         closeIfLeft()
                     }
                     .onChange(of: vm.notchState) { _, newState in
+                        if newState == .open {
+                            coverFlight.opened(flies: coverIsAway && showsClosedSong)
+                        } else {
+                            coverFlight.closed()
+                        }
                         if newState == .closed && isHovering {
                             withAnimation {
                                 isHovering = false
@@ -213,6 +272,7 @@ struct ContentView: View {
         }
         .padding(.bottom, 8)
         .frame(maxWidth: windowSize.width, maxHeight: windowSize.height, alignment: .top)
+        .coordinateSpace(.named(CoverFlight.space))
         .compositingGroup()
         .scaleEffect(
             x: gestureScale,
@@ -303,7 +363,7 @@ struct ContentView: View {
                             .frame(width: 76, alignment: .trailing)
                         }
                         .frame(height: vm.effectiveClosedNotchHeight, alignment: .center)
-                      } else if (!coordinator.expandingView.show || coordinator.expandingView.type == .music) && vm.notchState == .closed && (musicManager.isPlaying || !musicManager.isPlayerIdle) && coordinator.musicLiveActivityEnabled && !vm.hideOnClosed {
+                      } else if vm.notchState == .closed && showsClosedSong {
                           MusicLiveActivity()
                               .frame(alignment: .center)
                               .transition(.blurReplace)
@@ -341,7 +401,7 @@ struct ContentView: View {
                 ZStack(alignment: .top) {
                     switch coordinator.currentView {
                     case .home:
-                        NotchHomeView(albumArtNamespace: albumArtNamespace)
+                        NotchHomeView(coverFlight: coverFlight)
                             .transition(.drift(x: -70))
                     case .shelf:
                         ShelfView()
@@ -392,7 +452,7 @@ struct ContentView: View {
     }
 
     func ClockLiveActivity() -> some View {
-        HStack {
+        HStack(spacing: closedSpacing) {
             ClockText(style: .day)
                 .foregroundStyle(.gray)
                 .frame(width: closedSideWidth)
@@ -400,9 +460,7 @@ struct ContentView: View {
                 .fill(.black)
                 .frame(width: vm.closedNotchSize.width - cornerRadiusInsets.closed.top)
                 .overlay(alignment: .bottom) { petsInGap }
-            ClockText(style: .time)
-                .foregroundStyle(.white)
-                .frame(width: closedSideWidth)
+            Color.clear.frame(width: closedSideWidth)
         }
         .font(.system(size: 13, weight: .semibold, design: .rounded))
         .frame(height: vm.effectiveClosedNotchHeight)
@@ -410,21 +468,9 @@ struct ContentView: View {
 
     @ViewBuilder
     func MusicLiveActivity() -> some View {
-        HStack {
+        HStack(spacing: closedSpacing) {
             HStack(spacing: 6) {
-                Image(nsImage: musicManager.albumArt)
-                    .resizable()
-                    .clipped()
-                    .clipShape(
-                        RoundedRectangle(
-                            cornerRadius: MusicPlayerImageSizes.cornerRadiusInset.closed)
-                    )
-                    .matchedGeometryEffect(id: "albumArt", in: albumArtNamespace)
-                    .frame(
-                        width: max(0, vm.effectiveClosedNotchHeight - 12),
-                        height: max(0, vm.effectiveClosedNotchHeight - 12)
-                    )
-                    .swings(on: musicManager.albumArt)
+                Color.clear.frame(width: max(0, vm.effectiveClosedNotchHeight - 12))
 
                 HStack {
                     if useMusicVisualizer {
@@ -435,7 +481,6 @@ struct ContentView: View {
                                     : Color.gray.gradient
                             )
                             .frame(width: 50, alignment: .center)
-                            .matchedGeometryEffect(id: "spectrum", in: albumArtNamespace)
                             .mask {
                                 AudioSpectrumView(isPlaying: $musicManager.isPlaying)
                                     .frame(width: 16, height: 12)
@@ -492,20 +537,12 @@ struct ContentView: View {
                         }
                     }
                 )
-                .frame(
-                    width: (coordinator.expandingView.show
-                        && coordinator.expandingView.type == .music
-                        && Defaults[.sneakPeekStyles] == .inline)
-                        ? 380
-                        : vm.closedNotchSize.width
-                            + -cornerRadiusInsets.closed.top
-                )
+                .frame(width: closedMiddleWidth)
                 .overlay(alignment: .bottom) { petsInGap }
                 // Or the artist's name slides over the time as the notch narrows again
                 .clipped()
 
-            DayAndTime()
-                .frame(width: closedSideWidth)
+            Color.clear.frame(width: closedSideWidth)
         }
         .frame(
             height: vm.effectiveClosedNotchHeight,

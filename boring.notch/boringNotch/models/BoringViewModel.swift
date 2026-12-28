@@ -107,6 +107,12 @@ class BoringViewModel: NSObject, ObservableObject {
         return noNotchAndFullscreen ? 0 : closedNotchSize.height
     }
 
+    /// Room on each side of the closed notch: the cover and the bars on the left, the time on the right.
+    /// Both sides are equal so the middle stays on the camera.
+    var closedSideWidth: CGFloat {
+        max(44, 2 * (effectiveClosedNotchHeight - 12) + 6)
+    }
+
     var chinHeight: CGFloat {
         guard let currentScreen = screenUUID.flatMap({ NSScreen.screen(withUUID: $0) }) else {
             return 0

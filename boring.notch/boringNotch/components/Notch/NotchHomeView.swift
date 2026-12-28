@@ -14,11 +14,11 @@ import SwiftUI
 
 struct MusicPlayerView: View {
     @EnvironmentObject var vm: BoringViewModel
-    let albumArtNamespace: Namespace.ID
+    let coverFlight: CoverFlight
 
     var body: some View {
         HStack {
-            AlbumArtView(vm: vm, albumArtNamespace: albumArtNamespace).padding(.all, 5)
+            AlbumArtView(vm: vm, coverFlight: coverFlight).padding(.all, 5)
             MusicControlsView().drawingGroup().compositingGroup().arrives(2)
         }
     }
@@ -27,7 +27,7 @@ struct MusicPlayerView: View {
 struct AlbumArtView: View {
     @ObservedObject var musicManager = MusicManager.shared
     @ObservedObject var vm: BoringViewModel
-    let albumArtNamespace: Namespace.ID
+    let coverFlight: CoverFlight
     @State private var isLingering = false
     @State private var lingerTask: Task<Void, Never>?
 
@@ -77,8 +77,9 @@ struct AlbumArtView: View {
             } label: {
                 ZStack(alignment:.bottomTrailing) {
                     albumArtImage
-                    appIconOverlay
+                    ZStack { appIconOverlay }.animation(Motion.pop, value: coverFlight.isFlying)
                 }
+                .contentShape(Rectangle())
             }
             .buttonStyle(PressStyle())
             .swings(on: musicManager.albumArt)
@@ -103,7 +104,6 @@ struct AlbumArtView: View {
         Image(nsImage: musicManager.albumArt)
             .resizable()
             .aspectRatio(1, contentMode: .fit)
-            .matchedGeometryEffect(id: "albumArt", in: albumArtNamespace)
             .clipped()
             .clipShape(
                 RoundedRectangle(
@@ -111,11 +111,17 @@ struct AlbumArtView: View {
                         ? MusicPlayerImageSizes.cornerRadiusInset.opened
                         : MusicPlayerImageSizes.cornerRadiusInset.closed)
             )
+            // The flying cover stands in for this one until it has landed exactly here
+            .opacity(coverFlight.isFlying ? 0 : 1)
+            .animation(nil, value: coverFlight.isFlying)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(CoverFlight.space)) } action: {
+                if vm.notchState == .open { coverFlight.landing = $0 }
+            }
     }
 
     @ViewBuilder
     private var appIconOverlay: some View {
-        if vm.notchState == .open && !musicManager.usingAppIconForArtwork {
+        if vm.notchState == .open && !coverFlight.isFlying && !musicManager.usingAppIconForArtwork {
             AppIcon(for: musicManager.bundleIdentifier ?? "com.apple.Music")
                 .resizable()
                 .aspectRatio(contentMode: .fill)
@@ -464,7 +470,7 @@ struct NotchHomeView: View {
     @ObservedObject var batteryModel = BatteryStatusViewModel.shared
     @ObservedObject var coordinator = BoringViewCoordinator.shared
     @ObservedObject var musicManager = MusicManager.shared
-    let albumArtNamespace: Namespace.ID
+    let coverFlight: CoverFlight
 
     var body: some View {
         Group {
@@ -487,7 +493,7 @@ struct NotchHomeView: View {
 
             ZStack {
                 if musicManager.isPlaying || !musicManager.isPlayerIdle {
-                    MusicPlayerView(albumArtNamespace: albumArtNamespace)
+                    MusicPlayerView(coverFlight: coverFlight)
                         .transition(.bloom())
                 } else {
                     ClockHomeView()
