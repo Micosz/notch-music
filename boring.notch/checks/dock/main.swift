@@ -23,6 +23,18 @@ precondition(Set(installed).count == installed.count, "nothing is listed twice")
 let utilities = try DockApp.contents(of: URL(fileURLWithPath: "/Applications/Utilities")).map(\.lastPathComponent)
 precondition(utilities.contains("Terminal.app"))
 
+let finder = "com.apple.finder", clock = DockApp(url: URL(fileURLWithPath: "/System/Applications/Clock.app/"), bundleID: "com.apple.clock")
+let kept = [tile("file:///Applications/Deleted.app/", "nobody.has.this"), tile("file:///System/Applications/Calculator.app/", "com.apple.calculator"),
+            tile(DockApp.finder.url.absoluteString, finder)]
+func order(_ tiles: [[String: Any]]) -> [String?] { tiles.map { ($0["tile-data"] as? [String: Any])?["bundle-identifier"] as? String } }
+let added = DockApp.pinning(clock, before: DockApp.finder.url, in: kept)
+precondition(order(added) == ["nobody.has.this", "com.apple.calculator", "com.apple.clock", finder], "nothing kept is lost, even what cannot be read")
+precondition(DockApp.pinned(in: added).map(\.url).contains(clock.url), "what is written can be read again")
+precondition(order(DockApp.pinning(clock, before: nil, in: added)) == ["nobody.has.this", "com.apple.calculator", finder, "com.apple.clock"], "moved, not doubled")
+precondition(order(DockApp.pinning(clock, before: clock.url, in: added)) == order(added), "dropped on its own place")
+
+precondition(FolderGrid.index(at: CGPoint(x: 5, y: 5), in: 1178) == 0 && FolderGrid.index(at: CGPoint(x: 1177, y: 70), in: 1178) == 31)
+precondition(FolderGrid.index(at: CGPoint(x: 5, y: -1), in: 1178) == nil)
 precondition([1, 16, 17].map { FolderGrid.rows(for: $0, in: 1178) } == [1, 1, 2])
 
 precondition(DockWave.shift(at: 0) == 0, "the spot under the pointer stays")

@@ -98,6 +98,31 @@ struct DockApp: Identifiable {
             return DockApp(url: url, bundleID: bundleID)
         }
     }
+
+    /// Keeps the app in the Dock, before the app at `next` or else last. The Dock reads its settings only as it starts.
+    func pin(before next: URL?) {
+        let dock = "com.apple.dock" as CFString, key = "persistent-apps" as CFString
+        CFPreferencesAppSynchronize(dock)
+        // Without the old ones, writing would lose them
+        guard let tiles = CFPreferencesCopyAppValue(key, dock) as? [[String: Any]] else { return NSSound.beep() }
+        CFPreferencesSetAppValue(key, Self.pinning(self, before: next, in: tiles) as CFArray, dock)
+        guard CFPreferencesAppSynchronize(dock) else { return NSSound.beep() }
+        _ = try? Process.run(URL(fileURLWithPath: "/usr/bin/killall"), arguments: ["Dock"])
+    }
+
+    /// The Dock's settings with the app added, or moved when it was there already.
+    static func pinning(_ app: DockApp, before next: URL?, in tiles: [[String: Any]]) -> [[String: Any]] {
+        func isApp(_ tile: [String: Any]) -> Bool {
+            pinned(in: [tile]).contains { $0.url == app.url || ($0.bundleID != nil && $0.bundleID == app.bundleID) }
+        }
+        let place = next.flatMap { next in tiles.firstIndex { pinned(in: [$0]).first?.url == next } } ?? tiles.count
+        var data: [String: Any] = [
+            "file-data": ["_CFURLString": app.url.absoluteString, "_CFURLStringType": 15], "file-label": app.name,
+        ]
+        data["bundle-identifier"] = app.bundleID
+        let tile = tiles.first(where: isApp) ?? ["tile-type": "file-tile", "tile-data": data]
+        return tiles[..<place].filter { !isApp($0) } + [tile] + tiles[place...].filter { !isApp($0) }
+    }
 }
 
 /// The open apps. Asking macOS about them takes most of a frame, so that happens away from the main thread.
@@ -142,9 +167,17 @@ final class RunningApps: ObservableObject {
 enum FolderGrid {
     static let cell = CGSize(width: 72, height: 64)
 
+    private static func columns(in width: Double) -> Int { max(1, Int(width / cell.width)) }
+
     static func rows(for count: Int, in width: Double) -> Int {
-        let columns = max(1, Int(width / cell.width))
-        return (count + columns - 1) / columns
+        (count + columns(in: width) - 1) / columns(in: width)
+    }
+
+    /// Which cell is at a point, counted from the first. There may be nothing in it.
+    static func index(at point: CGPoint, in width: Double) -> Int? {
+        guard point.x >= 0, point.x < width, point.y >= 0 else { return nil }
+        let columns = columns(in: width)
+        return Int(point.y / cell.height) * columns + min(columns - 1, Int(point.x / width * Double(columns)))
     }
 }
 
@@ -202,10 +235,17 @@ struct DockView: View {
     @State private var hover: Task<Void, Never>?
     /// The app whose windows are shown below the bar.
     @State private var shown: WindowDrop?
+    /// The app being dragged out of a folder, and the pointer with it. Places are the window's, as the notch changes size on the way.
+    @State private var dragged: Tile?
+    @State private var dragPoint = CGPoint.zero
+    @State private var isOverBack = false
+    @State private var area = CGRect.zero
+    @State private var grid = CGRect.zero
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Group {
+        // Not a group: the drag has to outlive the folder it began in
+        ZStack(alignment: .top) {
             if folders.isEmpty {
                 VStack(spacing: 0) {
                     bar
@@ -220,9 +260,75 @@ struct DockView: View {
                 .transition(.drift(x: -70))
             } else { folder.transition(.drift(x: 70)) }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .contentShape(Rectangle())
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { area = $0 }
+        .overlay(alignment: .topLeading) {
+            if let dragged {
+                Image(nsImage: dragged.icon)
+                    .resizable()
+                    .frame(width: 56, height: 56)
+                    .shadow(color: .black.opacity(0.6), radius: 8, y: 4)
+                    .position(x: dragPoint.x - area.minX, y: dragPoint.y - area.minY)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+        // Before the buttons, so letting go does not open the app
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 8, coordinateSpace: .global)
+                .onChanged { drag(from: $0.startLocation, to: $0.location) }
+                .onEnded { _ in drop() })
         .onAppear(perform: reload)
         .onChange(of: running.apps.map(\.process.processIdentifier)) { reload() }
         .onDisappear { hover?.cancel() }
+    }
+
+    // MARK: - Dragging an app out of a folder
+
+    private func cell(at point: CGPoint) -> Int? {
+        guard !folders.isEmpty, area.contains(point) else { return nil }
+        return FolderGrid.index(at: CGPoint(x: point.x - grid.minX, y: point.y - grid.minY), in: grid.width)
+    }
+
+    private func drag(from start: CGPoint, to point: CGPoint) {
+        if dragged == nil {
+            // The first cell is the way back
+            guard let index = cell(at: start), tiles.indices.contains(index - 1),
+                  tiles[index - 1].id.pathExtension == "app" else { return }
+            dragged = tiles[index - 1]
+        }
+        withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) { dragPoint = point }
+        guard (cell(at: point) == 0) != isOverBack else { return }
+        isOverBack.toggle()
+        hover?.cancel()
+        guard isOverBack else { return }
+        hover = Task {
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { show([]) }
+        }
+    }
+
+    /// Which icon of the bar the dragged app would come before. Only among those kept in the Dock, and after Finder.
+    private var dropIndex: Int? {
+        guard dragged != nil, folders.isEmpty, area.contains(dragPoint),
+              let end = tiles.firstIndex(where: \.startsGroup) else { return nil }
+        let (slot, start) = barLayout(in: area.width)
+        return min(max(1, Int(((dragPoint.x - area.minX - start) / slot).rounded())), end)
+    }
+
+    private func drop() {
+        hover?.cancel()
+        withAnimation(Motion.glide) {
+            if let dragged, let index = dropIndex {
+                // Past the last one kept there is none to come before
+                DockApp(url: dragged.id, bundleID: Bundle(url: dragged.id)?.bundleIdentifier)
+                    .pin(before: tiles[index].startsGroup ? nil : tiles[index].id)
+                reload()
+            }
+            dragged = nil
+            isOverBack = false
+        }
     }
 
     // MARK: - The windows of an app
@@ -276,25 +382,33 @@ struct DockView: View {
     }
 
     private var folder: some View {
-        ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: FolderGrid.cell.width), spacing: 0)], spacing: 0) {
-                cell("กลับ", action: { show(folders.dropLast()) }) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 10))
-                }
-                ForEach(tiles) { tile in
-                    cell(tile.name, isRunning: tile.isRunning, action: tile.open) {
-                        Image(nsImage: tile.icon).resizable().scaledToFit()
+        ScrollViewReader { scroll in
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: FolderGrid.cell.width), spacing: 0)], spacing: 0) {
+                    cell("กลับ", action: { show(folders.dropLast()) }) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(.white.opacity(isOverBack ? 0.5 : 0.14), in: RoundedRectangle(cornerRadius: 10))
+                            // Fills up over the second it takes to go back
+                            .animation(isOverBack ? .linear(duration: 1) : Motion.pop, value: isOverBack)
                     }
-                    .contextMenu { menu(tile) }
+                    .id("back")
+                    ForEach(tiles) { tile in
+                        cell(tile.name, isRunning: tile.isRunning, action: tile.open) {
+                            Image(nsImage: tile.icon).resizable().scaledToFit()
+                        }
+                        .contextMenu { menu(tile) }
+                    }
                 }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { grid = $0 }
             }
+            .scrollIndicators(.never)
+            .scrollBounceBehavior(.basedOnSize)
+            // The way back may be scrolled out of reach
+            .onChange(of: dragged?.id) { if dragged != nil { withAnimation(Motion.glide) { scroll.scrollTo("back") } } }
         }
-        .scrollIndicators(.never)
-        .scrollBounceBehavior(.basedOnSize)
     }
 
     private func cell(
@@ -321,18 +435,23 @@ struct DockView: View {
         .accessibilityValue(isRunning ? "เปิดอยู่" : "")
     }
 
+    /// Like the Dock, the icons shrink when there are many.
+    private func barLayout(in width: Double) -> (slot: Double, start: Double) {
+        let slot = min(DockWave.slot, (width - 2 * DockWave.push) / Double(max(tiles.count, 1)))
+        return (slot, (width - slot * Double(tiles.count)) / 2)
+    }
+
     private var bar: some View {
         GeometryReader { geometry in
-            // Like the Dock, the icons shrink when there are many
-            let slot = min(DockWave.slot, (geometry.size.width - 2 * DockWave.push) / Double(max(tiles.count, 1)))
-            let start = (geometry.size.width - slot * Double(tiles.count)) / 2
+            let (slot, start) = barLayout(in: geometry.size.width)
+            let gap = dropIndex
             HStack(spacing: 0) {
                 ForEach(Array(tiles.enumerated()), id: \.element.id) { index, tile in
                     let distance = pointer.map { start + (Double(index) + 0.5) * slot - $0 }
                     let wave = reduceMotion ? nil : distance
                     let scale = wave.map(DockWave.scale) ?? 1
                     button(tile, slot: slot, scale: scale, isPointedAt: distance.map { abs($0) <= slot / 2 } ?? false)
-                        .offset(x: wave.map(DockWave.shift) ?? 0)
+                        .offset(x: gap.map { (index < $0 ? -0.5 : 0.5) * slot } ?? wave.map(DockWave.shift) ?? 0)
                         .arrives(index)
                 }
             }
@@ -341,6 +460,7 @@ struct DockView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
             .onContinuousHover { phase in
+                guard dragged == nil else { return }
                 withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
                     if case .active(let location) = phase { pointer = location.x } else { pointer = nil }
                 }
