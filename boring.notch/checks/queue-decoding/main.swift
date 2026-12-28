@@ -86,5 +86,14 @@ precondition(YouTubeMusicFailure.waiting.keepsTrying(onPC: true) && YouTubeMusic
 precondition(!YouTubeMusicFailure.notAllowed.keepsTrying(onPC: true), "a refusal is not followed by another question")
 precondition(!YouTubeMusicFailure.unreachable.keepsTrying(onPC: false))
 
+func video(_ title: String, by channel: String, cover: String) -> String {
+    #"{"videoRenderer":{"title":{"runs":[{"text":"\#(title)"}]},"ownerText":{"runs":[{"text":"\#(channel)"}]},"thumbnail":{"thumbnails":[{"url":"\#(cover)","width":360}]}}}"#
+}
+let videos = try YouTubeMusicPage(Data(#"{"a":[\#(video("Clip", by: "Copycat", cover: "https://x/1")),\#(video("Clip ", by: "Maker", cover: "https://x/2"))]}"#.utf8))
+precondition(videos.videoCover(title: "Clip", channel: "Maker")?.absoluteString == "https://x/2", "the same name on another channel is another video")
+precondition(videos.videoCover(title: "Clip 2", channel: "Maker") == nil)
+let shorts = try YouTubeMusicPage(Data(#"{"a":[{"shortsLockupViewModel":{"overlayMetadata":{"primaryText":{"content":"Short"}},"onTap":{"reelWatchEndpoint":{"videoId":"s1"}},"thumbnailViewModel":{"thumbnailViewModel":{"image":{"sources":[{"url":"https://x/3"}]}}}}},{"shortsLockupViewModel":{}}]}"#.utf8))
+precondition(shorts.shorts(title: "Short").map(\.id) == ["s1"] && shorts.shorts(title: "Other").isEmpty)
+
 precondition(WebSocketURLBuilder.buildURL(from: pc.baseURL, token: "a.b-c")?.absoluteString == "ws://MicIn.local:26538/api/v1/ws?token=a.b-c")
 print("ok")

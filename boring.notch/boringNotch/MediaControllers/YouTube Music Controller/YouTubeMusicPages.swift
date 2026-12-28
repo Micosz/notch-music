@@ -94,6 +94,25 @@ struct YouTubeMusicPage {
         }
     }
 
+    /// The picture of a video in YouTube's own search results. Another video with a similar name does not count.
+    func videoCover(title: String, channel: String) -> URL? {
+        all("videoRenderer").first { video in
+            video["title"].text.trimmingCharacters(in: .whitespaces) == title.trimmingCharacters(in: .whitespaces)
+                && video["ownerText"].text.trimmingCharacters(in: .whitespaces) == channel.trimmingCharacters(in: .whitespaces)
+        }?["thumbnail"].artworkURL
+    }
+
+    /// The Shorts with this name. The results do not say whose they are.
+    func shorts(title: String) -> [(id: String, cover: URL)] {
+        all("shortsLockupViewModel").compactMap { short in
+            guard short["overlayMetadata"]["primaryText"]["content"].string?.trimmingCharacters(in: .whitespaces) == title.trimmingCharacters(in: .whitespaces),
+                  let id = short.first("reelWatchEndpoint")["videoId"].string,
+                  let cover = short["thumbnailViewModel"].first("sources").array.first?["url"].string.flatMap(URL.init(string:))
+            else { return nil }
+            return (id, cover)
+        }
+    }
+
     /// The artist shown as the top result, if the search matched one.
     var topArtist: YouTubeMusicArtist? {
         let card = first("musicCardShelfRenderer")

@@ -64,6 +64,9 @@ class MusicManager: ObservableObject {
     @Published var isFavoriteTrack: Bool = false
 
     private var artworkData: Data? = nil
+    private var videoCoverTask: Task<Void, Never>?
+    /// The cover came from YouTube, so the browser's own, which may still follow, is not needed.
+    private var hasVideoCover = false
 
     // Store last values at the time artwork was changed
     private var lastArtworkTitle: String = "I'm Handsome"
@@ -268,7 +271,10 @@ class MusicManager: ObservableObject {
 
         // Handle artwork and visual transitions for changed content
         if hasContentChange {
-            if artworkChanged, let artwork = state.artwork {
+            if titleChanged || artistChanged || bundleChanged { findVideoCover(for: state) }
+            if hasVideoCover {
+                // Already the right one
+            } else if artworkChanged, let artwork = state.artwork {
                 self.updateArtwork(artwork)
             } else if state.artwork == nil {
                 // Try to use app icon if no artwork but track changed
@@ -352,6 +358,19 @@ class MusicManager: ObservableObject {
             loadTimedText()
         } else if durationChanged {
             pickLyrics()
+        }
+    }
+
+    /// Looks a browser's video up on YouTube. Until it is found, or if it is not there, the picture stays what the browser gave.
+    @MainActor private func findVideoCover(for state: PlaybackState) {
+        videoCoverTask?.cancel()
+        hasVideoCover = false
+        guard WindowDrop.browsers.contains(state.bundleIdentifier), !state.title.isEmpty, !state.artist.isEmpty else { return }
+        videoCoverTask = Task { [weak self] in
+            guard let cover = try? await ImageService.shared.fetchVideoCover(title: state.title, channel: state.artist),
+                  let self, !Task.isCancelled, NSImage(data: cover) != nil else { return }
+            self.hasVideoCover = true
+            self.updateArtwork(cover)
         }
     }
 
