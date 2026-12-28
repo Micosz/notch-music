@@ -43,6 +43,26 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         reply()
     }
 
+    // MARK: - Claude and Codex
+
+    /// Runs the tool inside CodexBar. Here because the notch's own sandbox would keep it from the accounts.
+    @objc func readUsage(of service: String, with reply: @escaping (Data?) -> Void) {
+        guard ["claude", "codex"].contains(service),
+              let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.steipete.codexbar")
+        else { return reply(nil) }
+        DispatchQueue.global(qos: .utility).async {
+            let process = Process(), output = Pipe()
+            process.executableURL = app.appendingPathComponent("Contents/Helpers/CodexBarCLI")
+            process.arguments = ["usage", "--provider", service, "--format", "json", "--json-only"]
+            process.standardInput = FileHandle.nullDevice
+            process.standardOutput = output
+            process.standardError = FileHandle.nullDevice
+            guard (try? process.run()) != nil else { return reply(nil) }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 90) { if process.isRunning { process.terminate() } }
+            reply(output.fileHandleForReading.readDataToEndOfFile())
+        }
+    }
+
     // MARK: - Screen Brightness (moved from client app into helper)
 
     @objc func isScreenBrightnessAvailable(with reply: @escaping (Bool) -> Void) {
