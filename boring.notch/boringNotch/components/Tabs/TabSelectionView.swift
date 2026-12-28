@@ -16,10 +16,10 @@ struct TabModel: Identifiable {
 
 let tabs = [
     TabModel(label: "Home", icon: "house.fill", view: .home),
-    TabModel(label: "Shelf", icon: "tray.fill", view: .shelf),
-    TabModel(label: "Brightness", icon: "sun.max.fill", view: .brightness),
     TabModel(label: "Apps", icon: "square.grid.2x2.fill", view: .dock),
-    TabModel(label: "AI usage", icon: "gauge.with.dots.needle.50percent", view: .usage)
+    TabModel(label: "AI usage", icon: "gauge.with.dots.needle.50percent", view: .usage),
+    TabModel(label: "Brightness", icon: "sun.max.fill", view: .brightness),
+    TabModel(label: "Shelf", icon: "tray.fill", view: .shelf)
 ]
 
 var shownTabs: [TabModel] { tabs.filter(\.view.isShown) }
