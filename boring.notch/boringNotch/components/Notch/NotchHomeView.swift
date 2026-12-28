@@ -14,13 +14,18 @@ import SwiftUI
 
 struct MusicPlayerView: View {
     @EnvironmentObject var vm: BoringViewModel
+    @ObservedObject private var musicManager = MusicManager.shared
     let coverFlight: CoverFlight
 
     var body: some View {
         HStack {
-            AlbumArtView(vm: vm, coverFlight: coverFlight).padding(.all, 5)
+            // A video's cover is wider than an album's, but leaves room for the buttons
+            AlbumArtView(vm: vm, coverFlight: coverFlight)
+                .frame(maxWidth: musicManager.albumArt.coverShape > 1 ? 176 : nil)
+                .padding(.all, 5)
             MusicControlsView().drawingGroup().compositingGroup().arrives(2)
         }
+        .animation(Motion.glide, value: musicManager.albumArt.coverShape)
     }
 }
 
@@ -63,7 +68,7 @@ struct AlbumArtView: View {
                         ? MusicPlayerImageSizes.cornerRadiusInset.opened
                         : MusicPlayerImageSizes.cornerRadiusInset.closed)
             )
-            .aspectRatio(1, contentMode: .fit)
+            .aspectRatio(musicManager.albumArt.coverShape, contentMode: .fit)
             .scaleEffect(x: 1.3, y: 1.4)
             .rotationEffect(.degrees(92))
             .blur(radius: 40)
@@ -93,7 +98,7 @@ struct AlbumArtView: View {
 
     private var albumArtDarkOverlay: some View {
         Rectangle()
-            .aspectRatio(1, contentMode: .fit)
+            .aspectRatio(musicManager.albumArt.coverShape, contentMode: .fit)
             .foregroundColor(Color.black)
             .opacity(musicManager.isPlaying ? 0 : 0.8)
             .blur(radius: 50)
@@ -101,10 +106,9 @@ struct AlbumArtView: View {
                 
 
     private var albumArtImage: some View {
-        Image(nsImage: musicManager.albumArt)
-            .resizable()
-            .aspectRatio(1, contentMode: .fit)
-            .clipped()
+        Color.clear
+            .aspectRatio(musicManager.albumArt.coverShape, contentMode: .fit)
+            .overlay { Image(nsImage: musicManager.albumArt).resizable().aspectRatio(contentMode: .fill) }
             .clipShape(
                 RoundedRectangle(
                     cornerRadius: Defaults[.cornerRadiusScaling]
