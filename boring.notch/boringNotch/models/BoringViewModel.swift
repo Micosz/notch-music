@@ -183,6 +183,7 @@ class BoringViewModel: NSObject, ObservableObject {
             let known = DisplayBrightness.shared.displays.count
             return BrightnessNotchSize.fitting(known > 0 ? known : NSScreen.screens.count, below: effectiveClosedNotchHeight)
         }
+        if coordinator.currentView == .usage { return UsageNotchSize.fitting(below: effectiveClosedNotchHeight) }
         let music = MusicManager.shared
         let showsClock = coordinator.currentView == .home && !music.isPlaying && music.isPlayerIdle
         return showsClock ? clockNotchSize : openNotchSize

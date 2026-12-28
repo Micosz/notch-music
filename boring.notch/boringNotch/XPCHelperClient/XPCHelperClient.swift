@@ -101,7 +101,7 @@ final class XPCHelperClient: NSObject {
         }
     }
 
-    // MARK: - Claude and Codex
+    // MARK: - AI usage
 
     nonisolated func usage(of service: String) async -> Data? {
         let remote = await MainActor.run {

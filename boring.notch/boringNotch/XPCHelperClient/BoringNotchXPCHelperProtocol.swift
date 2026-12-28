@@ -20,7 +20,7 @@ import Foundation
     func readWindows(of process: Int32, isBrowser: Bool, with reply: @escaping (Data?) -> Void)
     /// Counted as in the last reply for this app. A negative tab leaves the window on the tab it has.
     func showWindow(_ window: Int, tab: Int, of process: Int32, with reply: @escaping () -> Void)
-    /// What CodexBar tells about "claude" or "codex", as JSON. Nil without CodexBar.
+    /// What CodexBar tells about "claude", "codex" or "antigravity", as JSON. Nil without CodexBar.
     func readUsage(of service: String, with reply: @escaping (Data?) -> Void)
 }
 

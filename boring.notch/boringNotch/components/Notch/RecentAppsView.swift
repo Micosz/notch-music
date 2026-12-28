@@ -52,42 +52,43 @@ final class RecentApps: ObservableObject {
     }
 }
 
-struct ClearRecentAppsButton: View {
-    @State private var isHovering = false
-
-    var body: some View {
-        Button { withAnimation(Motion.glide) { RecentApps.shared.clear() } } label: {
-            Image(systemName: "xmark")
-                .font(.system(size: 8, weight: .bold))
-                .foregroundStyle(.white.opacity(isHovering ? 1 : 0.6))
-                .frame(width: 18, height: 18)
-                .background(Circle().fill(.white.opacity(isHovering ? 0.2 : 0.1)))
-                .contentShape(Circle())
-        }
-        .buttonStyle(PressStyle())
-        .onHover { hovering in withAnimation(Motion.pop) { isHovering = hovering } }
-        .help("ล้างแอปล่าสุด")
-        .accessibilityLabel("ล้างแอปล่าสุด")
-    }
-}
-
-struct RecentAppsGrid: View {
+struct RecentAppsView: View {
     private static let icon = 34.0, gap = 8.0, columns = 3
-    /// Room for two rows, also with fewer apps.
-    static let size = CGSize(width: Double(columns) * (icon + gap) - gap, height: 2 * icon + gap)
 
     @ObservedObject private var recent = RecentApps.shared
+    @State private var isHoveringClear = false
 
     var body: some View {
-        LazyVGrid(
-            columns: Array(repeating: GridItem(.fixed(Self.icon), spacing: Self.gap), count: Self.columns),
-            alignment: .leading, spacing: Self.gap
-        ) {
-            ForEach(Array(recent.apps.enumerated()), id: \.element.id) { index, app in
-                RecentAppIcon(app: app, size: Self.icon).arrives(index)
+        if !recent.apps.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Button { withAnimation(Motion.glide) { recent.clear() } } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(.white.opacity(isHoveringClear ? 1 : 0.6))
+                        .frame(width: 18, height: 18)
+                        .background(Circle().fill(.white.opacity(isHoveringClear ? 0.2 : 0.1)))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(PressStyle())
+                .onHover { hovering in withAnimation(Motion.pop) { isHoveringClear = hovering } }
+                .help("ล้างแอปล่าสุด")
+                .accessibilityLabel("ล้างแอปล่าสุด")
+                LazyVGrid(
+                    columns: Array(repeating: GridItem(.fixed(Self.icon), spacing: Self.gap), count: Self.columns),
+                    alignment: .leading, spacing: Self.gap
+                ) {
+                    ForEach(Array(recent.apps.enumerated()), id: \.element.id) { index, app in
+                        RecentAppIcon(app: app, size: Self.icon).arrives(index)
+                    }
+                }
+                // Two rows high also with fewer apps, so the button stays where it is
+                .frame(height: 2 * Self.icon + Self.gap, alignment: .top)
+                .animation(Motion.glide, value: recent.apps.map(\.id))
             }
+            .frame(width: Double(Self.columns) * (Self.icon + Self.gap) - Self.gap)
+            .frame(maxHeight: .infinity)
+            .transition(.opacity)
         }
-        .animation(Motion.glide, value: recent.apps.map(\.id))
     }
 }
 
