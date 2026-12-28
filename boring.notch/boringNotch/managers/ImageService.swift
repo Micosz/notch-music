@@ -46,4 +46,25 @@ public final class ImageService: ImageServiceProtocol {
         let (data, _) = try await session.data(from: url)
         return data
     }
+
+    /// The picture of a YouTube video. Browsers tell macOS its title and channel, but often not its picture or address.
+    func fetchVideoCover(title: String, channel: String) async throws -> Data? {
+        var request = URLRequest(url: URL(string: "https://www.youtube.com/youtubei/v1/search?prettyPrint=false")!)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        // In the user's language, as YouTube translates some titles. It refuses some regions, such as en-TH
+        let language = Locale(identifier: Locale.preferredLanguages.first ?? "en").language.languageCode?.identifier ?? "en"
+        let client = ["clientName": "WEB", "clientVersion": "2.20250101.00.00", "hl": language]
+        request.httpBody = try JSONSerialization.data(
+            withJSONObject: ["context": ["client": client], "query": "\(title) \(channel)"])
+        let page = try YouTubeMusicPage(await session.data(for: request).0)
+        if let url = page.videoCover(title: title, channel: channel) { return try await fetchImageData(from: url) }
+        for short in page.shorts(title: title).prefix(3) {
+            let about = URL(string: "https://www.youtube.com/oembed?format=json&url=https://www.youtube.com/shorts/\(short.id)")
+            guard let about, let owner = try? YouTubeMusicPage(await fetchImageData(from: about))["author_name"].string,
+                  owner.trimmingCharacters(in: .whitespaces) == channel.trimmingCharacters(in: .whitespaces) else { continue }
+            return try await fetchImageData(from: short.cover)
+        }
+        return nil
+    }
 }
