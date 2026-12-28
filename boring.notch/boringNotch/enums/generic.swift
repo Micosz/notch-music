@@ -29,6 +29,7 @@ public enum NotchViews {
     case shelf
     case brightness
     case dock
+    case usage
 
     /// Whether the settings leave this page in the notch.
     var isShown: Bool {
@@ -37,6 +38,7 @@ public enum NotchViews {
         case .shelf: Defaults[.boringShelf]
         case .brightness: Defaults[.showBrightnessPage]
         case .dock: Defaults[.showAppsPage]
+        case .usage: Defaults[.showUsagePage]
         }
     }
 }

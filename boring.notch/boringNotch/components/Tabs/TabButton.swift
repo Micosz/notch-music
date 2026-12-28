@@ -22,7 +22,8 @@ struct TabButton: View {
             Image(systemName: icon)
                 .symbolEffect(.bounce, value: selected)
                 .scaleEffect(isHovering && !selected ? 1.18 : 1)
-                .padding(.horizontal, 15)
+                // Five of them have to end before the camera
+                .padding(.horizontal, shownTabs.count > 4 ? 9 : 15)
                 // As tall as the header, so the pointer need not land on the icon itself
                 .frame(maxHeight: .infinity)
                 .padding(openSides, Self.reach)

@@ -325,6 +325,9 @@ struct Features: View {
                 Defaults.Toggle(key: .showAppsPage) {
                     Text("Apps")
                 }
+                Defaults.Toggle(key: .showUsagePage) {
+                    Text("AI usage, read by CodexBar")
+                }
             } header: {
                 Text("Pages")
             } footer: {
@@ -336,9 +339,6 @@ struct Features: View {
             Section {
                 Defaults.Toggle(key: .showRecentApps) {
                     Text("Recent apps")
-                }
-                Defaults.Toggle(key: .showAIUsage) {
-                    Text("Claude and Codex usage, read by CodexBar")
                 }
                 Defaults.Toggle(key: .showQueue) {
                     Text("YouTube Music queue and playlists")

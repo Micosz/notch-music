@@ -60,6 +60,17 @@ enum BrightnessNotchSize {
         return CGSize(width: openNotchSize.width, height: min(height, QueueNotchSize.list.height))
     }
 }
+/// The page with what is left of each AI service.
+enum UsageNotchSize {
+    static let top: CGFloat = 6
+    static let cardHeight: CGFloat = 146
+
+    static func fitting(below headerHeight: CGFloat) -> CGSize {
+        // As on the brightness page
+        let height = max(24, headerHeight) + 8 + top + cardHeight + 6 + petStripHeight + 12
+        return CGSize(width: openNotchSize.width, height: height)
+    }
+}
 /// Fits the largest notch, which is the apps page with the tabs of a window below it. The part around the notch is clear and lets clicks through.
 let windowSize: CGSize = .init(width: DockNotchSize.widest, height: DockNotchSize.barHeight + WindowDrop.tallest + shadowPadding)
 let cornerRadiusInsets: (opened: (top: CGFloat, bottom: CGFloat), closed: (top: CGFloat, bottom: CGFloat)) = (opened: (top: 19, bottom: 24), closed: (top: 6, bottom: 14))

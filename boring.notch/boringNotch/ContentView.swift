@@ -289,7 +289,7 @@ struct ContentView: View {
         .translatesTimedText(isOpen: vm.notchState == .open)
         .onChange(of: coordinator.currentView) { oldView, newView in
             // Home and the shelf tell their size themselves
-            if [oldView, newView].contains(where: { $0 == .dock || $0 == .brightness }) {
+            if [oldView, newView].contains(where: { [.dock, .brightness, .usage].contains($0) }) {
                 withAnimation(Motion.glide) { vm.resizeToPage() }
             }
         }
@@ -408,6 +408,9 @@ struct ContentView: View {
                             .transition(.drift(x: 70))
                     case .brightness:
                         BrightnessView()
+                            .transition(.drift(x: 70))
+                    case .usage:
+                        UsageView()
                             .transition(.drift(x: 70))
                     case .dock:
                         DockView(

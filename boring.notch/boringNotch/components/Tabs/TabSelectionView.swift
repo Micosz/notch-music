@@ -18,7 +18,8 @@ let tabs = [
     TabModel(label: "Home", icon: "house.fill", view: .home),
     TabModel(label: "Shelf", icon: "tray.fill", view: .shelf),
     TabModel(label: "Brightness", icon: "sun.max.fill", view: .brightness),
-    TabModel(label: "Apps", icon: "square.grid.2x2.fill", view: .dock)
+    TabModel(label: "Apps", icon: "square.grid.2x2.fill", view: .dock),
+    TabModel(label: "AI usage", icon: "gauge.with.dots.needle.50percent", view: .usage)
 ]
 
 var shownTabs: [TabModel] { tabs.filter(\.view.isShown) }

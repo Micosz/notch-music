@@ -77,8 +77,8 @@ extension Defaults.Keys {
     // MARK: Features
     static let showBrightnessPage = Key<Bool>("showBrightnessPage", default: true)
     static let showAppsPage = Key<Bool>("showAppsPage", default: true)
+    static let showUsagePage = Key<Bool>("showUsagePage", default: true)
     static let showRecentApps = Key<Bool>("showRecentApps", default: true)
-    static let showAIUsage = Key<Bool>("showAIUsage", default: true)
     static let showQueue = Key<Bool>("showQueue", default: true)
     static let showAppWindows = Key<Bool>("showAppWindows", default: true)
     static let showPets = Key<Bool>("showPets", default: true)

@@ -43,11 +43,11 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         reply()
     }
 
-    // MARK: - Claude and Codex
+    // MARK: - AI usage
 
     /// Runs the tool inside CodexBar. Here because the notch's own sandbox would keep it from the accounts.
     @objc func readUsage(of service: String, with reply: @escaping (Data?) -> Void) {
-        guard ["claude", "codex"].contains(service),
+        guard ["claude", "codex", "antigravity"].contains(service),
               let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.steipete.codexbar")
         else { return reply(nil) }
         DispatchQueue.global(qos: .utility).async {
