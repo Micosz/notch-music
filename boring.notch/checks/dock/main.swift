@@ -37,6 +37,14 @@ precondition(RecentApps.adding("a", to: ["b", "a"]) == ["a", "b"], "an app used 
 precondition(OpenTab.clean("Inbox - Gmail - Memory usage - 16.7 MB") == "Inbox - Gmail", "a tab's name comes without its memory")
 precondition(OpenTab.clean("เพลง - การใช้งานหน่วยความจำ - 1,024 MB") == "เพลง" && OpenTab.clean("Docs - Report") == "Docs - Report")
 
+func isOnYouTube(_ title: String, tabs: String..., window: String = "Zen") -> Bool {
+    WindowDrop.showsYouTube(title, in: [OpenWindow(title: window, tabs: tabs.map { OpenTab(name: $0, isCurrent: false) })])
+}
+precondition(isOnYouTube("A  Clip", tabs: "Mail", "(3) A Clip - YouTube") && isOnYouTube("A Clip", tabs: "A Clip - YouTube - Audio playing"))
+precondition(isOnYouTube("A Clip", window: "A Clip - YouTube — Zen Browser"), "with the tabs hidden, the window tells")
+precondition(!isOnYouTube("A Film", tabs: "A Film", "A Clip - YouTube", "YouTube"), "a video on another site is not looked up")
+precondition(!isOnYouTube("Film", tabs: "A Film - YouTube") && !isOnYouTube("A", tabs: "A Film - YouTube"), "part of a name is not enough")
+
 let tabs = (0..<9).map { OpenTab(name: "\($0)", isCurrent: $0 == 4) }
 var drop = WindowDrop(app: folders[0].url, process: .current, windows: [OpenWindow(title: "A", tabs: tabs), OpenWindow(title: "B", tabs: [])], middle: 0)
 precondition(drop.hasChoice && drop.open == nil, "of two windows, neither is open yet")
