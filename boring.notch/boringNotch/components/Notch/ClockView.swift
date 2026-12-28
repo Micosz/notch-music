@@ -36,13 +36,18 @@ struct ClockText: View {
 
 /// The day above the time, so it takes no extra width beside the camera.
 struct DayAndTime: View {
+    var showsDay = true
+
     var body: some View {
         VStack(spacing: -2) {
             ClockText(style: .day)
                 .font(.system(size: 9, weight: .semibold, design: .rounded))
                 .foregroundStyle(.gray)
+                .frame(height: showsDay ? nil : 0)
+                .opacity(showsDay ? 1 : 0)
+                .accessibilityHidden(!showsDay)
             ClockText(style: .time)
-                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .font(.system(size: showsDay ? 12 : 13, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white)
         }
     }

@@ -12,7 +12,6 @@ struct BoringHeader: View {
     @EnvironmentObject var vm: BoringViewModel
     @ObservedObject var batteryModel = BatteryStatusViewModel.shared
     @ObservedObject var coordinator = BoringViewCoordinator.shared
-    @ObservedObject var musicManager = MusicManager.shared
     @AppStorage(YouTubeMusicDevice.addressKey) private var pcAddress: String?
     @State private var isHoveringSettings = false
     var body: some View {
@@ -41,12 +40,8 @@ struct BoringHeader: View {
 
             HStack(spacing: 4) {
                 if vm.notchState == .open {
-                    // Without music, Home already shows a large clock, but the queue covers it
-                    if !musicManager.isPlayerIdle || coordinator.currentView != .home || vm.isShowingQueue {
-                        DayAndTime()
-                            .padding(.trailing, 4)
-                            .arrives(1)
-                    }
+                    // The clock stays here from the closed notch, see ContentView
+                    Color.clear.frame(width: vm.closedSideWidth, height: 1)
                     if pcAddress != nil {
                         PlaybackDeviceButton().arrives(2)
                     }
