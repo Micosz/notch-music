@@ -43,8 +43,7 @@ struct BoringHeader: View {
                 if vm.notchState == .open {
                     // Without music, Home already shows a large clock, but the queue covers it
                     if !musicManager.isPlayerIdle || coordinator.currentView != .home || vm.isShowingQueue {
-                        ClockText(style: .time)
-                            .foregroundStyle(.white)
+                        DayAndTime()
                             .padding(.trailing, 4)
                             .arrives(1)
                     }

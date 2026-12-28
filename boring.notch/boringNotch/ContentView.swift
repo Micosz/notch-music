@@ -504,9 +504,7 @@ struct ContentView: View {
                 // Or the artist's name slides over the time as the notch narrows again
                 .clipped()
 
-            ClockText(style: .time)
-                .font(.system(size: 13, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white)
+            DayAndTime()
                 .frame(width: closedSideWidth)
         }
         .frame(
