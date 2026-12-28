@@ -7,26 +7,26 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../TimedText.cs" />
-    <Compile Include="../Subtitles.cs" />
-    <Compile Include="../NowPlaying.cs" />
-    <Compile Include="../CoverArt.cs" />
-    <Compile Include="../Song.cs" />
-    <Compile Include="../Saved.cs" />
-    <Compile Include="../Pages.cs" />
-    <Compile Include="../QueueClient.cs" />
-    <Compile Include="../ClientId.cs" />
-    <Compile Include="../AppList.cs" />
-    <Compile Include="../AppFolders.cs" />
-    <Compile Include="../Shell.cs" />
-    <Compile Include="../Native.cs" />
-    <Compile Include="../Mixer.cs" />
-    <Compile Include="../DockBar.cs" />
-    <Compile Include="../Swoop.cs" />
-    <Compile Include="../Tabs.cs" />
-    <Compile Include="../CoverFrame.cs" />
-    <Compile Include="../Motion.cs" />
-    <Compile Include="../PetScene.cs" />
-    <Compile Include="../RecentApps.cs" />
+    <Compile Include="../Music/TimedText.cs" />
+    <Compile Include="../Music/Subtitles.cs" />
+    <Compile Include="../Music/NowPlaying.cs" />
+    <Compile Include="../Music/CoverArt.cs" />
+    <Compile Include="../Music/Song.cs" />
+    <Compile Include="../System/Saved.cs" />
+    <Compile Include="../Music/Pages.cs" />
+    <Compile Include="../Music/QueueClient.cs" />
+    <Compile Include="../Music/ClientId.cs" />
+    <Compile Include="../Apps/AppList.cs" />
+    <Compile Include="../Apps/AppFolders.cs" />
+    <Compile Include="../System/Shell.cs" />
+    <Compile Include="../System/Native.cs" />
+    <Compile Include="../System/Mixer.cs" />
+    <Compile Include="../Apps/DockBar.cs" />
+    <Compile Include="../Apps/Swoop.cs" />
+    <Compile Include="../Apps/Tabs.cs" />
+    <Compile Include="../Music/CoverFrame.cs" />
+    <Compile Include="../Controls/Motion.cs" />
+    <Compile Include="../Pets/PetScene.cs" />
+    <Compile Include="../Apps/RecentApps.cs" />
   </ItemGroup>
 </Project>

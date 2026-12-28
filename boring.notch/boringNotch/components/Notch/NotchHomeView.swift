@@ -231,7 +231,8 @@ struct MusicControlsView: View {
     }
 
     private var musicSlider: some View {
-        TimelineView(.animation(minimumInterval: musicManager.playbackRate > 0 ? 0.25 : nil)) { timeline in
+        // While paused it only has to notice a jump. Without an interval it would draw every frame
+        TimelineView(.animation(minimumInterval: musicManager.isPlaying ? 0.25 : 1)) { timeline in
             MusicSliderView(
                 sliderValue: $sliderValue,
                 duration: $musicManager.songDuration,

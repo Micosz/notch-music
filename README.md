@@ -158,6 +158,19 @@ notch บนคอมใช้ได้เหมือนเดิม เคร�
 | [`pear-desktop`](pear-desktop) | YouTube Music | TypeScript |
 | [`windows`](windows) | notch บน Windows | C# |
 
+ใน `windows` แยกไฟล์ตามหน้าที่
+
+```text
+windows
+├── Notch      หน้าต่าง notch และหน้าต่าง ๆ ข้างใน
+├── Music      เพลงที่เล่นอยู่ คิว ปก ซับ และเนื้อเพลง
+├── Apps       หน้าแอป หน้าต่างและแท็บที่เปิดอยู่
+├── Pets       แมวกับหมา
+├── Controls   แอนิเมชันและชิ้นส่วนที่ใช้ร่วมกัน
+├── System     ส่วนที่คุยกับ Windows และไฟล์ที่จำค่าไว้
+└── checks     ตัวเช็ก
+```
+
 ฝั่ง Mac ต้องมี Xcode และ Node.js 22 ขึ้นไป คำสั่งสุดท้ายติดตั้งแอปที่เพิ่ง build แทนตัวเดิมในเครื่อง
 
 ```bash

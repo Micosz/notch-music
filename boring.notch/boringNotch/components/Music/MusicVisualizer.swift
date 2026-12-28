@@ -55,7 +55,7 @@ class AudioSpectrum: NSView {
     }
     
     private func startAnimating() {
-        guard animationTimer == nil else { return }
+        guard animationTimer == nil, window != nil else { return }
         animationTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { [weak self] _ in
             self?.updateBars()
         }
@@ -94,6 +94,12 @@ class AudioSpectrum: NSView {
         }
     }
     
+    /// Off the screen, the timer would go on for as long as the app runs.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil && isPlaying { startAnimating() } else { stopAnimating() }
+    }
+
     func setPlaying(_ playing: Bool) {
         isPlaying = playing
         if isPlaying {
