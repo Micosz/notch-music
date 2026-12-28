@@ -4,6 +4,9 @@
 <dict>
 	<key>XPCService</key>
 	<dict>
+		<!-- In the user's session, as Antigravity's tool finds its sign-in in the keychain only from there -->
+		<key>JoinExistingSession</key>
+		<true/>
 		<key>ServiceType</key>
 		<string>Application</string>
 	</dict>

@@ -27,8 +27,8 @@ final class AIUsageReader: ObservableObject {
                 for service in services {
                     let new = AIUsageWindow.read(data, for: service)
                     if !new.isEmpty || windows[service] == nil { windows[service] = new }
-                    // Asked again sooner
-                    if new.isEmpty { lastRead[source] = .now - Self.interval + 30 }
+                    // Asked again the next time the page checks
+                    if new.isEmpty { lastRead[source] = .now - Self.interval }
                 }
             }
         }
@@ -218,7 +218,9 @@ struct UsageLiquid: View, Animatable {
         let room = min(1, level * 8, (1 - level) * 8)
         let swing = reduceMotion ? 0 : 7 * exp(-1.4 * age) * room
         let ripple = reduceMotion ? 0 : (1.2 + 2 * exp(-age)) * room
-        let rest = bounds.height * (hangs ? level : 1 - level)
+        // The marks are narrow at their ends, so the last drops stand a little higher than they are
+        let height = level > 0 ? 0.1 + 0.9 * level : 0
+        let rest = bounds.height * (hangs ? height : 1 - height)
 
         func surface(_ x: Double, _ phase: Double) -> Double {
             let across = x / bounds.width

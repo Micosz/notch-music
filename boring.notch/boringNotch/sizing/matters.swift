@@ -63,7 +63,7 @@ enum BrightnessNotchSize {
 /// The page with what is left of each AI service.
 enum UsageNotchSize {
     static let top: CGFloat = 6
-    static let cardHeight: CGFloat = 146
+    static let cardHeight: CGFloat = 134
 
     static func fitting(below headerHeight: CGFloat) -> CGSize {
         // As on the brightness page
