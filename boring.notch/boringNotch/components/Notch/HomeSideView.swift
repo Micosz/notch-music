@@ -157,6 +157,6 @@ private struct AIUsageDetails: View {
             format: "\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits)",
             timeZone: .autoupdatingCurrent, calendar: .autoupdatingCurrent))
         if Calendar.autoupdatingCurrent.isDateInToday(date) { return time }
-        return "\(date.formatted(.dateTime.weekday(.abbreviated).day())) \(time)"
+        return "\(date.formatted(.dateTime.weekday(.abbreviated).day().locale(Locale(identifier: "th")))) \(time)"
     }
 }
