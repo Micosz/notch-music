@@ -9,7 +9,9 @@ let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 100, height: 40), s
 func processorTime() -> Double {
     var usage = rusage()
     getrusage(RUSAGE_SELF, &usage)
-    return [usage.ru_utime, usage.ru_stime].reduce(0) { $0 + Double($1.tv_sec) * 1000 + Double($1.tv_usec) / 1000 }
+    let seconds = Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec)
+    let microseconds = Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec)
+    return seconds * 1000 + microseconds / 1000
 }
 
 /// Whether a timer is due within the 0.3 seconds that the bars wait between two moves.
