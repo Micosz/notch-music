@@ -627,10 +627,14 @@ struct ContentView: View {
                 // The pointer leaves for an open menu, which belongs to the notch
                 repeat { try? await Task.sleep(for: .milliseconds(grace)) }
                 while RunLoop.main.currentMode == .eventTracking && !Task.isCancelled
-                // A brightness slider may still be held outside the notch
-                while coordinator.currentView == .brightness, NSEvent.pressedMouseButtons & 1 != 0, !Task.isCancelled {
+                // A brightness slider or a dragged app may still be held outside the notch
+                var wasHeld = false
+                while [.brightness, .dock].contains(coordinator.currentView), NSEvent.pressedMouseButtons & 1 != 0, !Task.isCancelled {
+                    wasHeld = true
                     try? await Task.sleep(for: .milliseconds(100))
                 }
+                // Let go back inside, where macOS tells of the pointer again only once it moves
+                if wasHeld, vm.isMouseHovering() { return }
                 // The queue shrank back to Home under the pointer: stay open until it moves off or clicks something else
                 while vm.isPointerLeftBehind, NSEvent.pressedMouseButtons == 0, !Task.isCancelled {
                     try? await Task.sleep(for: .milliseconds(50))
