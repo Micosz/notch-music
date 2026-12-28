@@ -33,6 +33,15 @@ final class CoverFlight {
     }
 }
 
+extension NSImage {
+    /// Width by height of the frame a cover gets, from an upright video's to a wide one's. Anything beyond is cut.
+    var coverShape: CGFloat {
+        guard size.width > 0, size.height > 0 else { return 1 }
+        let shape = size.width / size.height
+        return abs(shape - 1) < 0.06 ? 1 : min(max(shape, 9 / 16), 16 / 9)
+    }
+}
+
 /// The closed notch's cover, which grows into Home's place as the notch opens.
 struct FlyingCover: View {
     let flight: CoverFlight
@@ -47,6 +56,8 @@ struct FlyingCover: View {
     var body: some View {
         Image(nsImage: musicManager.albumArt)
             .resizable()
+            // Cut to the closed notch's square, and more of a video's cover shows as the frame gets wider
+            .aspectRatio(contentMode: .fill)
             .overlay {
                 // As dim as Home's cover while paused
                 Rectangle().fill(.black).scaleEffect(1 / 0.85).blur(radius: 50)
