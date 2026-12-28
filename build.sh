@@ -53,7 +53,12 @@ xattr -cr "$out"
 
 # Not an Apple signature, but without a complete one macOS calls a downloaded app damaged
 for app in "$out"/*.app; do
-  codesign --force --deep --sign - "$app"
+  identity=-
+  # With a certificate of its own, macOS keeps the notch's permission when a newer build takes its place
+  if [[ "$app" == */"Boring Notch.app" ]] && security find-identity -p codesigning | grep '"Notch Music Local"' > /dev/null; then
+    identity="Notch Music Local"
+  fi
+  codesign --force --deep --sign "$identity" "$app"
   codesign --verify --deep --strict "$app"
 done
 
