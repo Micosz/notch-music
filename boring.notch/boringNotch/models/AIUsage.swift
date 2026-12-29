@@ -14,6 +14,9 @@ enum AIService: String, CaseIterable, Identifiable {
     var name: String { rawValue.capitalized }
     /// What CodexBar is asked for. Antigravity's answer has the limit of its Gemini models as well.
     var source: String { self == .gemini ? "antigravity" : rawValue }
+    /// Claude's own app tells how much is used, the others how much is left.
+    var showsUsed: Bool { self == .claude }
+    func shown(left: Int) -> Int { showsUsed ? 100 - left : left }
 }
 
 /// A limit that starts again after a while, such as five hours or a week.
