@@ -6,7 +6,7 @@ namespace NotchMusic;
 internal static class Native
 {
     internal const int GwlExStyle = -20;
-    private const int WsExToolWindow = 0x80, WsExNoActivate = 0x08000000;
+    private const int WsExTransparent = 0x20, WsExToolWindow = 0x80, WsExNoActivate = 0x08000000;
 
     private const int DwmCloaked = 14;
     private const uint SwpNoSize = 1, SwpNoZOrder = 4, SwpNoActivate = 0x10;
@@ -36,6 +36,19 @@ internal static class Native
     /// Keeps the notch out of Alt+Tab, and the keyboard in the app the user is typing in.
     public static void StayInBackground(nint window) =>
         SetWindowLongW(window, GwlExStyle, GetWindowLongW(window, GwlExStyle) | WsExToolWindow | WsExNoActivate);
+
+    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
+
+    /// Also while another app has the keyboard.
+    public static bool IsControlDown => GetAsyncKeyState(0x11) < 0;
+
+    /// Lets the pointer through to what is below the window, or not.
+    public static void LetPointerThrough(nint window, bool lets)
+    {
+        var style = GetWindowLongW(window, GwlExStyle);
+        var wanted = lets ? style | WsExTransparent : style & ~WsExTransparent;
+        if (wanted != style) SetWindowLongW(window, GwlExStyle, wanted);
+    }
 
     private static nint _typedBefore;
 
@@ -180,10 +193,26 @@ internal static class Native
             // Not the desktop, nor what other programs lay over the screen
             if ((GetWindowLongW(window, GwlExStyle) & (WsExToolWindow | WsExNoActivate)) != 0) return true;
             if (DwmGetWindowAttribute(window, DwmCloaked, out var cloaked, 4) == 0 && cloaked != 0) return true;
-            isFilled = IsZoomed(window) || (GetWindowRect(window, out var w) && w.Left <= m.Left && w.Top <= m.Top && w.Right >= m.Right && w.Bottom >= m.Bottom);
+            isFilled = IsZoomed(window) || Covers(window, m);
             return !isFilled;
         }, 0);
         return isFilled;
+    }
+
+    private static bool Covers(nint window, Rect m) =>
+        GetWindowRect(window, out var w) && w.Left <= m.Left && w.Top <= m.Top && w.Right >= m.Right && w.Bottom >= m.Bottom;
+
+    /// Whether the window in front is full screen on this monitor, such as a game.
+    public static bool IsFullScreen(nint monitor)
+    {
+        const int gwlStyle = -16, sizeFrame = 0x40000;
+        var front = GetForegroundWindow();
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        if (front == 0 || MonitorFromWindow(front, 0) != monitor || !GetMonitorInfoW(monitor, ref info)) return false;
+        // Not the desktop, which has the size of the screen too
+        if ((GetWindowLongW(front, GwlExStyle) & (WsExToolWindow | WsExNoActivate)) != 0) return false;
+        // A maximized window covers a monitor without a taskbar, but keeps the frame of a window
+        return Covers(front, info.Monitor) && !(IsZoomed(front) && (GetWindowLongW(front, gwlStyle) & sizeFrame) != 0);
     }
 
     public static string ProgramOf(uint process)
