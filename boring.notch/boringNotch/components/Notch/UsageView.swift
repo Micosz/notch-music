@@ -237,7 +237,7 @@ private struct SpendingPanel: View {
             if let days, !days.isEmpty {
                 content(days, month: days.days(Self.shownDays, until: .now))
             } else if days != nil {
-                note("ยังไม่มีประวัติการใช้\(service == .antigravity ? "โมเดล Claude ใน Antigravity" : " \(service.name) ")บนเครื่องนี้")
+                note("ยังไม่มีประวัติการใช้\(service == .antigravity ? "โมเดล Claude ใน Antigravity " : " \(service.name) ")บนเครื่องนี้")
             } else if isUnreadable {
                 note("อ่านประวัติการใช้ไม่ได้ เดี๋ยวลองใหม่ให้เอง")
             } else {
@@ -291,7 +291,7 @@ private struct SpendingPanel: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// Why the numbers are so large: nearly all of it is read again from the cache.
+    /// Why the numbers are so large: nearly all of it goes through the cache.
     private func kinds(of days: [AISpending]) -> String {
         let known = days.filter { $0.cached != nil }
         guard !known.isEmpty else { return "หน่วยเป็น token" }

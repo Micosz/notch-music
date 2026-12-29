@@ -78,7 +78,7 @@ struct AISpending: Equatable {
     let day: String
     let total: Amount
     let models: [String: Amount]
-    /// Read again from what was sent before, which is most of it. Nil when the day was shared with another service.
+    /// Written to the cache or read from it again, which is most of it. Nil when the day was shared with another service.
     let cached: Int?
     /// Sent for the first time.
     let sent: Int?
