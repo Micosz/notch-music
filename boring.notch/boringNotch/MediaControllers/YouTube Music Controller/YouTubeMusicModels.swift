@@ -66,7 +66,7 @@ enum YouTubeMusicClientID {
         let key = "youTubeMusicClientID"
         if let saved = defaults.string(forKey: key) { return saved }
         let name = computer.filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
-        let id = "boringNotch-\(name)-\(UUID().uuidString)"
+        let id = "selenotch-\(name)-\(UUID().uuidString)"
         defaults.set(id, forKey: key)
         return id
     }

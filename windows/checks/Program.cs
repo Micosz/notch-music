@@ -80,7 +80,7 @@ Check(captions is { VideoId: "v1", Language: "en" } && captions.Lines.Single() =
 var idFolder = Directory.CreateTempSubdirectory().FullName;
 var idFile = Path.Combine(idFolder, "new", "client-id");
 var id = ClientId.Load(idFile, "MICIN บ้าน/1");
-Check(System.Text.RegularExpressions.Regex.IsMatch(id, "^notchWindows-MICIN1-[0-9a-f]{32}$"), "the name says which computer it is and cannot be guessed");
+Check(System.Text.RegularExpressions.Regex.IsMatch(id, "^selenotch-MICIN1-[0-9a-f]{32}$"), "the name says which computer it is and cannot be guessed");
 Check(ClientId.Load(idFile, "Renamed") == id, "the name is kept");
 Check(ClientId.Load(Path.Combine(idFolder, "other"), "MICIN1") != id, "every computer gets its own name");
 Directory.Delete(idFolder, true);

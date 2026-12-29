@@ -1,8 +1,10 @@
-<img src="docs/images/hero.webp" width="100%" alt="notch-music: แคปซูลเล็กที่ขอบบนของจอกางออกเป็นหน้าเพลง มีเนื้อเพลงกับคำแปลไทย และแมวกับหมาเล่นหิมะอยู่ข้างล่าง">
+<img src="docs/images/hero.webp" width="100%" alt="Selenotch: แคปซูลเล็กที่ขอบบนของจอกางออกเป็นหน้าเพลง มีเนื้อเพลงกับคำแปลไทย และแมวกับหมาเล่นหิมะอยู่ข้างล่าง">
 
-# YouTube Music ใน notch ของ Mac และ Windows
+# Selenotch
 
-ชี้เมาส์ที่ขอบบนของจอ แล้วคิวเพลง เนื้อเพลง แอป และแท็บที่เปิดอยู่จะกางลงมาให้กด ไม่ต้องสลับหน้าต่าง ข้างล่างมีแมวกับหมาที่เล่นกันไปตามเดือน
+**Moonlight for your notch** · YouTube Music ใน notch ของ Mac และ Windows
+
+ชี้เมาส์ที่ขอบบนของจอ แล้วคิวเพลง เนื้อเพลง แอป และแท็บที่เปิดอยู่จะกางลงมาให้กด ไม่ต้องสลับหน้าต่าง ข้างล่างมีแมวกับหมาที่เล่นกันไปตามเดือน ชื่อมาจาก Selene เทพีดวงจันทร์ของกรีก รวมกับ notch
 
 ใช้ได้กับ Mac ชิป Apple (macOS 14 ขึ้นไป) และ Windows 11 (รุ่นทดลอง)
 
@@ -54,7 +56,7 @@
 
 ## ติดตั้ง
 
-สำหรับ Mac ชิป Apple (M1 ขึ้นไป) และ macOS 14 ขึ้นไป โหลดครั้งเดียวได้สองแอปที่ทำงานคู่กัน คือ Boring Notch กับ YouTube Music
+สำหรับ Mac ชิป Apple (M1 ขึ้นไป) และ macOS 14 ขึ้นไป โหลดครั้งเดียวได้สองแอปที่ทำงานคู่กัน คือ notch กับ YouTube Music ในรุ่น v1.2.0 แอป notch ยังใช้ชื่อเดิมว่า **Boring Notch** รุ่นถัดไปและตัวที่ build เองจะชื่อ **Selenotch**
 
 1. โหลด `notch-music-arm64.zip` จากหน้า [Releases](https://github.com/Micosz/notch-music/releases/latest) แล้วแตกไฟล์
 2. เปิด Terminal พิมพ์ `bash ` (เว้นวรรคท้าย) ลากไฟล์ `install.sh` มาวาง แล้วกด Return
@@ -68,13 +70,13 @@
 
 1. เปิด **YouTube Music** แล้วล็อกอิน
 2. ที่เมนู **Plugins → API Server** กดเปิดใช้ และตั้ง Hostname เป็น `127.0.0.1` เพื่อให้เข้าถึงได้เฉพาะจากเครื่องตัวเอง
-3. เปิด **Boring Notch** เลื่อนเมาส์ไปที่ notch เมื่อ YouTube Music ถามว่าจะให้ชื่อที่ขึ้นต้นด้วย `boringNotch-` ตามด้วยชื่อเครื่องเชื่อมต่อไหม ให้กดอนุญาต
+3. เปิด **Boring Notch** (หรือ **Selenotch**) เลื่อนเมาส์ไปที่ notch เมื่อ YouTube Music ถามว่าจะให้ชื่อที่ขึ้นต้นด้วย `boringNotch-` (หรือ `selenotch-`) ตามด้วยชื่อเครื่องเชื่อมต่อไหม ให้กดอนุญาต
 
 ### ตั้งค่าเพิ่ม (โค้ดล่าสุดเท่านั้น)
 
 ข้ามข้อไหนไปก็ได้ จะหายไปเฉพาะความสามารถนั้น
 
-- **เลือกหน้าต่างและแท็บ** ครั้งแรกที่ชี้เบราว์เซอร์ในหน้าแอป macOS จะขอสิทธิ์ ให้เปิดให้ Boring Notch ใน **System Settings → Privacy & Security → Accessibility** (macOS 27.3 ขึ้นไปใช้ชื่อ **System & App Protection Override**)
+- **เลือกหน้าต่างและแท็บ** ครั้งแรกที่ชี้เบราว์เซอร์ในหน้าแอป macOS จะขอสิทธิ์ ให้เปิดให้ Selenotch ใน **System Settings → Privacy & Security → Accessibility** (macOS 27.3 ขึ้นไปใช้ชื่อ **System & App Protection Override**)
 - **คำแปลไทย** ต้องใช้ macOS 15 ขึ้นไป ครั้งแรก macOS จะขอโหลดภาษา ให้กดโหลด เนื้อเพลงมาจาก [LRCLIB](https://lrclib.net) จึงมีไม่ครบทุกเพลง
 - **โควตา AI** ติดตั้ง [CodexBar](https://github.com/steipete/CodexBar) ด้วย `brew install --cask codexbar` แล้วเปิดใช้บริการ AI ที่ต้องการในแอปนั้น
 
@@ -143,7 +145,7 @@ npx.cmd pnpm@12 exec electron-builder --win dir:x64 -p never
 - เมื่อไม่มีหน้าต่างเต็มจอ แคปซูลจะใหญ่ขึ้นและบอกชื่อเพลง เวลา และเล่นถึงไหนแล้ว ถ้ามีจะหดเหลือปกกับคลื่นเสียง
 - อยู่บนจอตลอด ยกเว้นเกมที่ตั้งเป็น Exclusive Fullscreen
 - ตอนเล่นเกมหรือดูวิดีโอเต็มจอ แคปซูลยังโชว์แต่ไม่กาง และเมาส์กดทะลุถึงเกม กด Ctrl ค้างแล้วชี้เพื่อกาง
-- คลิกขวาที่แคปซูลเพื่อปิดแอป อยากให้เปิดเองพร้อม Windows ให้ใส่ทางลัดของ `windows\bin\Release\net10.0-windows10.0.19041.0\NotchMusic.exe` ในโฟลเดอร์ `shell:startup`
+- คลิกขวาที่แคปซูลเพื่อปิดแอป อยากให้เปิดเองพร้อม Windows ให้ใส่ทางลัดของ `windows\bin\Release\net10.0-windows10.0.19041.0\NotchMusic.exe` (ไฟล์ยังใช้ชื่อเดิม) ในโฟลเดอร์ `shell:startup`
 
 </details>
 
@@ -164,7 +166,7 @@ notch บน Mac เลือกได้ว่าจะให้เพลงด
 
 ที่ Mac
 
-1. ใน **Settings → Features** ของ Boring Notch ใส่ชื่อหรือ IP ของคอม (ดู IP ได้จากคำสั่ง `ipconfig` ที่คอม) แล้วกดบันทึก
+1. ใน **Settings → Features** ของ Selenotch ใส่ชื่อหรือ IP ของคอม (ดู IP ได้จากคำสั่ง `ipconfig` ที่คอม) แล้วกดบันทึก
 2. เปิด notch กดปุ่มรูปแล็ปท็อปมุมขวาบน เมื่อ macOS ถามเรื่องเครือข่ายในบ้านให้อนุญาต แล้วไปกดอนุญาตที่คอมหนึ่งครั้ง
 
 ปุ่มเป็นรูปจอเมื่อกำลังคุมคอม กดซ้ำเพื่อกลับมาเล่นที่ Mac สลับแล้ว YouTube Music ของอีกเครื่องจะหยุด (แอปเพลงอื่นไม่ถูกหยุด) และไม่มีเครื่องไหนเริ่มเล่นเอง ถ้าขึ้นว่าต่อคอมไม่ได้ทั้งที่คอมเปิดอยู่ ให้เช็ค **System Settings → Privacy & Security → Local Network** บน Mac และ IP ของคอมซึ่งอาจเปลี่ยนได้
@@ -198,7 +200,7 @@ windows
 git clone https://github.com/Micosz/notch-music.git
 cd notch-music
 ./build.sh
-bash ~/Library/Caches/notch-music/dist/notch-music/install.sh
+bash ~/Library/Caches/notch-music/dist/selenotch/install.sh
 ```
 
 <details>
@@ -234,7 +236,7 @@ git subtree pull --squash --prefix=pear-desktop https://github.com/pear-devs/pea
 
 | ส่วน | ต้นฉบับ | ใบอนุญาต | ที่เปลี่ยนใน repo นี้ |
 |---|---|---|---|
-| `boring.notch` | [Boring Notch](https://github.com/TheBoredTeam/boring.notch) โดย TheBoredTeam | [GPL-3.0](boring.notch/LICENSE) | แก้ตั้งแต่ธันวาคม 2026: คิวและหน้าเพลง หน้าแอป ความสว่าง โควตา AI ซับและเนื้อเพลง animation แมวกับหมา และสั่งเพลงที่คอม |
+| `boring.notch` | [Boring Notch](https://github.com/TheBoredTeam/boring.notch) โดย TheBoredTeam | [GPL-3.0](boring.notch/LICENSE) | แก้ตั้งแต่ธันวาคม 2026: ชื่อและโลโก้ คิวและหน้าเพลง หน้าแอป ความสว่าง โควตา AI ซับและเนื้อเพลง animation แมวกับหมา และสั่งเพลงที่คอม |
 | `pear-desktop` | [pear-desktop](https://github.com/pear-devs/pear-desktop) โดย th-ch และผู้ร่วมพัฒนา | [MIT](pear-desktop/license) | แก้ตั้งแต่ธันวาคม 2026: เพิ่มทางให้ notch อ่านหน้าเพลงและซับ และตัดส่วนที่ไม่ใช้ |
 | `windows` | เขียนใหม่ใน repo นี้ ใช้ดีไซน์ตาม Boring Notch | [GPL-3.0](windows/LICENSE) | |
 
@@ -244,4 +246,4 @@ git subtree pull --squash --prefix=pear-desktop https://github.com/pear-devs/pea
 
 <img src="docs/images/nap.webp" width="100%" alt="แมวกับหมานอนหลับ">
 
-<sub>**English:** notch-music puts the YouTube Music queue, search, synced lyrics, your open apps and browser tabs in the Mac notch, with an experimental version for Windows 11. It is built on modified versions of Boring Notch (GPL-3.0) and pear-desktop (MIT). On an Apple silicon Mac, download the zip from [Releases](https://github.com/Micosz/notch-music/releases/latest), unzip it and run `bash install.sh`. That release (v1.2.0) is older: lyrics, apps and tabs need a build from source for now. Unofficial, and not affiliated with Google or either original project.</sub>
+<sub>**English:** Selenotch (Selene, the Greek moon goddess, plus notch) puts the YouTube Music queue, search, synced lyrics, your open apps and browser tabs in the Mac notch, with an experimental version for Windows 11. It is built on modified versions of Boring Notch (GPL-3.0) and pear-desktop (MIT). On an Apple silicon Mac, download the zip from [Releases](https://github.com/Micosz/notch-music/releases/latest), unzip it and run `bash install.sh`. That release (v1.2.0) is older and still calls the notch app Boring Notch: lyrics, apps and tabs need a build from source for now. Unofficial, and not affiliated with Google or either original project.</sub>
