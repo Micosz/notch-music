@@ -162,7 +162,7 @@ struct WindowDropView: View {
         Button(action: onAllow) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("เลือกหน้าต่างกับแท็บจากตรงนี้ได้").font(.system(size: 13, weight: .medium))
-                Text("กดเพื่อไปที่ \(permissionPage) ใน System Settings แล้วเปิดให้ Boring Notch ใช้กับ \(drop.process.localizedName ?? "แอปนี้")")
+                Text("กดเพื่อไปที่ \(permissionPage) ใน System Settings แล้วเปิดให้ Selenotch ใช้กับ \(drop.process.localizedName ?? "แอปนี้")")
                     .font(.system(size: 11))
                     .foregroundStyle(.white.opacity(0.75))
             }

@@ -11,8 +11,8 @@ body:
     attributes:
       label: แอปไหน
       options:
-        - Boring Notch (Mac)
-        - Notch Music (Windows)
+        - Selenotch (Mac)
+        - Selenotch (Windows)
         - YouTube Music
         - การติดตั้ง
     validations:
@@ -37,7 +37,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: รุ่นของ notch-music
+      label: รุ่นของ Selenotch
       description: ดูจากหน้า Releases ที่โหลดมา ถ้า build เอง ให้ใส่เลข commit
       placeholder: v1.2.0
     validations:

@@ -16,7 +16,7 @@ public static class ClientId
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Debug.WriteLine(e); }
 
-        var id = $"notchWindows-{string.Concat(computer.Where(char.IsAsciiLetterOrDigit))}-{RandomNumberGenerator.GetHexString(32, true)}";
+        var id = $"selenotch-{string.Concat(computer.Where(char.IsAsciiLetterOrDigit))}-{RandomNumberGenerator.GetHexString(32, true)}";
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);

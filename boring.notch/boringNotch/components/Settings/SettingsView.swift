@@ -588,7 +588,7 @@ struct About: View {
                                 .resizable()
                                 .aspectRatio(contentMode: .fit)
                                 .frame(width: 18)
-                            Text("GitHub")
+                            Text("Based on Boring Notch")
                         }
                         .contentShape(Rectangle())
                     }
