@@ -105,6 +105,7 @@ struct UsageCard: View {
         // The numbers change by themselves when a window starts again
         TimelineView(.everyMinute) { context in
             let left = windows.flatMap { $0.isEmpty ? nil : $0.left(at: context.date) }
+            let shown = left.map(service.shown)
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     UsageLiquid(service: service, level: level, isLow: left.map { $0 <= 10 } ?? false, stirred: stirred)
@@ -114,11 +115,11 @@ struct UsageCard: View {
                         Text(verbatim: service.name)
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(.white)
-                        Text(verbatim: left.map { "\($0)%" } ?? "–")
+                        Text(verbatim: shown.map { "\($0)%" } ?? "–")
                             .font(.system(size: 24, weight: .bold, design: .rounded).monospacedDigit())
                             .foregroundStyle(.white)
-                            .contentTransition(.numericText(value: Double(left ?? 0)))
-                            .animation(Motion.glide, value: left)
+                            .contentTransition(.numericText(value: Double(shown ?? 0)))
+                            .animation(Motion.glide, value: shown)
                         Text(verbatim: caption)
                             .font(.system(size: 10))
                             .foregroundStyle(.white.opacity(0.65))
@@ -127,7 +128,7 @@ struct UsageCard: View {
                 }
                 VStack(spacing: 5) {
                     ForEach(Array((windows ?? []).enumerated()), id: \.offset) { _, window in
-                        UsageLimitRow(window: window, date: context.date, color: service.color, showsWait: isHovering)
+                        UsageLimitRow(window: window, date: context.date, service: service, showsWait: isHovering)
                     }
                 }
             }
@@ -137,10 +138,10 @@ struct UsageCard: View {
             .background(RoundedRectangle(cornerRadius: 18).fill(.white.opacity(isHovering ? 0.1 : 0.06)))
             .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(service.color.opacity(isSelected ? 0.7 : 0), lineWidth: 1.5))
             .contentShape(RoundedRectangle(cornerRadius: 18))
-            .onChange(of: left, initial: true) { _, left in
+            .onChange(of: shown, initial: true) { _, shown in
                 stirred = .now
                 withAnimation(.spring(response: 1.1, dampingFraction: 0.72).delay(Double(order) * 0.1)) {
-                    level = Double(left ?? 0) / 100
+                    level = Double(shown ?? 0) / 100
                 }
             }
         }
@@ -156,6 +157,7 @@ struct UsageCard: View {
     private var caption: String {
         guard let windows else { return "กำลังอ่าน" }
         if windows.isEmpty { return "อ่านไม่ได้" }
+        if service.showsUsed { return "ใช้ไป" }
         return service == .antigravity ? "เหลือ (Claude)" : "เหลือ"
     }
 
@@ -172,16 +174,17 @@ struct UsageCard: View {
 private struct UsageLimitRow: View {
     let window: AIUsageWindow
     let date: Date
-    let color: Color
+    let service: AIService
     /// How long it takes until it starts again, rather than when.
     let showsWait: Bool
 
     var body: some View {
         let left = window.left(at: date)
+        let shown = service.shown(left: left)
         VStack(spacing: 2) {
             HStack(spacing: 4) {
                 Text(verbatim: window.name).foregroundStyle(.white.opacity(0.65))
-                Text(verbatim: "\(left)%").monospacedDigit().foregroundStyle(.white)
+                Text(verbatim: "\(shown)%").monospacedDigit().foregroundStyle(.white)
                 Spacer(minLength: 0)
                 if let resetsAt = window.resetsAt, resetsAt > date {
                     Text(verbatim: showsWait ? wait(until: resetsAt) : time(of: resetsAt))
@@ -196,7 +199,7 @@ private struct UsageLimitRow: View {
             Capsule().fill(.white.opacity(0.14))
                 .overlay {
                     GeometryReader { geometry in
-                        Capsule().fill(left <= 10 ? .red : color).frame(width: geometry.size.width * Double(left) / 100)
+                        Capsule().fill(left <= 10 ? .red : service.color).frame(width: geometry.size.width * Double(shown) / 100)
                     }
                 }
                 .frame(height: 3)
@@ -404,7 +407,7 @@ private struct SpendingPanel: View {
 
 // MARK: - The liquid
 
-/// The mark of a service, filled as high as what is left. Antigravity's hangs from the top.
+/// The mark of a service, filled as high as what is left, or used for Claude. Antigravity's hangs from the top.
 struct UsageLiquid: View, Animatable {
     let service: AIService
     /// From 0 to 1.

@@ -14,6 +14,7 @@ let reset = ISO8601DateFormatter().date(from: "2026-12-28T15:00:00Z")!
 precondition(claude.map(\.name) == ["5 ชม.", "สัปดาห์"])
 precondition(claude.left(at: reset - 1) == 8, "the limit that is reached first counts")
 precondition(claude.left(at: reset) == 60, "a window that started again is full")
+precondition(AIService.claude.shown(left: 60) == 40 && AIService.codex.shown(left: 60) == 60, "Claude is told as used")
 
 let antigravity = #"""
 [{"provider": "antigravity", "usage": {"primary": {"usedPercent": 4, "windowMinutes": 300}, "secondary": {"usedPercent": 0}, "extraRateWindows": [
