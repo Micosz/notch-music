@@ -2,7 +2,7 @@
 //  UsageView.swift
 //  boringNotch
 //
-//  How much is left of each AI service, as a liquid inside its mark.
+//  How much is left of each AI service, as a liquid inside its mark, and what was used of one of them.
 //
 
 import SwiftUI
@@ -15,10 +15,15 @@ final class AIUsageReader: ObservableObject {
 
     /// Empty for a service that could not be read, and missing until it was asked for.
     @Published private(set) var windows: [AIService: [AIUsageWindow]] = [:]
+    /// Missing until it was read.
+    @Published private(set) var spending: [AIService: [AISpending]] = [:]
+    @Published private(set) var unreadable: Set<AIService> = []
     private var lastRead: [String: Date] = [:]
+    private var lastSpending: [String: Date] = [:]
 
     /// Each reading starts CodexBar's tool, so not more often than needed. The last numbers stay until the new ones are there.
     func refresh() {
+        refreshSpending()
         for (source, services) in Dictionary(grouping: AIService.allCases, by: \.source)
         where Date.now.timeIntervalSince(lastRead[source] ?? .distantPast) > Self.interval {
             lastRead[source] = .now
@@ -33,18 +38,47 @@ final class AIUsageReader: ObservableObject {
             }
         }
     }
+
+    private func refreshSpending() {
+        for (source, services) in Dictionary(grouping: AIService.allCases, by: \.source)
+        where Date.now.timeIntervalSince(lastSpending[source] ?? .distantPast) > Self.interval {
+            lastSpending[source] = .now
+            Task {
+                let data = await XPCHelperClient.shared.spending(of: source) ?? Data()
+                for service in services {
+                    if let new = AISpending.read(data, for: service) {
+                        spending[service] = new
+                        unreadable.remove(service)
+                    } else {
+                        unreadable.insert(service)
+                        lastSpending[source] = .now - Self.interval
+                    }
+                }
+            }
+        }
+    }
 }
 
 struct UsageView: View {
     @ObservedObject private var reader = AIUsageReader.shared
+    /// The one whose use is told below the cards.
+    @State private var selected = AIService.claude
 
     var body: some View {
-        HStack(spacing: 10) {
-            ForEach(Array(AIService.allCases.enumerated()), id: \.element) { index, service in
-                UsageCard(service: service, windows: reader.windows[service], order: index).arrives(index * 2)
+        VStack(spacing: UsageNotchSize.spacing) {
+            HStack(spacing: 10) {
+                ForEach(Array(AIService.allCases.enumerated()), id: \.element) { index, service in
+                    UsageCard(service: service, windows: reader.windows[service], order: index, isSelected: service == selected)
+                        .onTapGesture { withAnimation(Motion.glide) { selected = service } }
+                        .accessibilityAddTraits(service == selected ? [.isButton, .isSelected] : .isButton)
+                        .arrives(index * 2)
+                }
             }
+            .frame(height: UsageNotchSize.cardHeight)
+            SpendingPanel(service: selected, days: reader.spending[selected], isUnreadable: reader.unreadable.contains(selected))
+                .frame(height: UsageNotchSize.spendingHeight)
+                .arrives(8)
         }
-        .frame(height: UsageNotchSize.cardHeight)
         .padding(.top, UsageNotchSize.top)
         .task {
             while !Task.isCancelled {
@@ -60,6 +94,7 @@ struct UsageCard: View {
     /// Nil while it is being read.
     let windows: [AIUsageWindow]?
     let order: Int
+    let isSelected: Bool
 
     /// Starts empty, so the liquid is poured in as the page opens.
     @State private var level = 0.0
@@ -100,6 +135,8 @@ struct UsageCard: View {
             .padding(10)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(RoundedRectangle(cornerRadius: 18).fill(.white.opacity(isHovering ? 0.1 : 0.06)))
+            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(service.color.opacity(isSelected ? 0.7 : 0), lineWidth: 1.5))
+            .contentShape(RoundedRectangle(cornerRadius: 18))
             .onChange(of: left, initial: true) { _, left in
                 stirred = .now
                 withAnimation(.spring(response: 1.1, dampingFraction: 0.72).delay(Double(order) * 0.1)) {
@@ -179,6 +216,170 @@ private struct UsageLimitRow: View {
         let (days, hours) = (minutes / (24 * 60), minutes / 60 % 24)
         if days > 0 { return "อีก \(days) วัน \(hours) ชม." }
         return hours > 0 ? "อีก \(hours) ชม. \(minutes % 60) น." : "อีก \(minutes) นาที"
+    }
+}
+
+// MARK: - What was used
+
+/// Tokens and what they would cost, day by day and by model.
+private struct SpendingPanel: View {
+    private static let shownDays = 30
+
+    let service: AIService
+    /// Nil while it is being read.
+    let days: [AISpending]?
+    let isUnreadable: Bool
+    /// How many bars from the left the pointer is.
+    @State private var hovered: Int?
+
+    var body: some View {
+        Group {
+            if let days, !days.isEmpty {
+                content(days, month: days.days(Self.shownDays, until: .now))
+            } else if days != nil {
+                note("ยังไม่มีประวัติการใช้\(service == .antigravity ? "โมเดล Claude ใน Antigravity" : " \(service.name) ")บนเครื่องนี้")
+            } else if isUnreadable {
+                note("อ่านประวัติการใช้ไม่ได้ เดี๋ยวลองใหม่ให้เอง")
+            } else {
+                WaveLoader()
+            }
+        }
+        .lineLimit(1)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 18).fill(.white.opacity(0.06)))
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(verbatim: text).font(.system(size: 11)).foregroundStyle(.white.opacity(0.65))
+    }
+
+    private func content(_ days: [AISpending], month: [(date: Date, spending: AISpending?)]) -> some View {
+        let recent = month.compactMap(\.spending)
+        return HStack(alignment: .top, spacing: 18) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    figure("วันนี้", month.last?.spending?.total ?? .init())
+                    figure("\(Self.shownDays) วัน", recent.total)
+                    figure("ทั้งหมด", days.total)
+                }
+                Text(verbatim: kinds(of: recent)).foregroundStyle(.white.opacity(0.65))
+                Text(verbatim: "$ เทียบราคา API ไม่ใช่เงินที่จ่ายจริง").foregroundStyle(.white.opacity(0.45))
+            }
+            .font(.system(size: 9.5))
+            .minimumScaleFactor(0.8)
+            .frame(width: 216, alignment: .leading)
+            .help("นับจากประวัติบนเครื่องนี้ตั้งแต่ \(days.map(\.day).min() ?? "") ไม่รวมเว็บและเครื่องอื่น")
+            chart(month)
+            models(recent).frame(width: 178)
+        }
+    }
+
+    private func figure(_ name: String, _ amount: AISpending.Amount) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(verbatim: name).font(.system(size: 10)).foregroundStyle(.white.opacity(0.65))
+            Text(verbatim: amount.tokens.shortTokens)
+                .font(.system(size: 18, weight: .bold, design: .rounded).monospacedDigit())
+                .foregroundStyle(.white)
+                .contentTransition(.numericText(value: Double(amount.tokens)))
+            Text(verbatim: amount.cost.map(dollars) ?? "–")
+                .font(.system(size: 10).monospacedDigit())
+                .foregroundStyle(service.color)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Why the numbers are so large: nearly all of it is read again from the cache.
+    private func kinds(of days: [AISpending]) -> String {
+        let known = days.filter { $0.cached != nil }
+        guard !known.isEmpty else { return "หน่วยเป็น token" }
+        let cached = known.reduce(0) { $0 + ($1.cached ?? 0) }, sent = known.reduce(0) { $0 + ($1.sent ?? 0) }
+        let answered = max(0, known.total.tokens - cached - sent)
+        return "แคช \(cached.shortTokens) · ส่ง \(sent.shortTokens) · ตอบ \(answered.shortTokens)"
+    }
+
+    private func chart(_ month: [(date: Date, spending: AISpending?)]) -> some View {
+        let most = max(1, month.map { $0.spending?.total.tokens ?? 0 }.max() ?? 1)
+        let shown = hovered.flatMap { month.indices.contains($0) ? month[$0] : nil }
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text(verbatim: shown.map { name(of: $0.date) } ?? "token รายวัน").foregroundStyle(.white.opacity(0.65))
+                Spacer(minLength: 0)
+                if let shown {
+                    let total = shown.spending?.total ?? .init()
+                    Text(verbatim: total.tokens.shortTokens + (total.cost.map { " · " + dollars($0) } ?? "")).foregroundStyle(.white)
+                }
+            }
+            .monospacedDigit()
+            GeometryReader { geometry in
+                HStack(alignment: .bottom, spacing: 2) {
+                    ForEach(Array(month.enumerated()), id: \.offset) { index, day in
+                        let part = Double(day.spending?.total.tokens ?? 0) / Double(most)
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(part > 0 ? service.color.opacity(hovered == nil || hovered == index ? 1 : 0.4) : .white.opacity(0.14))
+                            // A day with little use still differs from one without
+                            .frame(height: part > 0 ? max(4, geometry.size.height * part) : 2)
+                    }
+                }
+                .frame(maxHeight: .infinity, alignment: .bottom)
+                .contentShape(Rectangle())
+                .onContinuousHover { phase in
+                    if case .active(let pointer) = phase {
+                        hovered = min(max(Int(pointer.x / max(geometry.size.width, 1) * Double(month.count)), 0), month.count - 1)
+                    } else {
+                        hovered = nil
+                    }
+                }
+            }
+            HStack {
+                Text(verbatim: month.first.map { name(of: $0.date) } ?? "")
+                Spacer(minLength: 0)
+                Text(verbatim: "วันนี้")
+            }
+            .foregroundStyle(.white.opacity(0.45))
+        }
+        .font(.system(size: 10))
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "กราฟ token รายวัน สูงสุด \(most.shortTokens)"))
+    }
+
+    private func models(_ days: [AISpending]) -> some View {
+        let all = days.models
+        let most = max(1, all.first?.amount.tokens ?? 1)
+        return VStack(alignment: .leading, spacing: 5) {
+            Text(verbatim: "โมเดลที่ใช้มากสุดใน \(Self.shownDays) วัน").foregroundStyle(.white.opacity(0.65))
+            ForEach(all.prefix(3), id: \.name) { model in
+                VStack(spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(verbatim: model.name).truncationMode(.middle).foregroundStyle(.white.opacity(0.9))
+                        Spacer(minLength: 0)
+                        Text(verbatim: model.amount.tokens.shortTokens).monospacedDigit().foregroundStyle(.white)
+                    }
+                    Capsule().fill(.white.opacity(0.14))
+                        .overlay {
+                            GeometryReader { geometry in
+                                Capsule().fill(service.color)
+                                    .frame(width: max(3, geometry.size.width * Double(model.amount.tokens) / Double(most)))
+                            }
+                        }
+                        .frame(height: 3)
+                }
+                .help("\(model.name) \(model.amount.cost.map(dollars) ?? "ไม่รู้ราคา")")
+            }
+        }
+        .font(.system(size: 10))
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private func name(of day: Date) -> String {
+        day.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "th")))
+    }
+
+    private func dollars(_ cost: Double) -> String {
+        "≈$" + cost.formatted(.number.precision(.fractionLength(cost < 100 ? 2 : 0)).locale(Locale(identifier: "en_US")))
     }
 }
 

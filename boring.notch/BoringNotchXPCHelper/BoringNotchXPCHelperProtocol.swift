@@ -22,6 +22,8 @@ import Foundation
     func showWindow(_ window: Int, tab: Int, of process: Int32, with reply: @escaping () -> Void)
     /// What CodexBar tells about "claude", "codex" or "antigravity", as JSON. Nil without CodexBar.
     func readUsage(of service: String, with reply: @escaping (Data?) -> Void)
+    /// How much was used day by day, from the logs on this Mac.
+    func readSpending(of service: String, with reply: @escaping (Data?) -> Void)
 }
 
 /// A window of an app, and a browser's tabs in it.

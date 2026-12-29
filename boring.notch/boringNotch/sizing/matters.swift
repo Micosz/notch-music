@@ -60,14 +60,16 @@ enum BrightnessNotchSize {
         return CGSize(width: openNotchSize.width, height: min(height, QueueNotchSize.list.height))
     }
 }
-/// The page with what is left of each AI service.
+/// The page with what is left of each AI service, and what was used of one of them.
 enum UsageNotchSize {
     static let top: CGFloat = 6
     static let cardHeight: CGFloat = 134
+    static let spacing: CGFloat = 10
+    static let spendingHeight: CGFloat = 112
 
     static func fitting(below headerHeight: CGFloat) -> CGSize {
         // As on the brightness page
-        let height = max(24, headerHeight) + 8 + top + cardHeight + 6 + petStripHeight + 12
+        let height = max(24, headerHeight) + 8 + top + cardHeight + spacing + spendingHeight + 6 + petStripHeight + 12
         return CGSize(width: openNotchSize.width, height: height)
     }
 }

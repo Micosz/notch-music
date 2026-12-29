@@ -47,13 +47,21 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
 
     /// Runs the tool inside CodexBar. Here because the notch's own sandbox would keep it from the accounts.
     @objc func readUsage(of service: String, with reply: @escaping (Data?) -> Void) {
+        runCodexBar(["usage"], for: service, with: reply)
+    }
+
+    @objc func readSpending(of service: String, with reply: @escaping (Data?) -> Void) {
+        runCodexBar(["cost", "--period", "all"], for: service, with: reply)
+    }
+
+    private func runCodexBar(_ command: [String], for service: String, with reply: @escaping (Data?) -> Void) {
         guard ["claude", "codex", "antigravity"].contains(service),
               let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.steipete.codexbar")
         else { return reply(nil) }
         DispatchQueue.global(qos: .utility).async {
             let process = Process(), output = Pipe()
             process.executableURL = app.appendingPathComponent("Contents/Helpers/CodexBarCLI")
-            process.arguments = ["usage", "--provider", service, "--format", "json", "--json-only"]
+            process.arguments = command + ["--provider", service, "--format", "json", "--json-only"]
             process.standardInput = FileHandle.nullDevice
             process.standardOutput = output
             process.standardError = FileHandle.nullDevice

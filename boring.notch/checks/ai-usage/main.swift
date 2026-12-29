@@ -28,3 +28,27 @@ precondition(read(antigravity, for: .antigravity).map { $0.left(at: reset) } == 
 precondition(read(#"[{"provider": "claude", "usage": null, "error": {"message": "Not signed in"}}]"#).isEmpty)
 precondition(read(#"[{"provider": "claude", "usage": {"primary": {"usedPercent": 0, "isSyntheticPlaceholder": true}, "secondary": null}}]"#).isEmpty, "a made up window is not shown")
 precondition(read("").isEmpty && read("Error: no such command").isEmpty)
+
+// What was used
+func spent(_ json: String, _ service: AIService) -> [AISpending]? { AISpending.read(Data(json.utf8), for: service) }
+let now = Calendar(identifier: .gregorian).date(from: DateComponents(year: 2026, month: 12, day: 29, hour: 1))!
+let days = spent(#"""
+[{"provider": "claude", "daily": [
+  {"date": "2026-11-04", "inputTokens": 1, "outputTokens": 9, "totalTokens": 10, "modelBreakdowns": [{"modelName": "old", "totalTokens": 10}]},
+  {"date": "2026-12-28", "inputTokens": 100, "outputTokens": 50, "cacheReadTokens": 800, "cacheCreationTokens": 50, "totalTokens": 1000, "totalCost": 2, "modelBreakdowns": [
+    {"modelName": "a", "totalTokens": 300, "cost": 0.5}, {"modelName": "b", "totalTokens": 700, "cost": 1.5}]},
+  {"date": "2026-12-29", "inputTokens": 5, "outputTokens": 5, "totalTokens": 600, "totalCost": 1, "modelBreakdowns": [{"modelName": "a", "totalTokens": 600, "cost": 1}]}]}]
+"""#, .claude)!
+precondition(days.total == .init(tokens: 1610, cost: 3))
+precondition(days.models.map(\.name) == ["a", "b", "old"] && days.models[0].amount == .init(tokens: 900, cost: 1.5))
+let month = days.days(30, until: now)
+precondition(month.count == 30 && month.compactMap(\.spending).total.tokens == 1600 && month.last?.spending?.total.tokens == 600, "ends today, without older days")
+precondition(month[28].spending?.cached == 850 && month[28].spending?.sent == 100)
+let codex = spent(#"[{"daily": [{"date": "2026-12-28", "inputTokens": 100, "cacheReadTokens": 90, "outputTokens": 5, "totalTokens": 105}]}]"#, .codex)!
+precondition(codex[0].sent == 10 && codex[0].cached == 90, "Codex counts the cache as sent")
+let mixed = #"[{"daily": [{"date": "2026-12-28", "inputTokens": 7, "totalTokens": 30, "totalCost": 3, "modelBreakdowns": [{"modelName": "gemini-4-neon", "totalTokens": 20, "cost": 2}, {"modelName": "claude-x", "totalTokens": 10}]}]}]"#
+precondition(spent(mixed, .gemini)!.total == .init(tokens: 20, cost: 2) && spent(mixed, .antigravity)!.total == .init(tokens: 10, cost: nil))
+precondition(spent(mixed, .gemini)![0].sent == nil, "not known for one of two")
+precondition(spent(#"[{"daily": []}]"#, .codex) == [] && spent("", .codex) == nil)
+precondition(spent(#"[{"daily": [], "error": {"message": "no"}}]"#, .codex) == nil)
+precondition([999, 1500, 999_960, 814_660_605, 1_273_046_304].map(\.shortTokens) == ["999", "1.5K", "1.0M", "814.7M", "1.27B"])
