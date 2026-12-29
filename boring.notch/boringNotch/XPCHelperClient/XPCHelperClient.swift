@@ -112,6 +112,15 @@ final class XPCHelperClient: NSObject {
         }
     }
 
+    nonisolated func spending(of service: String) async -> Data? {
+        let remote = await MainActor.run {
+            ensureRemoteService()
+        }
+        return try? await remote.withContinuation { (helper, continuation: CheckedContinuation<Data?, Error>) in
+            helper.readSpending(of: service) { continuation.resume(returning: $0) }
+        }
+    }
+
     // MARK: - Screen Brightness
     
     nonisolated func isScreenBrightnessAvailable() async -> Bool {
