@@ -118,6 +118,8 @@ public partial class NotchWindow : Window
         if (_page == Page.Sound) _ = ReadSounds();
         if (_page is Page.Closed or Page.NewSong) LookForRoom();
         Celebrate(PetScene.IsPartyTime(now));
+        // Over a game the notch is only looked at, unless Ctrl is held to reach it
+        Native.LetPointerThrough(_handle, !IsOpen && Native.IsFullScreen(_monitor) && !Native.IsControlDown);
 
         // A game that comes to the front may also want to be on top of everything
         var front = Native.FrontWindow;
