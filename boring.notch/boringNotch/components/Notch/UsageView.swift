@@ -302,39 +302,20 @@ private struct SpendingPanel: View {
 
     private func chart(_ month: [(date: Date, spending: AISpending?)]) -> some View {
         let most = max(1, month.map { $0.spending?.total.tokens ?? 0 }.max() ?? 1)
-        let shown = hovered.flatMap { month.indices.contains($0) ? month[$0] : nil }
+        let day = hovered.map { month[min($0, month.count - 1)] }
+        let title: String = day.map { name(of: $0.date) } ?? "token รายวัน"
+        let amount: String = day.map { summary(of: $0.spending?.total ?? AISpending.Amount()) } ?? ""
+        let start: String = month.first.map { name(of: $0.date) } ?? ""
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                Text(verbatim: shown.map { name(of: $0.date) } ?? "token รายวัน").foregroundStyle(.white.opacity(0.65))
+                Text(verbatim: title).foregroundStyle(.white.opacity(0.65))
                 Spacer(minLength: 0)
-                if let shown {
-                    let total = shown.spending?.total ?? .init()
-                    Text(verbatim: total.tokens.shortTokens + (total.cost.map { " · " + dollars($0) } ?? "")).foregroundStyle(.white)
-                }
+                Text(verbatim: amount).foregroundStyle(.white)
             }
             .monospacedDigit()
-            GeometryReader { geometry in
-                HStack(alignment: .bottom, spacing: 2) {
-                    ForEach(Array(month.enumerated()), id: \.offset) { index, day in
-                        let part = Double(day.spending?.total.tokens ?? 0) / Double(most)
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(part > 0 ? service.color.opacity(hovered == nil || hovered == index ? 1 : 0.4) : .white.opacity(0.14))
-                            // A day with little use still differs from one without
-                            .frame(height: part > 0 ? max(4, geometry.size.height * part) : 2)
-                    }
-                }
-                .frame(maxHeight: .infinity, alignment: .bottom)
-                .contentShape(Rectangle())
-                .onContinuousHover { phase in
-                    if case .active(let pointer) = phase {
-                        hovered = min(max(Int(pointer.x / max(geometry.size.width, 1) * Double(month.count)), 0), month.count - 1)
-                    } else {
-                        hovered = nil
-                    }
-                }
-            }
+            bars(month.map { Double($0.spending?.total.tokens ?? 0) / Double(most) })
             HStack {
-                Text(verbatim: month.first.map { name(of: $0.date) } ?? "")
+                Text(verbatim: start)
                 Spacer(minLength: 0)
                 Text(verbatim: "วันนี้")
             }
@@ -344,6 +325,44 @@ private struct SpendingPanel: View {
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "กราฟ token รายวัน สูงสุด \(most.shortTokens)"))
+    }
+
+    /// Each from 0 to 1.
+    private func bars(_ parts: [Double]) -> some View {
+        GeometryReader { geometry in
+            HStack(alignment: .bottom, spacing: 2) {
+                ForEach(parts.indices, id: \.self) { index in
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(color(ofBar: index, part: parts[index]))
+                        .frame(height: height(ofBar: parts[index], in: geometry.size.height))
+                }
+            }
+            .frame(maxHeight: .infinity, alignment: .bottom)
+            .contentShape(Rectangle())
+            .onContinuousHover { phase in
+                if case .active(let pointer) = phase {
+                    let bar = Int(pointer.x / max(geometry.size.width, 1) * CGFloat(parts.count))
+                    hovered = min(max(bar, 0), parts.count - 1)
+                } else {
+                    hovered = nil
+                }
+            }
+        }
+    }
+
+    private func color(ofBar index: Int, part: Double) -> Color {
+        guard part > 0 else { return .white.opacity(0.14) }
+        return service.color.opacity(hovered == nil || hovered == index ? 1 : 0.4)
+    }
+
+    /// A day with little use still differs from one without.
+    private func height(ofBar part: Double, in height: CGFloat) -> CGFloat {
+        part > 0 ? max(4, height * CGFloat(part)) : 2
+    }
+
+    private func summary(of amount: AISpending.Amount) -> String {
+        guard let cost = amount.cost else { return amount.tokens.shortTokens }
+        return "\(amount.tokens.shortTokens) · \(dollars(cost))"
     }
 
     private func models(_ days: [AISpending]) -> some View {
