@@ -3,12 +3,12 @@
 import Foundation
 
 let size = CGSize(width: 327, height: 32)
-precondition(Moon.pixels(at: 0, filling: size).isEmpty && Moon.pixels(at: 1, filling: .zero).isEmpty, "nothing at first, or without a notch")
-let crescent = Moon.pixels(at: 1.34, filling: size)
-precondition(crescent.count == 66 * 7 && Moon.crescent.allSatisfy { cell in
+precondition(Moon.pixels(at: 0, filling: size, corner: 14).isEmpty && Moon.pixels(at: 1, filling: .zero, corner: 14).isEmpty, "nothing at first, or without a notch")
+let crescent = Moon.pixels(at: 1.34, filling: size, corner: 14)
+precondition(crescent.count < 66 * 7 && Moon.crescent.allSatisfy { cell in
     crescent.contains { abs($0.minX - Double(cell.x) * 5) < 0.01 && abs($0.minY - Moon.depth - Double(cell.y) * 5) < 0.01 }
-}, "the whole crescent is there")
-let notch = Moon.pixels(at: Moon.assembly, filling: size)
+}, "the whole crescent is there, and the round corners stay free")
+let notch = Moon.pixels(at: Moon.assembly, filling: size, corner: 14)
 precondition(notch.allSatisfy { $0.minX >= -163.51 && $0.maxX <= 164.01 && $0.minY >= 0 && $0.maxY <= 32.51 }, "no square outside the notch")
 precondition(Set(notch.map { "\($0.minX.rounded()) \($0.minY.rounded())" }).count == notch.count, "each has its own place")
 

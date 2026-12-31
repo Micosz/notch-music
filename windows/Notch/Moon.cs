@@ -25,7 +25,14 @@ public static class Moon
     public static IEnumerable<Rect> Pixels(double time, Size filling)
     {
         var (columns, rows) = ((int)Math.Ceiling(filling.Width / Cell), (int)Math.Ceiling(filling.Height / Cell));
-        for (var i = 0; i < columns * rows; i++)
+        // A capsule, round at both ends
+        var corner = filling.Height / 2;
+        var places = Enumerable.Range(0, columns * rows).Where(p =>
+        {
+            var (x, y) = ((p % columns + 0.5) * Cell, (p / columns + 0.5) * Cell);
+            return Math.Max(0, corner - Math.Min(x, filling.Width - x)) is var beside && beside * beside + (y - corner) * (y - corner) <= corner * corner;
+        });
+        foreach (var (i, place) in places.Index())
         {
             var late = Random(i + 1700);
             var gathered = EaseOut((time - late * 0.45) / 0.75);
@@ -36,7 +43,7 @@ public static class Moon
             var start = Random(i + 900) * 2 * Math.PI;
             var (angle, away) = (start + (1 - gathered) * 1.6, (150 + late * 170) * (1 - gathered));
             // Cut at the notch's edges, which rarely fall on whole cells
-            var (left, top) = (i % columns * Cell, i / columns * Cell);
+            var (left, top) = (place % columns * Cell, place / columns * Cell);
             var (width, height) = (Math.Min(Cell, filling.Width - left), Math.Min(Cell, filling.Height - top));
             var x = Mix(Math.Cos(angle) * away * 1.5 + part.X * Cell, left - filling.Width / 2, risen) + Math.Sin(risen * Math.PI) * (start - Math.PI) * 14;
             var y = Mix(Depth + Math.Sin(angle) * away + part.Y * Cell, top, risen);

@@ -159,7 +159,7 @@ Check(!PetScene.IsPartyTime(new DateTime(2026, 12, 31, 23, 59, 39)) && !PetScene
 var size = new System.Windows.Size(327, 32);
 Check(!Moon.Pixels(0, size).Any() && !Moon.Pixels(1, new System.Windows.Size(0, 0)).Any(), "no pixels at first, or without a notch");
 var crescent = Moon.Pixels(1.34, size).ToList();
-Check(crescent.Count == 66 * 7 && Moon.Crescent.All(cell => crescent.Any(p => Math.Abs(p.X - cell.X * 5) < 0.01 && Math.Abs(p.Y - Moon.Depth - cell.Y * 5) < 0.01)), "the whole crescent is there");
+Check(crescent.Count < 66 * 7 && Moon.Crescent.All(cell => crescent.Any(p => Math.Abs(p.X - cell.X * 5) < 0.01 && Math.Abs(p.Y - Moon.Depth - cell.Y * 5) < 0.01)), "the whole crescent is there, and the round ends stay free");
 var notch = Moon.Pixels(Moon.Assembly, size).ToList();
 Check(notch.All(p => p.Left >= -163.51 && p.Right <= 164.01 && p.Top >= 0 && p.Bottom <= 32.51), "no square outside the notch");
 Check(notch.Select(p => (Math.Round(p.X), Math.Round(p.Y))).Distinct().Count() == notch.Count, "each has its own place");

@@ -22,10 +22,14 @@ enum Moon {
         .filter { $0.x * $0.x + $0.y * $0.y <= 104 && ($0.x - 5) * ($0.x - 5) + ($0.y + 3) * ($0.y + 3) > 62 }
 
     /// The black squares at a moment. They fly in, form the crescent, then fill a notch of this size.
-    /// Measured from the middle of the notch's top.
-    static func pixels(at time: Double, filling size: CGSize) -> [CGRect] {
+    /// Measured from the middle of the notch's top. Only its lower corners are round.
+    static func pixels(at time: Double, filling size: CGSize, corner: Double) -> [CGRect] {
         let columns = Int((size.width / cell).rounded(.up)), rows = Int((size.height / cell).rounded(.up))
-        return (0..<max(0, columns * rows)).compactMap { i in
+        let places = (0..<max(0, columns * rows)).filter { i in
+            let x = (Double(i % columns) + 0.5) * cell, y = (Double(i / columns) + 0.5) * cell
+            return hypot(max(0, corner - min(x, size.width - x)), max(0, y - size.height + corner)) <= corner
+        }
+        return places.enumerated().compactMap { i, place in
             let late = random(i + 1700)
             let gathered = easeOut((time - late * 0.45) / 0.75)
             guard gathered > 0 else { return nil }
@@ -35,7 +39,7 @@ enum Moon {
             let start = random(i + 900) * 2 * .pi
             let angle = start + (1 - gathered) * 1.6, away = (150 + late * 170) * (1 - gathered)
             // Cut at the notch's edges, which rarely fall on whole cells
-            let left = Double(i % columns) * cell, top = Double(i / columns) * cell
+            let left = Double(place % columns) * cell, top = Double(place / columns) * cell
             let (width, height) = (min(cell, size.width - left), min(cell, size.height - top))
             let x = mix(cos(angle) * away * 1.5 + Double(part.x) * cell, left - size.width / 2, risen) + sin(risen * .pi) * (start - .pi) * 14
             let y = mix(depth + sin(angle) * away + Double(part.y) * cell, top, risen)
@@ -100,6 +104,7 @@ private let moonlight = Color(red: 1, green: 0.914, blue: 0.722)
 struct AssemblingNotch: View {
     /// Of the notch they become.
     let size: CGSize
+    let corner: CGFloat
     let start: Date
 
     var body: some View {
@@ -113,7 +118,7 @@ struct AssemblingNotch: View {
                     Path(CGRect(x: -reach, y: middle.y - reach, width: 2 * reach, height: 2 * reach)),
                     with: .radialGradient(Gradient(colors: [moonlight, moonlight.opacity(0)]), center: middle, startRadius: 20, endRadius: reach))
                 context.opacity = 1
-                context.fill(Path { path in path.addRects(Moon.pixels(at: time, filling: size)) }, with: .color(.black))
+                context.fill(Path { path in path.addRects(Moon.pixels(at: time, filling: size, corner: corner)) }, with: .color(.black))
             }
         }
         .allowsHitTesting(false)
@@ -138,7 +143,8 @@ struct SongWaitView: View {
     private static let room: CGFloat = 24
 
     var body: some View {
-        HStack(spacing: 20) {
+        // Far enough for the stars
+        HStack(spacing: 34) {
             TimelineView(.animation(minimumInterval: 1 / 30)) { timeline in
                 Canvas { draw(in: $0, size: $1, at: timeline.date) }
             }

@@ -227,7 +227,7 @@ struct ContentView: View {
                             GeometryReader { geometry in
                                 // Without the curves beside the notch
                                 let size = CGSize(width: geometry.size.width - 2 * topCornerRadius, height: vm.effectiveClosedNotchHeight)
-                                AssemblingNotch(size: size, start: coordinator.assemblyStart)
+                                AssemblingNotch(size: size, corner: cornerRadiusInsets.closed.bottom, start: coordinator.assemblyStart)
                                     .frame(width: geometry.size.width + 700, height: 330)
                                     .offset(x: -350)
                             }
