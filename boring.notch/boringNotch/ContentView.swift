@@ -129,9 +129,9 @@ struct ContentView: View {
         return vm.notchState == .open || showsClosedSong || (!coordinator.expandingView.show && !vm.hideOnClosed)
     }
 
-    /// Without a song the day has its own place, left of the closed notch or below Home's large clock.
-    private var clockShowsDay: Bool {
-        vm.notchState == .open ? hasSong || coordinator.currentView != .home || vm.isShowingQueue : showsClosedSong
+    /// Stacks the day above the time whenever the notch is open or a song uses the left side.
+    private var clockIsStacked: Bool {
+        vm.notchState == .open || showsClosedSong
     }
 
     /// Other pages and the queue have no cover to fly to.
@@ -140,13 +140,13 @@ struct ContentView: View {
     }
 
     /// The clock and the cover are in both the closed and the open notch. They are drawn once, on top of both,
-    /// so the clock stays where it is and the cover flies to its place in Home.
+    /// so the day glides across to join the time and the cover flies to its place in Home.
     private var staysOnTop: some View {
         ZStack(alignment: .top) {
-            DayAndTime(showsDay: clockShowsDay)
-                .frame(width: closedSideWidth, height: vm.notchState == .open ? max(24, vm.effectiveClosedNotchHeight) : vm.effectiveClosedNotchHeight)
-                .offset(x: closedSideOffset)
+            DayAndTime(sideOffset: closedSideOffset, sideWidth: closedSideWidth, isStacked: clockIsStacked)
+                .frame(height: vm.notchState == .open ? max(24, vm.effectiveClosedNotchHeight) : vm.effectiveClosedNotchHeight)
                 .opacity(showsClock ? 1 : 0)
+                .animation(vm.notchState == .open ? Motion.notchOpen : Motion.notchClose, value: clockIsStacked)
             FlyingCover(
                 flight: coverFlight,
                 side: max(0, vm.effectiveClosedNotchHeight - 12),
@@ -208,12 +208,12 @@ struct ContentView: View {
                     )
                 
                 mainLayout
-                    // Leans out to meet the pointer before it opens
-                    .scaleEffect(isHovering && vm.notchState == .closed ? 1.05 : 1, anchor: .top)
+                    // Leans out gently to meet the pointer before it opens
+                    .scaleEffect(isHovering && vm.notchState == .closed ? 1.03 : 1, anchor: .top)
+                    .animation(Motion.notchHover, value: isHovering)
                     .frame(width: vm.notchState == .open ? vm.notchSize.width : nil, height: vm.notchState == .open ? vm.notchSize.height : nil, alignment: .top)
                     .animation(
-                        vm.notchState == .open
-                            ? .spring(response: 0.46, dampingFraction: 0.7) : .spring(response: 0.45, dampingFraction: 1),
+                        vm.notchState == .open ? Motion.notchOpen : Motion.notchClose,
                         value: vm.notchState)
                     .animation(.smooth, value: gestureProgress)
                     // Without the space beside the menu bar, or its menus would open behind the notch
@@ -222,7 +222,7 @@ struct ContentView: View {
                         handleHover(hovering)
                     }
                     .onTapGesture {
-                        doOpen()
+                        if vm.notchState == .closed { openFromPointer() }
                     }
                     .conditionalModifier(Defaults[.enableGestures]) { view in
                         view
@@ -315,7 +315,7 @@ struct ContentView: View {
 
                 vm.dropEvent = false
                 if !SharingStateManager.shared.preventNotchClose {
-                    vm.close()
+                    doClose()
                 }
             }
         }
@@ -375,6 +375,12 @@ struct ContentView: View {
                                .frame(height: max(24, vm.effectiveClosedNotchHeight))
                                .padding(.horizontal, wing)
                                .opacity(gestureProgress != 0 ? 1.0 - min(abs(gestureProgress) * 0.1, 0.3) : 1.0)
+                               .transition(
+                                   .asymmetric(
+                                       insertion: .opacity.animation(.easeOut(duration: 0.20)),
+                                       removal: .opacity.animation(.easeIn(duration: 0.10))
+                                   )
+                               )
                        } else {
                            Rectangle().fill(.clear).frame(width: vm.closedNotchSize.width - 20, height: vm.effectiveClosedNotchHeight)
                        }
@@ -426,7 +432,7 @@ struct ContentView: View {
                             windows: { await Defaults[.showAppWindows] ? XPCHelperClient.shared.windows(of: $0, isBrowser: $1) : [] },
                             goTo: { process, window, tab in
                                 // Out of the way of what was asked for
-                                vm.close()
+                                doClose()
                                 Task {
                                     await XPCHelperClient.shared.showWindow(window, tab: tab, of: process.processIdentifier)
                                     guard let url = process.bundleURL else { return }
@@ -445,7 +451,7 @@ struct ContentView: View {
                     // Down to just above the notch's edge
                     if showsPets { PetView(pixelSize: 2).offset(y: 8).transition(.opacity) }
                 }
-                .transition(.bloom(anchor: .top).animation(.smooth(duration: 0.4)))
+                .transition(.notchContent)
                 .zIndex(1)
                 .allowsHitTesting(vm.notchState == .open)
                 .opacity(gestureProgress != 0 ? 1.0 - min(abs(gestureProgress) * 0.1, 0.3) : 1.0)
@@ -456,9 +462,7 @@ struct ContentView: View {
 
     func ClockLiveActivity() -> some View {
         HStack(spacing: closedSpacing) {
-            ClockText(style: .day)
-                .foregroundStyle(.gray)
-                .frame(width: closedSideWidth)
+            Color.clear.frame(width: closedSideWidth)
             Rectangle()
                 .fill(.black)
                 .frame(width: vm.closedNotchSize.width - cornerRadiusInsets.closed.top)
@@ -569,9 +573,24 @@ struct ContentView: View {
         }
     }
 
+    /// Opens Home from the left half of the closed notch and Apps from the right.
+    private func openFromPointer() {
+        let keepShelf = Defaults[.boringShelf] && !ShelfStateViewModel.shared.isEmpty && Defaults[.openShelfByDefault]
+        if !keepShelf && !coordinator.openLastTabByDefault {
+            coordinator.currentView = vm.page()
+        }
+        doOpen()
+    }
+
     private func doOpen() {
-        withAnimation(animationSpring) {
+        withAnimation(Motion.notchOpen) {
             vm.open()
+        }
+    }
+
+    private func doClose() {
+        withAnimation(Motion.notchClose) {
+            vm.close()
         }
     }
 
@@ -583,7 +602,7 @@ struct ContentView: View {
             try? await Task.sleep(for: .milliseconds(100))
             guard !Task.isCancelled, vm.notchState == .open, !isHovering, !vm.isBatteryPopoverActive,
                   !SharingStateManager.shared.preventNotchClose else { return }
-            vm.close()
+            doClose()
         }
     }
 
@@ -616,7 +635,7 @@ struct ContentView: View {
                           self.isHovering,
                           !self.coordinator.isSneakPeekShown else { return }
                     
-                    self.doOpen()
+                    self.openFromPointer()
                 }
             }
         } else {
@@ -647,7 +666,7 @@ struct ContentView: View {
                     }
                     
                     if self.vm.notchState == .open && !self.vm.isBatteryPopoverActive && !SharingStateManager.shared.preventNotchClose {
-                        self.vm.close()
+                        self.doClose()
                     }
                 }
             }
@@ -675,7 +694,7 @@ struct ContentView: View {
             withAnimation(animationSpring) {
                 gestureProgress = .zero
             }
-            doOpen()
+            openFromPointer()
         }
     }
 
@@ -700,7 +719,7 @@ struct ContentView: View {
             }
             if !SharingStateManager.shared.preventNotchClose { 
                 gestureProgress = .zero
-                vm.close()
+                doClose()
             }
 
             if Defaults[.enableHaptics] {

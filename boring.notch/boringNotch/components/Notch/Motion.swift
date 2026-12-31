@@ -13,6 +13,12 @@ enum Motion {
     static let pop = Animation.spring(response: 0.34, dampingFraction: 0.58)
     /// Large things: pages, highlights, titles.
     static let glide = Animation.spring(response: 0.45, dampingFraction: 0.78)
+    /// Opening the notch: smooth, critically-damped glide with no bounce.
+    static let notchOpen = Animation.spring(response: 0.34, dampingFraction: 1.0)
+    /// Closing the notch: crisp, smooth tuck-in with no bounce.
+    static let notchClose = Animation.spring(response: 0.28, dampingFraction: 1.0)
+    /// Hover anticipation on the closed notch before it opens.
+    static let notchHover = Animation.spring(response: 0.24, dampingFraction: 1.0)
 }
 
 // MARK: - Coming and going
@@ -20,6 +26,7 @@ enum Motion {
 private struct Blurred: ViewModifier {
     var offset = CGSize.zero
     var scale: CGFloat = 1
+    var blur: CGFloat = 12
     var isAway = false
     var anchor = UnitPoint.center
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -29,7 +36,7 @@ private struct Blurred: ViewModifier {
         content
             .scaleEffect(moves ? scale : 1, anchor: anchor)
             .offset(moves ? offset : .zero)
-            .blur(radius: moves ? 12 : 0)
+            .blur(radius: moves ? blur : 0)
             .opacity(isAway ? 0 : 1)
     }
 }
@@ -43,6 +50,20 @@ extension AnyTransition {
     /// Grows out of a blur.
     static func bloom(anchor: UnitPoint = .center) -> AnyTransition {
         .modifier(active: Blurred(scale: 0.8, isAway: true, anchor: anchor), identity: Blurred(anchor: anchor))
+    }
+
+    /// Asymmetric open/close reveal for the notch body: smooth fade-in on open, quick tuck-away on close.
+    static var notchContent: AnyTransition {
+        .asymmetric(
+            insertion: .modifier(
+                active: Blurred(offset: CGSize(width: 0, height: -4), scale: 0.96, blur: 6, isAway: true, anchor: .top),
+                identity: Blurred(anchor: .top)
+            ).animation(.easeOut(duration: 0.24)),
+            removal: .modifier(
+                active: Blurred(offset: CGSize(width: 0, height: -4), scale: 0.96, blur: 4, isAway: true, anchor: .top),
+                identity: Blurred(anchor: .top)
+            ).animation(.easeIn(duration: 0.14))
+        )
     }
 }
 
@@ -189,9 +210,10 @@ struct EdgeLight: View {
             .mask(LinearGradient(colors: [.clear, .white], startPoint: .top, endPoint: .center))
             .allowsHitTesting(false)
             .opacity(isOpen ? 1 : 0)
+            .animation(.easeOut(duration: 0.15), value: isOpen)
             .onChange(of: isOpen) {
                 position = -0.6
-                if isOpen { withAnimation(.easeInOut(duration: 1.1).delay(0.12)) { position = 1.05 } }
+                if isOpen { withAnimation(.easeOut(duration: 0.78).delay(0.06)) { position = 1.05 } }
             }
         }
     }

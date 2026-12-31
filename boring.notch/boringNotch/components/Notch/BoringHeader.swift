@@ -19,7 +19,6 @@ struct BoringHeader: View {
             HStack {
                 if shownTabs.count > 1 {
                     TabSelectionView()
-                        .arrives(isEnabled: vm.notchState == .open)
                 } else if vm.notchState == .open {
                     EmptyView()
                 }
@@ -44,7 +43,7 @@ struct BoringHeader: View {
                     // The clock stays here from the closed notch, see ContentView
                     Color.clear.frame(width: vm.closedSideWidth, height: 1)
                     if pcAddress != nil {
-                        PlaybackDeviceButton().arrives(2)
+                        PlaybackDeviceButton()
                     }
                     if Defaults[.settingsIconInNotch] {
                         Button(action: {
@@ -66,7 +65,6 @@ struct BoringHeader: View {
                         }
                         .buttonStyle(PressStyle())
                         .onHover { hovering in withAnimation(Motion.glide) { isHoveringSettings = hovering } }
-                        .arrives(2)
                     }
                     if Defaults[.showBatteryIndicator] {
                         BoringBatteryView(
@@ -79,7 +77,6 @@ struct BoringHeader: View {
                             timeToFullCharge: batteryModel.timeToFullCharge,
                             isForNotification: false
                         )
-                        .arrives(3)
                     }
                 }
             }

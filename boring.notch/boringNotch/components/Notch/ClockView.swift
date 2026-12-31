@@ -34,21 +34,26 @@ struct ClockText: View {
     }
 }
 
-/// The day above the time, so it takes no extra width beside the camera.
+/// The day and the time, drawn once so the day glides from the left of the closed notch to above the time when it opens.
 struct DayAndTime: View {
-    var showsDay = true
+    let sideOffset: CGFloat
+    let sideWidth: CGFloat
+    let isStacked: Bool
 
     var body: some View {
-        VStack(spacing: -2) {
+        ZStack {
             ClockText(style: .day)
-                .font(.system(size: 9, weight: .semibold, design: .rounded))
+                .font(.system(size: 13, weight: .semibold, design: .rounded))
                 .foregroundStyle(.gray)
-                .frame(height: showsDay ? nil : 0)
-                .opacity(showsDay ? 1 : 0)
-                .accessibilityHidden(!showsDay)
+                .scaleEffect(isStacked ? 9.0 / 13.0 : 1)
+                .frame(width: sideWidth)
+                .offset(x: isStacked ? sideOffset : -sideOffset, y: isStacked ? -6.5 : 0)
             ClockText(style: .time)
-                .font(.system(size: showsDay ? 12 : 13, weight: .semibold, design: .rounded))
+                .font(.system(size: 13, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white)
+                .scaleEffect(isStacked ? 12.0 / 13.0 : 1)
+                .frame(width: sideWidth)
+                .offset(x: sideOffset, y: isStacked ? 5 : 0)
         }
     }
 }
@@ -56,17 +61,15 @@ struct DayAndTime: View {
 /// Takes the player's place in Home while no music is playing.
 struct ClockHomeView: View {
     @ObservedObject private var musicManager = MusicManager.shared
-    @State private var hasArrived = false
     @State private var isHoveringPlay = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 2) {
-            time.arrives(0)
+            time
             ClockText(style: .fullDay)
                 .font(.system(size: 14, weight: .medium, design: .rounded))
                 .foregroundStyle(.gray)
-                .arrives(4)
             // A paused song can still be resumed from here
             if musicManager.bundleIdentifier != nil {
                 Button { musicManager.togglePlay() } label: {
@@ -81,14 +84,11 @@ struct ClockHomeView: View {
                 .buttonStyle(PressStyle())
                 .scaleEffect(isHoveringPlay ? 1.05 : 1)
                 .onHover { hovering in withAnimation(Motion.pop) { isHoveringPlay = hovering } }
-                .arrives(7)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onAppear { hasArrived = true }
     }
 
-    /// The digits roll up from zero as the notch opens, and the colon breathes.
     private var time: some View {
         TimelineView(.everyMinute) { context in
             let parts = Calendar.autoupdatingCurrent.dateComponents([.hour, .minute], from: context.date)
@@ -109,9 +109,8 @@ struct ClockHomeView: View {
     }
 
     private func digits(_ value: Int) -> some View {
-        let shown = hasArrived || reduceMotion ? value : 0
-        return Text(String(format: "%02d", shown))
-            .contentTransition(.numericText(value: Double(shown)))
-            .animation(.spring(response: 0.7, dampingFraction: 0.8), value: shown)
+        Text(String(format: "%02d", value))
+            .contentTransition(.numericText(value: Double(value)))
+            .animation(Motion.glide, value: value)
     }
 }

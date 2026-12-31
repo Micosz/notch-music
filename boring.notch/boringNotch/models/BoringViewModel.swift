@@ -142,6 +142,13 @@ class BoringViewModel: NSObject, ObservableObject {
         return false
     }
 
+    /// Which page the closed notch opens to for a pointer position: Apps on the clock area to the right of the camera, Home everywhere else.
+    @MainActor func page(for position: NSPoint = NSEvent.mouseLocation) -> NotchViews {
+        guard Defaults[.showAppsPage], let frame = getScreenFrame(screenUUID) ?? NSScreen.main?.frame else { return .home }
+        let clockStart = frame.midX + (closedNotchSize.width - cornerRadiusInsets.closed.top) / 2
+        return position.x >= clockStart ? .dock : .home
+    }
+
     func open() {
         self.notchSize = pageSize
         self.notchState = .open
@@ -159,7 +166,7 @@ class BoringViewModel: NSObject, ObservableObject {
     }
 
     /// What the apps page needs. Kept here, as a page that is quickly returned to does not appear anew and tell its size again.
-    private var dockSize = openNotchSize
+    private var dockSize = CGSize(width: openNotchSize.width, height: DockNotchSize.barHeight)
 
     /// Resizes the notch for the apps, unless another page has taken over since.
     func resizeDock(to size: CGSize) {
