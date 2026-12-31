@@ -67,6 +67,9 @@ public class QueueClient
         await Send(HttpMethod.Post, "/play");
     }
 
+    /// The song it stopped at.
+    public Task Resume() => Send(HttpMethod.Post, "/play");
+
     public Task Remove(int index) => Send(HttpMethod.Delete, $"/queue/{index}");
 
     public Task AddNext(string videoId) =>

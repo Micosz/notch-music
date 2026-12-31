@@ -20,6 +20,8 @@ public partial class App : Application
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         _music = new NowPlaying(Dispatcher);
         _subtitles = new Subtitles(_music, _queue);
+        // A moment later, as everything else is busy starting too
+        AssemblingNotch.Start = DateTime.UtcNow.AddSeconds(1);
         ShowOnEveryMonitor();
         _ = AppList.Refresh();
         SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.InvokeAsync(ShowOnEveryMonitor);

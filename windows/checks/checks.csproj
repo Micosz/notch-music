@@ -27,6 +27,7 @@
     <Compile Include="../Music/CoverFrame.cs" />
     <Compile Include="../Controls/Motion.cs" />
     <Compile Include="../Pets/PetScene.cs" />
+    <Compile Include="../Notch/Moon.cs" />
     <Compile Include="../Apps/RecentApps.cs" />
   </ItemGroup>
 </Project>

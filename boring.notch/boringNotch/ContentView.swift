@@ -27,6 +27,16 @@ struct ContentView: View {
 
     @State private var haptics: Bool = false
 
+    @State private var isAssembling: Bool
+    /// How far the notch is pulled down as the last pixels hit it.
+    @State private var stretch: CGFloat
+
+    init() {
+        let isAssembling = BoringViewCoordinator.shared.isAssembling
+        _isAssembling = State(initialValue: isAssembling)
+        _stretch = State(initialValue: isAssembling ? 1.22 : 1)
+    }
+
     @State private var coverFlight = CoverFlight()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -158,6 +168,9 @@ struct ContentView: View {
         .allowsHitTesting(false)
     }
 
+    /// The day, the time and the song come once the black behind them is whole.
+    private var shownOnceAssembled: some ViewModifier { ShownOnceAssembled(isAssembling: isAssembling) }
+
     var body: some View {
         // Calculate scale based on gesture progress only
         let gestureScale: CGFloat = {
@@ -169,6 +182,7 @@ struct ContentView: View {
         ZStack(alignment: .top) {
             VStack(spacing: 0) {
                 let mainLayout = NotchLayout()
+                    .modifier(shownOnceAssembled)
                     .frame(alignment: .top)
                     .padding(
                         .horizontal,
@@ -184,7 +198,7 @@ struct ContentView: View {
                             Aurora(cover: musicManager.albumArt, isShown: vm.notchState == .open && musicManager.isPlaying)
                         }
                     }
-                    .overlay(alignment: .top) { staysOnTop }
+                    .overlay(alignment: .top) { staysOnTop.modifier(shownOnceAssembled) }
                     .clipShape(currentNotchShape)
                     .overlay {
                         EdgeLight(
@@ -206,6 +220,19 @@ struct ContentView: View {
                         .bottom,
                         vm.effectiveClosedNotchHeight == 0 ? 10 : 0
                     )
+                    .scaleEffect(y: stretch, anchor: .top)
+                    .opacity(isAssembling ? 0 : 1)
+                    .overlay {
+                        if isAssembling {
+                            GeometryReader { geometry in
+                                // Without the curves beside the notch
+                                let size = CGSize(width: geometry.size.width - 2 * topCornerRadius, height: vm.effectiveClosedNotchHeight)
+                                AssemblingNotch(size: size, start: coordinator.assemblyStart)
+                                    .frame(width: geometry.size.width + 700, height: 330)
+                                    .offset(x: -350)
+                            }
+                        }
+                    }
                 
                 mainLayout
                     // Leans out gently to meet the pointer before it opens
@@ -285,6 +312,12 @@ struct ContentView: View {
             dragDetector.frame(width: notchHeadWidth, height: openNotchSize.height + shadowPadding)
         }
         .preferredColorScheme(.dark)
+        .task {
+            guard isAssembling else { return }
+            try? await Task.sleep(for: .seconds(coordinator.assemblyStart.addingTimeInterval(Moon.assembly).timeIntervalSinceNow))
+            isAssembling = false
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.4)) { stretch = 1 }
+        }
         .environmentObject(vm)
         .translatesTimedText(isOpen: vm.notchState == .open)
         .onChange(of: coordinator.currentView) { oldView, newView in
@@ -609,7 +642,7 @@ struct ContentView: View {
     // MARK: - Hover Management
 
     private func handleHover(_ hovering: Bool) {
-        if coordinator.firstLaunch { return }
+        if coordinator.firstLaunch || isAssembling { return }
         hoverTask?.cancel()
         
         if hovering {

@@ -163,13 +163,20 @@ public class CoverView : Grid
         away.Completed += (_, _) =>
         {
             Swap();
-            _turnLean.BeginAnimation(SkewTransform.AngleYProperty, null);
-            _turnLean.AngleY = -10;
-            Motion.To(_turn, ScaleTransform.ScaleXProperty, 1, new Spring(0.5, 0.6));
-            Motion.To(_turnLean, SkewTransform.AngleYProperty, 0, new Spring(0.5, 0.6));
+            TurnUp();
         };
         _turn.BeginAnimation(ScaleTransform.ScaleXProperty, away);
         Motion.Run(_turnLean, SkewTransform.AngleYProperty, 10, TimeSpan.FromMilliseconds(130), null);
+    }
+
+    /// Turns from its edge to its face.
+    public void TurnUp()
+    {
+        if (Motion.IsOff) return;
+        _turn.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0, 1, new Spring(0.5, 0.6).Duration) { EasingFunction = new Spring(0.5, 0.6) });
+        _turnLean.BeginAnimation(SkewTransform.AngleYProperty, null);
+        _turnLean.AngleY = -10;
+        Motion.To(_turnLean, SkewTransform.AngleYProperty, 0, new Spring(0.5, 0.6));
     }
 
     private void Fit()

@@ -63,6 +63,11 @@ class MusicManager: ObservableObject {
     @Published var canFavoriteTrack: Bool = false
     @Published var isFavoriteTrack: Bool = false
 
+    /// Set from pressing play in the clock's place, or with the player closed, until the song sounds.
+    @Published private(set) var songWait: SongWait?
+    /// When the last wait ended with a song.
+    private(set) var songWaitEnd = Date.distantPast
+
     private var artworkData: Data? = nil
     private var videoCoverTask: Task<Void, Never>?
     /// The cover came from YouTube, so the browser's own, which may still follow, is not needed.
@@ -253,6 +258,7 @@ class MusicManager: ObservableObject {
                 self.isPlaying = state.isPlaying
                 self.updateIdleState(state: state.isPlaying)
             }
+            if state.isPlaying { endSongWait() }
 
             if state.isPlaying && !state.title.isEmpty && !state.artist.isEmpty {
                 self.updateSneakPeek()
@@ -549,8 +555,28 @@ class MusicManager: ObservableObject {
     func togglePlay() {
         // Empty while macOS reports no song at all, so there is only YouTube Music to start
         let controller = bundleIdentifier == "" ? youTubeMusic ?? activeController : activeController
-        Task {
+        let isClosed = controller?.isActive() == false
+        let wait = !isPlaying && songWait == nil && (isPlayerIdle || isClosed)
+            ? SongWait(opensPlayer: isClosed && controller is YouTubeMusicController) : nil
+        if let wait { withAnimation(Motion.glide) { songWait = wait } }
+        Task { @MainActor in
             await controller?.togglePlay()
+            guard let wait else { return }
+            // The player tells a moment later. Without a song, back to what was there
+            try? await Task.sleep(for: .seconds(3))
+            if songWait == wait { withAnimation(Motion.glide) { songWait = nil } }
+        }
+    }
+
+    /// The moon becomes full, and the cover takes its place.
+    @MainActor private func endSongWait() {
+        guard let wait = songWait, wait.fullAt == nil else { return }
+        let fullAt = max(.now, wait.start + Moon.shortest)
+        songWait?.fullAt = fullAt
+        Task {
+            try? await Task.sleep(for: .seconds(fullAt.timeIntervalSinceNow + Moon.setting))
+            songWaitEnd = .now
+            songWait = nil
         }
     }
 

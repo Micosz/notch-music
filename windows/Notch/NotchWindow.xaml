@@ -105,6 +105,8 @@
         </Style>
     </Window.Resources>
 
+    <Grid>
+    <local:AssemblingNotch x:Name="Assembly" />
     <!-- Reaches the screen's edge above the capsule, so a pointer thrown to the top still lands on it -->
     <Border x:Name="HitArea" Background="#01000000" Padding="0,6,0,0"
             HorizontalAlignment="Center" VerticalAlignment="Top"
@@ -221,7 +223,7 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </StackPanel>
-                    <Grid x:Name="BigCoverPlace" Grid.Column="1" VerticalAlignment="Center"><local:CoverView x:Name="BigCover" Side="116" Wide="176" Corner="18" Leans="True" /></Grid>
+                    <Grid x:Name="BigCoverPlace" Grid.Column="1" VerticalAlignment="Center"><local:CoverView x:Name="BigCover" Side="116" Wide="176" Corner="18" Leans="True" /><local:MoonView x:Name="SongMoon" Width="116" Height="116" /></Grid>
                     <!-- A little taller than the page, as the lines with subtitles need it -->
                     <StackPanel Grid.Column="2" Margin="20,-6,22,-6" VerticalAlignment="Center">
                         <DockPanel>
@@ -536,4 +538,5 @@
             <Canvas IsHitTestVisible="False"><Path x:Name="Edge" Stroke="#24FFFFFF" StrokeThickness="1" /></Canvas>
         </Grid>
     </Border>
+    </Grid>
 </Window>
