@@ -73,7 +73,7 @@ struct ClockHomeView: View {
             // A paused song can still be resumed from here
             if musicManager.bundleIdentifier != nil {
                 Button { musicManager.togglePlay() } label: {
-                    Label(musicManager.songTitle, systemImage: "play.fill")
+                    Label(musicManager.songTitle.isEmpty ? "เล่นเพลง" : musicManager.songTitle, systemImage: "play.fill")
                         .lineLimit(1)
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.white.opacity(isHoveringPlay ? 1 : 0.75))

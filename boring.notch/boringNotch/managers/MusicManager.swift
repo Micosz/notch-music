@@ -547,8 +547,10 @@ class MusicManager: ObservableObject {
     }
     
     func togglePlay() {
+        // Empty while macOS reports no song at all, so there is only YouTube Music to start
+        let controller = bundleIdentifier == "" ? youTubeMusic ?? activeController : activeController
         Task {
-            await activeController?.togglePlay()
+            await controller?.togglePlay()
         }
     }
 
