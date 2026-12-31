@@ -60,6 +60,7 @@ final class YouTubeMusicController: MediaControllerProtocol {
     private let connects: Bool
     private var isConnecting = false
     private var isStopped = false
+    private var isLaunching = false
     
     // MARK: - Initialization
     init(configuration: YouTubeMusicConfiguration = .default, connects: Bool = true) {
@@ -101,7 +102,9 @@ final class YouTubeMusicController: MediaControllerProtocol {
     func pause() async { await sendCommand(endpoint: "/pause", method: "POST") }
     
     func togglePlay() async {
-        if !isActive() && !configuration.isRemote { launchApp() }
+        // Pressing again while the player starts must not pause it
+        guard !isLaunching else { return }
+        guard isActive() || configuration.isRemote else { return await launchAndPlay() }
         await sendCommand(endpoint: "/toggle-play", method: "POST")
     }
     
@@ -551,10 +554,28 @@ final class YouTubeMusicController: MediaControllerProtocol {
         )
     }
     
-    private func launchApp() {
-        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: configuration.bundleIdentifier) else {
-            return
+    /// Opens the player behind everything else, without its window, and plays the song it stopped at.
+    @MainActor private func launchAndPlay() async {
+        guard !isLaunching,
+              let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: configuration.bundleIdentifier)
+        else { return }
+        isLaunching = true
+        defer { isLaunching = false }
+
+        let options = NSWorkspace.OpenConfiguration()
+        options.activates = false
+        guard (try? await NSWorkspace.shared.openApplication(at: url, configuration: options)) != nil else { return }
+
+        // The player answers before its page can play, so ask until the song does
+        for _ in 0..<30 {
+            try? await Task.sleep(for: .seconds(1))
+            guard isActive(), !isStopped else { return }
+            guard let token = try? await authManager.authenticate(),
+                  let song = try? await httpClient.getPlaybackInfo(token: token) else { continue }
+            if !song.isPaused { return }
+            _ = try? await httpClient.sendCommand(endpoint: "/play", token: token)
         }
+        // Nothing to play, so show the player to pick something
         NSWorkspace.shared.open(url)
     }
 
