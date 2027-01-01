@@ -90,7 +90,26 @@ public class Subtitles
     private void PickLyrics()
     {
         if (!IsOn || _found == null) return;
-        Show(new TimedText(FoundLyrics.LinesIn(_found, _music.Duration.TotalSeconds), []));
+        var lines = FoundLyrics.LinesIn(_found, _music.Duration.TotalSeconds);
+        if (lines.SequenceEqual(Text.Lines)) return;
+        Show(new TimedText(lines, []));
+        if (lines.Count > 0 && !ThaiTranslator.IsMostlyThai(lines))
+            _ = TranslateLyrics(lines, _revision);
+    }
+
+    private async Task TranslateLyrics(List<TimedLine> lines, int revision)
+    {
+        List<TimedLine> thai = [];
+        for (var i = 0; i < lines.Count; i += 25)
+        {
+            if (!IsOn || revision != _revision) return;
+            var batch = lines.GetRange(i, Math.Min(25, lines.Count - i));
+            var part = await Ask(() => ThaiTranslator.TranslateBatch(batch));
+            if (!IsOn || revision != _revision) return;
+            if (part == null) continue;
+            thai.AddRange(part);
+            Show(new TimedText(lines, [.. thai]));
+        }
     }
 
     private void Show(TimedText text)

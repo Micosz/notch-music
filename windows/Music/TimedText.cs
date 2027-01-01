@@ -88,3 +88,56 @@ public partial record FoundLyrics(double? Duration, string? SyncedLyrics)
     [GeneratedRegex(@"\[([0-9]+):([0-9]{2}(?:\.[0-9]+)?)\]")]
     private static partial Regex Time { get; }
 }
+
+/// Translates non-Thai lyrics into Thai line by line. Falls back cleanly when unavailable.
+public static class ThaiTranslator
+{
+    private const string Endpoint = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=th&dt=t";
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
+
+    /// True when Thai letters already make up a substantial share of the lyrics.
+    public static bool IsMostlyThai(IEnumerable<TimedLine> lines)
+    {
+        int thai = 0, letters = 0;
+        foreach (var line in lines)
+            foreach (var ch in line.Text)
+            {
+                if (!char.IsLetter(ch)) continue;
+                letters++;
+                if (ch is >= '\u0E00' and <= '\u0E7F') thai++;
+            }
+        return letters > 0 && thai * 100 >= letters * 35;
+    }
+
+    /// Translates a batch of lines, returning null when the source is already Thai or line counts do not match.
+    public static async Task<List<TimedLine>?> TranslateBatch(IReadOnlyList<TimedLine> batch, CancellationToken cancel = default)
+    {
+        if (batch.Count == 0) return [];
+        var query = string.Join('\n', batch.Select(l => l.Text.Replace('\r', ' ').Replace('\n', ' ')));
+        using var content = new FormUrlEncodedContent([new KeyValuePair<string, string>("q", query)]);
+        using var response = await Http.PostAsync(Endpoint, content, cancel);
+        response.EnsureSuccessStatusCode();
+        var json = await response.Content.ReadAsStringAsync(cancel);
+        var translated = Parse(json, batch.Count);
+        if (translated == null) return null;
+        return [.. batch.Zip(translated, (line, text) => new TimedLine(line.Start, line.End, text))];
+    }
+
+    /// Reads the translated lines out of Google Translate's JSON array. Null if already Thai or lines do not align.
+    public static List<string>? Parse(string json, int expectedCount)
+    {
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        if (root.ValueKind != JsonValueKind.Array || root.GetArrayLength() == 0) return null;
+        if (root.GetArrayLength() > 2 && root[2].ValueKind == JsonValueKind.String
+            && root[2].GetString()?.StartsWith("th", StringComparison.OrdinalIgnoreCase) == true)
+            return null;
+        var segments = root[0];
+        if (segments.ValueKind != JsonValueKind.Array) return null;
+        var combined = string.Concat(segments.EnumerateArray()
+            .Where(s => s.ValueKind == JsonValueKind.Array && s.GetArrayLength() > 0 && s[0].ValueKind == JsonValueKind.String)
+            .Select(s => s[0].GetString()));
+        var lines = combined.Replace("\r", "").Split('\n').Select(l => l.Trim()).ToList();
+        return lines.Count == expectedCount ? lines : null;
+    }
+}
