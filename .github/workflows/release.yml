@@ -33,7 +33,11 @@ jobs:
             sed -n '2s|^// ||p' "$check" | bash -e
           done
       - name: Install dmgbuild
-        run: python3 -m pip install --require-hashes -r dmg/requirements.txt
+        # Homebrew's Python on the runner refuses packages outside a virtual environment
+        run: |
+          python3 -m venv "$RUNNER_TEMP/dmg"
+          "$RUNNER_TEMP/dmg/bin/pip" install --require-hashes -r dmg/requirements.txt
+          echo "$RUNNER_TEMP/dmg/bin" >> "$GITHUB_PATH"
       - name: Build release archive
         run: ./build.sh
       - name: Verify archive, DMG, and install.sh in a temp folder
