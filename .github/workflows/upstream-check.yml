@@ -38,7 +38,7 @@ jobs:
           has_open_issue() {
             local title="$1"
             gh issue list --repo "$REPO" --state open --limit 100 --json title \
-              --jq --arg t "$title" 'any(.[]; .title == $t)'
+              | jq --arg t "$title" 'any(.[]; .title == $t)'
           }
 
           # 1. Boring Notch (track main)
