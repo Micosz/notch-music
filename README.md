@@ -58,10 +58,12 @@
 
 สำหรับ Mac ชิป Apple (M1 ขึ้นไป) และ macOS 14 ขึ้นไป โหลดครั้งเดียวได้สองแอปที่ทำงานคู่กัน คือ notch กับ YouTube Music ในรุ่น v1.2.0 แอป notch ยังใช้ชื่อเดิมว่า **Boring Notch** รุ่นถัดไปและตัวที่ build เองจะชื่อ **Selenotch**
 
-1. โหลด `notch-music-arm64.zip` จากหน้า [Releases](https://github.com/Micosz/selenotch/releases/latest) แล้วแตกไฟล์
-2. เปิด Terminal พิมพ์ `bash ` (เว้นวรรคท้าย) ลากไฟล์ `install.sh` มาวาง แล้วกด Return
+- **แบบ DMG (ตั้งแต่รุ่นถัดไป):** โหลด `selenotch-arm64.dmg` จากหน้า [Releases](https://github.com/Micosz/selenotch/releases/latest) เปิดไฟล์แล้วลากทั้ง **Selenotch** และ **YouTube Music** ลงโฟลเดอร์ **Applications** ได้เลย
+- **แบบ zip:**
+  1. โหลดไฟล์ zip จากหน้า [Releases](https://github.com/Micosz/selenotch/releases/latest) แล้วแตกไฟล์
+  2. เปิด Terminal พิมพ์ `bash ` (เว้นวรรคท้าย) ลากไฟล์ `install.sh` มาวาง แล้วกด Return
 
-ถ้ามีสองแอปนี้อยู่แล้ว ตัวเดิมจะถูกย้ายไปถังขยะ ไม่ได้ลบทิ้ง
+ถ้ามีสองแอปนี้อยู่แล้ว ตัวเดิมจะถูกย้ายไปถังขยะ ไม่ได้ลบทิ้ง (สำหรับแบบ zip)
 
 ### เปิดครั้งแรก
 

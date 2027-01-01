@@ -64,4 +64,14 @@ done
 
 ditto -c -k --keepParent "$out" "$dist/selenotch-arm64.zip"
 shasum -a 256 "$dist/selenotch-arm64.zip"
+
+if command -v dmgbuild > /dev/null 2>&1; then
+  rm -f "$dist/selenotch-arm64.dmg"
+  DMG_SOURCE_DIR="$out" DMG_VOLUME_NAME="Selenotch" \
+    dmgbuild -s dmg/settings.py "Selenotch" "$dist/selenotch-arm64.dmg"
+  shasum -a 256 "$dist/selenotch-arm64.dmg"
+else
+  echo "ข้ามการสร้าง DMG (ไม่พบ dmgbuild — ติดตั้งด้วย: python3 -m pip install --require-hashes -r dmg/requirements.txt)" >&2
+fi
+
 echo "Install with: bash $out/install.sh"

@@ -32,18 +32,30 @@ jobs:
             echo "== $check"
             sed -n '2s|^// ||p' "$check" | bash -e
           done
+      - name: Install dmgbuild
+        run: python3 -m pip install --require-hashes -r dmg/requirements.txt
       - name: Build release archive
         run: ./build.sh
-      - name: Verify archive and install.sh in a temp folder
+      - name: Verify archive, DMG, and install.sh in a temp folder
         run: |
           dist="$HOME/Library/Caches/notch-music/dist"
           test -f "$dist/selenotch-arm64.zip"
+          test -f "$dist/selenotch-arm64.dmg"
           test -d "$dist/selenotch/licenses"
           mkdir -p /tmp/selenotch-install-test /tmp/selenotch-unzip
           ditto -x -k "$dist/selenotch-arm64.zip" /tmp/selenotch-unzip
           bash /tmp/selenotch-unzip/selenotch/install.sh /tmp/selenotch-install-test
           codesign --verify --deep --strict "/tmp/selenotch-install-test/Selenotch.app"
           codesign --verify --deep --strict "/tmp/selenotch-install-test/YouTube Music.app"
+          mount_dir=$(mktemp -d /tmp/selenotch-dmg.XXXXXX)
+          hdiutil attach "$dist/selenotch-arm64.dmg" -nobrowse -readonly -mountpoint "$mount_dir"
+          trap 'hdiutil detach "$mount_dir" -force || true' EXIT
+          test -d "$mount_dir/Selenotch.app"
+          test -d "$mount_dir/YouTube Music.app"
+          test -L "$mount_dir/Applications"
+          test -d "$mount_dir/licenses"
+          codesign --verify --deep --strict "$mount_dir/Selenotch.app"
+          codesign --verify --deep --strict "$mount_dir/YouTube Music.app"
       - name: Collect release files and checksums
         run: |
           dist="$HOME/Library/Caches/notch-music/dist"
