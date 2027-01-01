@@ -1,0 +1,98 @@
+# Checks weekly if Boring Notch or pear-desktop has a newer upstream version and opens an issue
+name: Upstream Check
+
+on:
+  schedule:
+    # Mondays at 02:00 UTC (09:00 Asia/Bangkok)
+    - cron: '0 2 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    name: Check upstream projects
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check Boring Notch and pear-desktop
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          subtree_split() {
+            local dir="$1"
+            git log --grep="git-subtree-dir: ${dir}$" -n 1 --format=%B \
+              | sed -n 's/^git-subtree-split: //p' \
+              | head -n 1
+          }
+
+          has_open_issue() {
+            local title="$1"
+            gh issue list --repo "$REPO" --state open --limit 100 --json title \
+              --jq --arg t "$title" 'any(.[]; .title == $t)'
+          }
+
+          # 1. Boring Notch (track main)
+          bn_local=$(subtree_split "boring.notch")
+          bn_upstream=$(gh api repos/TheBoredTeam/boring.notch/commits/main --jq .sha)
+          echo "boring.notch: local=${bn_local} upstream=${bn_upstream}"
+          if [ -n "$bn_local" ] && [ -n "$bn_upstream" ] && [ "$bn_local" != "$bn_upstream" ]; then
+            bn_short="${bn_upstream:0:7}"
+            title="อัปเดตต้นทาง: Boring Notch มี commit ใหม่ (${bn_short})"
+            if [ "$(has_open_issue "$title")" != "true" ]; then
+              body=$(cat <<EOF
+          พบ commit ใหม่ใน [TheBoredTeam/boring.notch](https://github.com/TheBoredTeam/boring.notch)
+
+          - **ของเดิมใน repo:** \`${bn_local:0:7}\`
+          - **ล่าสุดบนต้นทาง:** \`${bn_short}\`
+          - **ดูสิ่งที่เปลี่ยน:** https://github.com/TheBoredTeam/boring.notch/compare/${bn_local}...${bn_upstream}
+
+          ### คำสั่งดึงอัปเดต (รันเมื่อพร้อม)
+
+          \`\`\`bash
+          git subtree pull --squash --prefix=boring.notch https://github.com/TheBoredTeam/boring.notch.git main
+          \`\`\`
+          EOF
+              )
+              gh issue create --repo "$REPO" --title "$title" --body "$body"
+            else
+              echo "Issue already open for boring.notch ${bn_short}"
+            fi
+          fi
+
+          # 2. pear-desktop (track latest Release)
+          pd_local=$(subtree_split "pear-desktop")
+          pd_tag=$(gh api repos/pear-devs/pear-desktop/releases/latest --jq .tag_name)
+          pd_upstream=$(gh api "repos/pear-devs/pear-desktop/commits/${pd_tag}" --jq .sha)
+          echo "pear-desktop: local=${pd_local} latest=${pd_tag} (${pd_upstream})"
+          if [ -n "$pd_local" ] && [ -n "$pd_upstream" ] && [ "$pd_local" != "$pd_upstream" ]; then
+            title="อัปเดตต้นทาง: pear-desktop ออกรุ่นใหม่ ${pd_tag}"
+            if [ "$(has_open_issue "$title")" != "true" ]; then
+              body=$(cat <<EOF
+          พบรุ่นใหม่ของ [pear-devs/pear-desktop](https://github.com/pear-devs/pear-desktop)
+
+          - **รุ่นล่าสุด:** [${pd_tag}](https://github.com/pear-devs/pear-desktop/releases/tag/${pd_tag})
+          - **ของเดิมใน repo:** \`${pd_local:0:7}\`
+          - **ดูสิ่งที่เปลี่ยน:** https://github.com/pear-devs/pear-desktop/compare/${pd_local}...${pd_tag}
+
+          ### คำสั่งดึงอัปเดต (รันเมื่อพร้อม)
+
+          \`\`\`bash
+          git subtree pull --squash --prefix=pear-desktop https://github.com/pear-devs/pear-desktop.git ${pd_tag}
+          \`\`\`
+          EOF
+              )
+              gh issue create --repo "$REPO" --title "$title" --body "$body"
+            else
+              echo "Issue already open for pear-desktop ${pd_tag}"
+            fi
+          fi
