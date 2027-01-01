@@ -86,7 +86,7 @@ struct ClockHomeView: View {
                 }
             } else if let appURL = youTubeMusicURL {
                 playPill(title: "YouTube Music", isLauncher: true) {
-                    NSWorkspace.shared.openApplication(at: appURL, configuration: NSWorkspace.OpenConfiguration())
+                    musicManager.startYouTubeMusic(at: appURL)
                 }
             }
         }

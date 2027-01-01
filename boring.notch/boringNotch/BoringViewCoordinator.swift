@@ -27,6 +27,12 @@ class BoringViewCoordinator: ObservableObject {
     @Published var currentView: NotchViews = .home
     @Published var helloAnimationRunning: Bool = false
 
+    /// When the pixels start to gather into the notch. Set once, as the app starts.
+    var assemblyStart = Date.distantPast
+    var isAssembling: Bool {
+        !firstLaunch && assemblyStart.addingTimeInterval(Moon.assembly) > .now && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+
     @AppStorage("firstLaunch") var firstLaunch: Bool = true
     @AppStorage("musicLiveActivityEnabled") var musicLiveActivityEnabled: Bool = true
 

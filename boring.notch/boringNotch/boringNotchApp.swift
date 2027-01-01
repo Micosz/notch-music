@@ -395,6 +395,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
+        // A moment later, as everything else is busy starting too
+        coordinator.assemblyStart = .now + 1
+
         if !Defaults[.showOnAllDisplays] {
             let viewModel = self.vm
             let window = createBoringNotchWindow(

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
+using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -88,7 +89,23 @@ public partial class NotchWindow : Window
             ShowMusic();
             Tick();
             _tick.Start();
+            Assemble();
         };
+    }
+
+    /// The pixels of a crescent become the closed notch, but never over a game or a film.
+    private void Assemble()
+    {
+        if (!AssemblingNotch.IsTime || Native.IsFullScreen(_monitor)) return;
+        HitArea.Visibility = Visibility.Hidden;
+        Assembly.Run(() => new Size(SizeNow.Width, SizeNow.Height), () =>
+        {
+            HitArea.Visibility = Visibility.Visible;
+            // Pulled down as the last pixels hit it
+            IslandSize.ScaleY = 1.22;
+            LeanOut(1);
+            if (_page == Page.Closed) Motion.Arrive(_hasRoom ? Roomy : Capsule, 7, y: 0, scale: 1);
+        });
     }
 
     protected override void OnClosed(EventArgs e)
@@ -143,10 +160,11 @@ public partial class NotchWindow : Window
     private void ShowMusic()
     {
         var hasSong = _music.HasSong;
-        SongTitle.Text = hasSong ? _music.Title : "ยังไม่มีเพลง";
+        if (SongMoon.IsFilling && _music.IsPlaying) SongMoon.Fill(() => { BigCover.Opacity = 1; BigCover.TurnUp(); });
+        SongTitle.Text = hasSong ? _music.Title : SongMoon.IsFilling ? "กำลังเปิด YouTube Music" : "ยังไม่มีเพลง";
         (NewTitle.Text, NewArtist.Text) = (RoomyTitle.Text, RoomyArtist.Text) = (_music.Title, _music.Artist);
         RoomyArtist.Visibility = NewArtist.Visibility = _music.Artist == "" ? Visibility.Collapsed : Visibility.Visible;
-        SongArtist.Text = hasSong ? _music.Artist : "เปิดเพลงแล้วจะขึ้นตรงนี้";
+        SongArtist.Text = hasSong ? _music.Artist : SongMoon.IsFilling ? "รอสักครู่" : "กดเล่นเพื่อเปิด YouTube Music";
         var glyph = _music.IsPlaying ? "\uF8AE" : "\uF5B0";
         if (PlayButton.Content as string != glyph)
         {
@@ -482,7 +500,41 @@ public partial class NotchWindow : Window
 
     // ---- The song
 
-    private async void OnToggle(object sender, RoutedEventArgs e) => await Try(_music.Toggle);
+    private async void OnToggle(object sender, RoutedEventArgs e) => await Try(_music.HasSong ? _music.Toggle : StartPlayer);
+
+    /// Opens YouTube Music if it is closed, and plays the song it stopped at. Its window stays as its own settings say.
+    private async Task StartPlayer()
+    {
+        if (SongMoon.IsWaiting) return;
+        if (!QueueClient.IsPlayerRunning)
+        {
+            var player = AppList.Items.SelectMany(a => a.Items ?? [a]).FirstOrDefault(a => a.Name == "YouTube Music");
+            if (player == null) return;
+            using var _ = Process.Start(new ProcessStartInfo(player.Path) { UseShellExecute = true });
+        }
+        BigCover.Opacity = 0;
+        SongMoon.Rise();
+        ShowMusic();
+        try
+        {
+            // The player answers before its page can play, so ask until the song does
+            for (var i = 0; i < 30 && SongMoon.IsFilling; i++)
+            {
+                try { await _queue.Resume(); }
+                catch (HttpRequestException e) { Debug.WriteLine(e); }
+                await Task.Delay(1000);
+            }
+        }
+        finally
+        {
+            if (SongMoon.IsFilling)
+            {
+                SongMoon.Stop();
+                BigCover.Opacity = 1;
+                ShowMusic();
+            }
+        }
+    }
     private async void OnNext(object sender, RoutedEventArgs e) => await Try(_music.Next);
     private async void OnPrevious(object sender, RoutedEventArgs e) => await Try(_music.Previous);
 

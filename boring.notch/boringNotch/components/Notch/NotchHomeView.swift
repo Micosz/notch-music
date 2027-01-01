@@ -15,6 +15,7 @@ import SwiftUI
 struct MusicPlayerView: View {
     @EnvironmentObject var vm: BoringViewModel
     @ObservedObject private var musicManager = MusicManager.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let coverFlight: CoverFlight
 
     var body: some View {
@@ -22,6 +23,7 @@ struct MusicPlayerView: View {
             // A video's cover is wider than an album's, but leaves room for the buttons
             AlbumArtView(vm: vm, coverFlight: coverFlight)
                 .frame(maxWidth: musicManager.albumArt.coverShape > 1 ? 176 : nil)
+                .modifier(TurnsUp(isEnabled: !reduceMotion && Date.now.timeIntervalSince(musicManager.songWaitEnd) < 0.3))
                 .padding(.all, 5)
             MusicControlsView().drawingGroup().compositingGroup().arrives(2)
         }
@@ -497,7 +499,11 @@ struct NotchHomeView: View {
             if Defaults[.showRecentApps] { RecentAppsView() }
 
             ZStack {
-                if musicManager.isPlaying || !musicManager.isPlayerIdle {
+                if let wait = musicManager.songWait {
+                    SongWaitView(wait: wait)
+                        // Seen from its edge at the end, so it leaves at once
+                        .transition(.asymmetric(insertion: .bloom(), removal: wait.fullAt == nil ? .bloom() : .identity))
+                } else if musicManager.isPlaying || !musicManager.isPlayerIdle {
                     MusicPlayerView(coverFlight: coverFlight)
                         .transition(.bloom())
                 } else {

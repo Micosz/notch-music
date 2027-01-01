@@ -380,6 +380,9 @@ async function createMainWindow() {
   };
 
   const win = new BrowserWindow(electronWindowSettings);
+  // Something that opens the app in the background, like the notch, only wants the music
+  const startsHidden =
+    !config.get('options.appVisible') || (is.macOS() && !app.isActive());
 
   await initHook(win);
   initTheme(win);
@@ -425,7 +428,12 @@ async function createMainWindow() {
   }
 
   if (windowMaximized) {
-    win.maximize();
+    if (is.macOS() && startsHidden) {
+      // maximize() would also show the window
+      win.once('show', () => win.maximize());
+    } else {
+      win.maximize();
+    }
   }
 
   if (config.get('options.alwaysOnTop')) {
@@ -489,7 +497,7 @@ async function createMainWindow() {
   });
 
   win.once('ready-to-show', () => {
-    if (config.get('options.appVisible')) {
+    if (!startsHidden) {
       win.show();
     }
   });

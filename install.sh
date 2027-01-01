@@ -14,6 +14,7 @@ for app in "${apps[@]}"; do
   codesign --verify --deep --strict "$app.app" || { echo "$app.app ไม่สมบูรณ์ ลองโหลดใหม่" >&2; exit 1; }
 done
 
+# Quits the app and leaves a copy of it in the Trash
 to_trash() {
   local app="$1" target="$dest/$1.app"
   [[ -e "$target" ]] || return 0
@@ -23,15 +24,17 @@ to_trash() {
     for _ in {1..20}; do pgrep -f "$target/Contents/MacOS/" > /dev/null || break; sleep 0.5; done
     ! pgrep -f "$target/Contents/MacOS/" > /dev/null || { echo "ปิด $app ไม่ได้ ปิดเองแล้วรันใหม่" >&2; exit 1; }
   fi
-  mv "$target" "$HOME/.Trash/$app $(date +%Y-%m-%d-%H%M%S).app"
+  ditto "$target" "$HOME/.Trash/$app $(date +%Y-%m-%d-%H%M%S).app"
   echo "ย้าย $app ตัวเดิมไปถังขยะแล้ว"
 }
 
 # The notch's name before it became Selenotch. macOS takes the two for the same app, so only one can stay
 to_trash "Boring Notch"
+rm -rf "$dest/Boring Notch.app"
 for app in "${apps[@]}"; do
   to_trash "$app"
-  ditto "$app.app" "$dest/$app.app"
+  # In place, as the entry that opens it at login would follow a moved app to the Trash
+  rsync -a --delete "$app.app/" "$dest/$app.app/"
   echo "ติดตั้ง $app แล้ว"
 done
 

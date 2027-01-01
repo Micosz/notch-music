@@ -158,6 +158,19 @@ for (var i = 0; i < 1200; i++)
 Check(partySum == 838044260, $"{partySum}: the New Year looks the same as on the Mac");
 Check(PetScene.IsPartyTime(new DateTime(2026, 12, 31, 23, 59, 45)) && PetScene.IsPartyTime(new DateTime(2027, 1, 1, 0, 0, 29)), "the New Year is noticed");
 Check(!PetScene.IsPartyTime(new DateTime(2026, 12, 31, 23, 59, 39)) && !PetScene.IsPartyTime(new DateTime(2027, 1, 1, 0, 0, 30)), "and is over soon");
+
+// The same as in boring.notch/checks/moon
+var size = new System.Windows.Size(327, 32);
+Check(!Moon.Pixels(0, size).Any() && !Moon.Pixels(1, new System.Windows.Size(0, 0)).Any(), "no pixels at first, or without a notch");
+var crescent = Moon.Pixels(1.34, size).ToList();
+Check(crescent.Count < 66 * 7 && Moon.Crescent.All(cell => crescent.Any(p => Math.Abs(p.X - cell.X * 5) < 0.01 && Math.Abs(p.Y - Moon.Depth - cell.Y * 5) < 0.01)), "the whole crescent is there, and the round ends stay free");
+var notch = Moon.Pixels(Moon.Assembly, size).ToList();
+Check(notch.All(p => p.Left >= -163.51 && p.Right <= 164.01 && p.Top >= 0 && p.Bottom <= 32.51), "no square outside the notch");
+Check(notch.Select(p => (Math.Round(p.X), Math.Round(p.Y))).Distinct().Count() == notch.Count, "each has its own place");
+int Lit(double phase) => (from y in Enumerable.Range(-11, 23) from x in Enumerable.Range(-11, 23) select Moon.ShadeAt(x, y, phase)).Count(s => s is Moon.Shade.Light or Moon.Shade.Crater);
+Check(Lit(0) < 12 && Lit(0.3) < Lit(0.6) && Lit(0.6) < Lit(0.9) && Lit(1) == 401, $"{Lit(0)} {Lit(1)}: the moon fills up");
+Check(Moon.Phase(30) < 0.83 && Moon.Phase(30, 0.35) == 1, "it is full only with the song");
+Check(Moon.Width(0.4) == 1 && Math.Abs(Moon.Width(Moon.Setting)) < 0.001, "it turns away at the end");
 Console.WriteLine("ok");
 
 static void Check(bool isTrue, string what)
