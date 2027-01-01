@@ -1,0 +1,111 @@
+# Builds Selenotch and YouTube Music on every v* tag and creates a draft GitHub Release for approval
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build Mac apps
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Run Mac checks
+        working-directory: boring.notch
+        run: |
+          for check in checks/*/main.swift; do
+            echo "== $check"
+            sed -n '2s|^// ||p' "$check" | bash -e
+          done
+      - name: Install dmgbuild
+        run: python3 -m pip install --require-hashes -r dmg/requirements.txt
+      - name: Build release archive
+        run: ./build.sh
+      - name: Verify archive, DMG, and install.sh in a temp folder
+        run: |
+          dist="$HOME/Library/Caches/notch-music/dist"
+          test -f "$dist/selenotch-arm64.zip"
+          test -f "$dist/selenotch-arm64.dmg"
+          test -d "$dist/selenotch/licenses"
+          mkdir -p /tmp/selenotch-install-test /tmp/selenotch-unzip
+          ditto -x -k "$dist/selenotch-arm64.zip" /tmp/selenotch-unzip
+          bash /tmp/selenotch-unzip/selenotch/install.sh /tmp/selenotch-install-test
+          codesign --verify --deep --strict "/tmp/selenotch-install-test/Selenotch.app"
+          codesign --verify --deep --strict "/tmp/selenotch-install-test/YouTube Music.app"
+          mount_dir=$(mktemp -d /tmp/selenotch-dmg.XXXXXX)
+          hdiutil attach "$dist/selenotch-arm64.dmg" -nobrowse -readonly -mountpoint "$mount_dir"
+          trap 'hdiutil detach "$mount_dir" -force || true' EXIT
+          test -d "$mount_dir/Selenotch.app"
+          test -d "$mount_dir/YouTube Music.app"
+          test -L "$mount_dir/Applications"
+          test -d "$mount_dir/licenses"
+          codesign --verify --deep --strict "$mount_dir/Selenotch.app"
+          codesign --verify --deep --strict "$mount_dir/YouTube Music.app"
+      - name: Collect release files and checksums
+        run: |
+          dist="$HOME/Library/Caches/notch-music/dist"
+          mkdir -p release-files
+          cp "$dist/selenotch-arm64.zip" release-files/
+          if [ -f "$dist/selenotch-arm64.dmg" ]; then
+            cp "$dist/selenotch-arm64.dmg" release-files/
+          fi
+          (cd release-files && shasum -a 256 selenotch-arm64.*) > release-files/SHA256SUMS.txt
+          cat release-files/SHA256SUMS.txt
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: release-files/*
+          if-no-files-found: error
+
+  release:
+    name: Create draft Release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-files
+          path: release-files
+      - name: Create draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          checksums=$(cat release-files/SHA256SUMS.txt)
+          notes=$(cat <<EOF
+          ### ดาวน์โหลด (macOS arm64)
+
+          - แหล่งที่มาของโค้ด: https://github.com/${REPO}/tree/${TAG}
+
+          ### SHA-256
+
+          \`\`\`
+          ${checksums}
+          \`\`\`
+          EOF
+          )
+          gh release create "$TAG" release-files/selenotch-arm64.* release-files/SHA256SUMS.txt \
+            --repo "$REPO" \
+            --draft \
+            --title "$TAG" \
+            --notes "$notes" \
+            --generate-notes

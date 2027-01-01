@@ -83,3 +83,6 @@ jobs:
       - run: pnpm typecheck
       # Without the two rules that the original project's own code already breaks
       - run: pnpm exec oxlint --type-aware -A typescript/no-unnecessary-type-assertion -A no-redeclare src
+      - run: pnpm build
+      - name: Run tests
+        run: xvfb-run --auto-servernum pnpm test
