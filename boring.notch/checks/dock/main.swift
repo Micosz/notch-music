@@ -32,6 +32,9 @@ precondition(order(added) == ["nobody.has.this", "com.apple.calculator", "com.ap
 precondition(DockApp.pinned(in: added).map(\.url).contains(clock.url), "what is written can be read again")
 precondition(order(DockApp.pinning(clock, before: nil, in: added)) == ["nobody.has.this", "com.apple.calculator", finder, "com.apple.clock"], "moved, not doubled")
 precondition(order(DockApp.pinning(clock, before: clock.url, in: added)) == order(added), "dropped on its own place")
+let removed = DockApp.unpinning(clock, in: added)
+precondition(order(removed) == ["nobody.has.this", "com.apple.calculator", finder], "unpinned without losing other or unreadable entries")
+precondition(order(DockApp.unpinning(clock, in: removed)) == order(removed), "unpinning an app not in the Dock is a no-op")
 
 precondition(FolderGrid.index(at: CGPoint(x: 5, y: 5), in: 1178) == 0 && FolderGrid.index(at: CGPoint(x: 1177, y: 70), in: 1178) == 31)
 precondition(FolderGrid.index(at: CGPoint(x: 5, y: -1), in: 1178) == nil)

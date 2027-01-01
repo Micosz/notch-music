@@ -101,27 +101,42 @@ struct DockApp: Identifiable {
 
     /// Keeps the app in the Dock, before the app at `next` or else last. The Dock reads its settings only as it starts.
     func pin(before next: URL?) {
+        Self.updateDock { Self.pinning(self, before: next, in: $0) }
+    }
+
+    /// Removes the app from the Dock's pinned apps. The app itself stays in its folder (such as /Applications).
+    func unpin() {
+        Self.updateDock { Self.unpinning(self, in: $0) }
+    }
+
+    private static func updateDock(_ transform: ([[String: Any]]) -> [[String: Any]]) {
         let dock = "com.apple.dock" as CFString, key = "persistent-apps" as CFString
         CFPreferencesAppSynchronize(dock)
         // Without the old ones, writing would lose them
         guard let tiles = CFPreferencesCopyAppValue(key, dock) as? [[String: Any]] else { return NSSound.beep() }
-        CFPreferencesSetAppValue(key, Self.pinning(self, before: next, in: tiles) as CFArray, dock)
+        CFPreferencesSetAppValue(key, transform(tiles) as CFArray, dock)
         guard CFPreferencesAppSynchronize(dock) else { return NSSound.beep() }
         _ = try? Process.run(URL(fileURLWithPath: "/usr/bin/killall"), arguments: ["Dock"])
     }
 
+    private func matches(_ tile: [String: Any]) -> Bool {
+        Self.pinned(in: [tile]).contains { $0.url == url || (bundleID != nil && $0.bundleID == bundleID) }
+    }
+
     /// The Dock's settings with the app added, or moved when it was there already.
     static func pinning(_ app: DockApp, before next: URL?, in tiles: [[String: Any]]) -> [[String: Any]] {
-        func isApp(_ tile: [String: Any]) -> Bool {
-            pinned(in: [tile]).contains { $0.url == app.url || ($0.bundleID != nil && $0.bundleID == app.bundleID) }
-        }
         let place = next.flatMap { next in tiles.firstIndex { pinned(in: [$0]).first?.url == next } } ?? tiles.count
         var data: [String: Any] = [
             "file-data": ["_CFURLString": app.url.absoluteString, "_CFURLStringType": 15], "file-label": app.name,
         ]
         data["bundle-identifier"] = app.bundleID
-        let tile = tiles.first(where: isApp) ?? ["tile-type": "file-tile", "tile-data": data]
-        return tiles[..<place].filter { !isApp($0) } + [tile] + tiles[place...].filter { !isApp($0) }
+        let tile = tiles.first(where: app.matches) ?? ["tile-type": "file-tile", "tile-data": data]
+        return tiles[..<place].filter { !app.matches($0) } + [tile] + tiles[place...].filter { !app.matches($0) }
+    }
+
+    /// The Dock's settings with the app removed, keeping every other entry intact.
+    static func unpinning(_ app: DockApp, in tiles: [[String: Any]]) -> [[String: Any]] {
+        tiles.filter { !app.matches($0) }
     }
 }
 
@@ -211,6 +226,7 @@ struct DockView: View {
         var processes: [NSRunningApplication] = []
         var isRunning: Bool { !processes.isEmpty }
         var startsGroup = false
+        var isFolder = false
         let open: () -> Void
     }
 
@@ -235,8 +251,9 @@ struct DockView: View {
     @State private var hover: Task<Void, Never>?
     /// The app whose windows are shown below the bar.
     @State private var shown: WindowDrop?
-    /// The app being dragged out of a folder, and the pointer with it. Places are the window's, as the notch changes size on the way.
+    /// The app being dragged from a folder or from the bar, and the pointer with it. Places are the window's, as the notch changes size on the way.
     @State private var dragged: Tile?
+    @State private var draggedFromBar = false
     @State private var dragPoint = CGPoint.zero
     @State private var isOverBack = false
     @State private var area = CGRect.zero
@@ -265,13 +282,26 @@ struct DockView: View {
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { area = $0 }
         .overlay(alignment: .topLeading) {
             if let dragged {
-                Image(nsImage: dragged.icon)
-                    .resizable()
-                    .frame(width: 56, height: 56)
-                    .shadow(color: .black.opacity(0.6), radius: 8, y: 4)
-                    .position(x: dragPoint.x - area.minX, y: dragPoint.y - area.minY)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+                VStack(spacing: 4) {
+                    Image(nsImage: dragged.icon)
+                        .resizable()
+                        .frame(width: 56, height: 56)
+                        .scaleEffect(willUnpin ? 0.86 : 1)
+                        .opacity(willUnpin ? 0.85 : 1)
+                        .shadow(color: .black.opacity(0.6), radius: 8, y: 4)
+                    if willUnpin {
+                        Text("เอาออก")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 2)
+                            .background(.red.opacity(0.85), in: Capsule())
+                    }
+                }
+                .animation(Motion.pop, value: willUnpin)
+                .position(x: dragPoint.x - area.minX, y: dragPoint.y - area.minY)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             }
         }
         // Before the buttons, so letting go does not open the app
@@ -284,22 +314,42 @@ struct DockView: View {
         .onDisappear { hover?.cancel() }
     }
 
-    // MARK: - Dragging an app out of a folder
+    // MARK: - Dragging apps to pin, reorder, or unpin
 
     private func cell(at point: CGPoint) -> Int? {
         guard !folders.isEmpty, area.contains(point) else { return nil }
         return FolderGrid.index(at: CGPoint(x: point.x - grid.minX, y: point.y - grid.minY), in: grid.width)
     }
 
+    private func barIndex(at point: CGPoint) -> Int? {
+        guard folders.isEmpty, area.contains(point), !tiles.isEmpty else { return nil }
+        let (slot, start) = barLayout(in: area.width)
+        let index = Int(((point.x - area.minX - start) / slot).rounded(.down))
+        return tiles.indices.contains(index) ? index : nil
+    }
+
     private func drag(from start: CGPoint, to point: CGPoint) {
         if dragged == nil {
-            // The first cell is the way back
-            guard let index = cell(at: start), tiles.indices.contains(index - 1),
-                  tiles[index - 1].id.pathExtension == "app" else { return }
-            dragged = tiles[index - 1]
+            if !folders.isEmpty {
+                // The first cell is the way back
+                guard let index = cell(at: start), tiles.indices.contains(index - 1),
+                      tiles[index - 1].id.pathExtension == "app" else { return }
+                dragged = tiles[index - 1]
+                draggedFromBar = false
+            } else {
+                // Pinned apps on the bar (after Finder) can be reordered or dragged off to unpin
+                let end = tiles.firstIndex(where: \.startsGroup) ?? tiles.count
+                guard let index = barIndex(at: start), index >= 1, index < end,
+                      tiles[index].id.pathExtension == "app" else { return }
+                dragged = tiles[index]
+                draggedFromBar = true
+                pointer = nil
+                hover?.cancel()
+                show(nil)
+            }
         }
         withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) { dragPoint = point }
-        guard (cell(at: point) == 0) != isOverBack else { return }
+        guard !folders.isEmpty, (cell(at: point) == 0) != isOverBack else { return }
         isOverBack.toggle()
         hover?.cancel()
         guard isOverBack else { return }
@@ -309,9 +359,21 @@ struct DockView: View {
         }
     }
 
+    /// The folder icon (such as Applications) that a dragged bar app is held over.
+    private var unpinFolderIndex: Int? {
+        guard dragged != nil, draggedFromBar, let index = barIndex(at: dragPoint), tiles[index].isFolder else { return nil }
+        return index
+    }
+
+    /// Whether letting go now removes the dragged app from the pinned bar.
+    private var willUnpin: Bool {
+        guard dragged != nil, draggedFromBar else { return false }
+        return unpinFolderIndex != nil || !area.contains(dragPoint)
+    }
+
     /// Which icon of the bar the dragged app would come before. Only among those kept in the Dock, and after Finder.
     private var dropIndex: Int? {
-        guard dragged != nil, folders.isEmpty, area.contains(dragPoint),
+        guard dragged != nil, folders.isEmpty, !willUnpin, area.contains(dragPoint),
               let end = tiles.firstIndex(where: \.startsGroup) else { return nil }
         let (slot, start) = barLayout(in: area.width)
         return min(max(1, Int(((dragPoint.x - area.minX - start) / slot).rounded())), end)
@@ -320,13 +382,23 @@ struct DockView: View {
     private func drop() {
         hover?.cancel()
         withAnimation(Motion.glide) {
-            if let dragged, let index = dropIndex {
-                // Past the last one kept there is none to come before
-                DockApp(url: dragged.id, bundleID: Bundle(url: dragged.id)?.bundleIdentifier)
-                    .pin(before: tiles[index].startsGroup ? nil : tiles[index].id)
-                reload()
+            if let dragged {
+                let app = DockApp(url: dragged.id, bundleID: Bundle(url: dragged.id)?.bundleIdentifier)
+                if willUnpin {
+                    app.unpin()
+                    reload()
+                } else if let index = dropIndex {
+                    let currentIndex = draggedFromBar ? tiles.firstIndex(where: { $0.id == dragged.id }) : nil
+                    // Skip rewriting the Dock if dropped back onto its own spot
+                    if currentIndex != index && currentIndex != index - 1 {
+                        // Past the last one kept there is none to come before
+                        app.pin(before: tiles[index].startsGroup ? nil : tiles[index].id)
+                        reload()
+                    }
+                }
             }
             dragged = nil
+            draggedFromBar = false
             isOverBack = false
         }
     }
@@ -449,8 +521,10 @@ struct DockView: View {
                 ForEach(Array(tiles.enumerated()), id: \.element.id) { index, tile in
                     let distance = pointer.map { start + (Double(index) + 0.5) * slot - $0 }
                     let wave = reduceMotion ? nil : distance
-                    let scale = wave.map(DockWave.scale) ?? 1
-                    button(tile, slot: slot, scale: scale, isPointedAt: distance.map { abs($0) <= slot / 2 } ?? false)
+                    let isTargetFolder = unpinFolderIndex == index
+                    let scale = isTargetFolder ? 1.18 : (wave.map(DockWave.scale) ?? 1)
+                    button(tile, slot: slot, scale: scale, isPointedAt: isTargetFolder || (distance.map { abs($0) <= slot / 2 } ?? false))
+                        .opacity(draggedFromBar && dragged?.id == tile.id ? 0.25 : 1)
                         .offset(x: gap.map { (index < $0 ? -0.5 : 0.5) * slot } ?? wave.map(DockWave.shift) ?? 0)
                         .arrives(index)
                 }
@@ -568,7 +642,7 @@ struct DockView: View {
             }
         }
         tiles += DockApp.saved("persistent-others").filter { seen.insert($0.url).inserted }.map { folder in
-            Tile(id: folder.url, name: folder.name, icon: folder.icon) { show([folder.url]) }
+            Tile(id: folder.url, name: folder.name, icon: folder.icon, isFolder: true) { show([folder.url]) }
         }
         let trash = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash")
         tiles.append(Tile(id: trash, name: "ถังขยะ", icon: NSImage(named: NSImage.trashEmptyName) ?? NSImage()) {

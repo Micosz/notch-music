@@ -58,7 +58,7 @@
 
 สำหรับ Mac ชิป Apple (M1 ขึ้นไป) และ macOS 14 ขึ้นไป โหลดครั้งเดียวได้สองแอปที่ทำงานคู่กัน คือ notch กับ YouTube Music ในรุ่น v1.2.0 แอป notch ยังใช้ชื่อเดิมว่า **Boring Notch** รุ่นถัดไปและตัวที่ build เองจะชื่อ **Selenotch**
 
-1. โหลด `notch-music-arm64.zip` จากหน้า [Releases](https://github.com/Micosz/notch-music/releases/latest) แล้วแตกไฟล์
+1. โหลด `notch-music-arm64.zip` จากหน้า [Releases](https://github.com/Micosz/selenotch/releases/latest) แล้วแตกไฟล์
 2. เปิด Terminal พิมพ์ `bash ` (เว้นวรรคท้าย) ลากไฟล์ `install.sh` มาวาง แล้วกด Return
 
 ถ้ามีสองแอปนี้อยู่แล้ว ตัวเดิมจะถูกย้ายไปถังขยะ ไม่ได้ลบทิ้ง
@@ -92,15 +92,15 @@
 
 ### อัปเดต
 
-โหลดรุ่นใหม่จากหน้า [Releases](https://github.com/Micosz/notch-music/releases/latest) แล้วรัน `install.sh` ทับได้เลย อย่าโหลดตัวต้นฉบับมาทับ YouTube Music แจ้งตามรุ่นของต้นฉบับ จึงอาจแจ้งก่อนที่หน้านั้นจะมีรุ่นใหม่
+โหลดรุ่นใหม่จากหน้า [Releases](https://github.com/Micosz/selenotch/releases/latest) แล้วรัน `install.sh` ทับได้เลย อย่าโหลดตัวต้นฉบับมาทับ YouTube Music แจ้งตามรุ่นของต้นฉบับ จึงอาจแจ้งก่อนที่หน้านั้นจะมีรุ่นใหม่
 
 ## Windows (รุ่นทดลอง)
 
 notch สำหรับ Windows 11 เขียนใหม่ด้วย C# (WPF) โดยใช้ดีไซน์ของฝั่ง Mac ยังไม่มีไฟล์ให้โหลด ต้องมี [Git](https://git-scm.com/download/win) และ [.NET SDK 10](https://dotnet.microsoft.com/download) ขึ้นไป แล้วรันใน PowerShell
 
 ```powershell
-git clone https://github.com/Micosz/notch-music.git
-cd notch-music
+git clone https://github.com/Micosz/selenotch.git
+cd selenotch
 dotnet run --project windows -c Release
 ```
 
@@ -181,24 +181,30 @@ notch บนคอมใช้ได้เหมือนเดิม เคร�
 | [`pear-desktop`](pear-desktop) | YouTube Music | TypeScript |
 | [`windows`](windows) | notch บน Windows | C# |
 
-ใน `windows` แยกไฟล์ตามหน้าที่
+โครงสร้างของทั้ง repo
 
 ```text
-windows
-├── Notch      หน้าต่าง notch และหน้าต่าง ๆ ข้างใน
-├── Music      เพลงที่เล่นอยู่ คิว ปก ซับ และเนื้อเพลง
-├── Apps       หน้าแอป หน้าต่างและแท็บที่เปิดอยู่
-├── Pets       แมวกับหมา
-├── Controls   แอนิเมชันและชิ้นส่วนที่ใช้ร่วมกัน
-├── System     ส่วนที่คุยกับ Windows และไฟล์ที่จำค่าไว้
-└── checks     ตัวเช็ก
+selenotch
+├── boring.notch   Selenotch บน Mac (Swift, ดึงต้นทางผ่าน git subtree)
+├── pear-desktop   YouTube Music (TypeScript / Electron, ดึงต้นทางผ่าน git subtree)
+├── windows        Selenotch บน Windows (C# / WPF)
+│   ├── Notch      หน้าต่าง notch และหน้าต่าง ๆ ข้างใน
+│   ├── Music      เพลงที่เล่นอยู่ คิว ปก ซับ และเนื้อเพลง
+│   ├── Apps       หน้าแอป หน้าต่างและแท็บที่เปิดอยู่
+│   ├── Pets       แมวกับหมา
+│   ├── Controls   แอนิเมชันและชิ้นส่วนที่ใช้ร่วมกัน
+│   ├── System     ส่วนที่คุยกับ Windows และไฟล์ที่จำค่าไว้
+│   └── checks     ตัวเช็ก
+├── docs/images    รูปประกอบใน README
+├── build.sh       สคริปต์ build แอปฝั่ง Mac ทั้งคู่เป็นไฟล์ zip
+└── install.sh     สคริปต์ติดตั้งแอปฝั่ง Mac
 ```
 
 ฝั่ง Mac ต้องมี Xcode (ลองแล้วกับ 26.6) และ Node.js 22 ขึ้นไป คำสั่งสุดท้ายติดตั้งแอปที่เพิ่ง build แทนตัวเดิมในเครื่อง
 
 ```bash
-git clone https://github.com/Micosz/notch-music.git
-cd notch-music
+git clone https://github.com/Micosz/selenotch.git
+cd selenotch
 ./build.sh
 bash ~/Library/Caches/notch-music/dist/selenotch/install.sh
 ```
@@ -242,8 +248,8 @@ git subtree pull --squash --prefix=pear-desktop https://github.com/pear-devs/pea
 
 ไลบรารีอื่นที่ Boring Notch ใช้อยู่ใน [THIRD_PARTY_LICENSES](boring.notch/THIRD_PARTY_LICENSES) ในไฟล์ zip ก็มีใบอนุญาตครบในโฟลเดอร์ `licenses`
 
-โปรเจกต์นี้ไม่ใช่ของทางการ และไม่เกี่ยวข้องกับ Google, YouTube หรือทีมต้นฉบับทั้งสอง YouTube Music เป็นเครื่องหมายการค้าของ Google เจอปัญหาให้แจ้งที่ [Issues ของ repo นี้](https://github.com/Micosz/notch-music/issues) ไม่ต้องแจ้งทีมต้นฉบับ
+โปรเจกต์นี้ไม่ใช่ของทางการ และไม่เกี่ยวข้องกับ Google, YouTube หรือทีมต้นฉบับทั้งสอง YouTube Music เป็นเครื่องหมายการค้าของ Google เจอปัญหาให้แจ้งที่ [Issues ของ repo นี้](https://github.com/Micosz/selenotch/issues) ไม่ต้องแจ้งทีมต้นฉบับ
 
 <img src="docs/images/nap.webp" width="100%" alt="แมวกับหมานอนหลับ">
 
-<sub>**English:** Selenotch (Selene, the Greek moon goddess, plus notch) puts the YouTube Music queue, search, synced lyrics, your open apps and browser tabs in the Mac notch, with an experimental version for Windows 11. It is built on modified versions of Boring Notch (GPL-3.0) and pear-desktop (MIT). On an Apple silicon Mac, download the zip from [Releases](https://github.com/Micosz/notch-music/releases/latest), unzip it and run `bash install.sh`. That release (v1.2.0) is older and still calls the notch app Boring Notch: lyrics, apps and tabs need a build from source for now. Unofficial, and not affiliated with Google or either original project.</sub>
+<sub>**English:** Selenotch (Selene, the Greek moon goddess, plus notch) puts the YouTube Music queue, search, synced lyrics, your open apps and browser tabs in the Mac notch, with an experimental version for Windows 11. It is built on modified versions of Boring Notch (GPL-3.0) and pear-desktop (MIT). On an Apple silicon Mac, download the zip from [Releases](https://github.com/Micosz/selenotch/releases/latest), unzip it and run `bash install.sh`. That release (v1.2.0) is older and still calls the notch app Boring Notch: lyrics, apps and tabs need a build from source for now. Unofficial, and not affiliated with Google or either original project.</sub>

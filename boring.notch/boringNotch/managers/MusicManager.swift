@@ -553,8 +553,9 @@ class MusicManager: ObservableObject {
     }
     
     func togglePlay() {
-        // Empty while macOS reports no song at all, so there is only YouTube Music to start
-        let controller = bundleIdentifier == "" ? youTubeMusic ?? activeController : activeController
+        // Without a song there is only YouTube Music to start. Asking macOS to play would open Apple Music
+        let hasSong = !songTitle.isEmpty && !(bundleIdentifier ?? "").isEmpty
+        let controller = hasSong ? activeController : youTubeMusic ?? activeController
         let isClosed = controller?.isActive() == false
         let wait = !isPlaying && songWait == nil && (isPlayerIdle || isClosed)
             ? SongWait(opensPlayer: isClosed && controller is YouTubeMusicController) : nil
@@ -566,6 +567,11 @@ class MusicManager: ObservableObject {
             try? await Task.sleep(for: .seconds(3))
             if songWait == wait { withAnimation(Motion.glide) { songWait = nil } }
         }
+    }
+
+    /// Plays without showing the player's window, or only opens the player if it has not allowed the notch yet.
+    func startYouTubeMusic(at url: URL) {
+        if youTubeMusic != nil { togglePlay() } else { NSWorkspace.shared.open(url) }
     }
 
     /// The moon becomes full, and the cover takes its place.

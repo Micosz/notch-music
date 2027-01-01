@@ -546,7 +546,7 @@ struct Media: View {
 struct CheckForUpdatesButton: View {
     var body: some View {
         Button("Check for Updates…") {
-            NSWorkspace.shared.open(URL(string: "https://github.com/Micosz/notch-music/releases/latest")!)
+            NSWorkspace.shared.open(URL(string: "https://github.com/Micosz/selenotch/releases/latest")!)
         }
     }
 }

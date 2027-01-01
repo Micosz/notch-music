@@ -3,6 +3,7 @@
 //  boringNotch
 //
 
+import AppKit
 import SwiftUI
 
 /// The time or the weekday with its date, kept up to date every minute.
@@ -64,29 +65,75 @@ struct ClockHomeView: View {
     @State private var isHoveringPlay = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var hasPausedSong: Bool {
+        !musicManager.songTitle.isEmpty && !(musicManager.bundleIdentifier ?? "").isEmpty
+    }
+
+    private var youTubeMusicURL: URL? {
+        guard !YouTubeMusicDevice.configuration().isRemote else { return nil }
+        return NSWorkspace.shared.urlForApplication(withBundleIdentifier: YouTubeMusicConfiguration.default.bundleIdentifier)
+    }
+
     var body: some View {
         VStack(spacing: 2) {
             time
             ClockText(style: .fullDay)
                 .font(.system(size: 14, weight: .medium, design: .rounded))
                 .foregroundStyle(.gray)
-            // A paused song can still be resumed from here
-            if musicManager.bundleIdentifier != nil {
-                Button { musicManager.togglePlay() } label: {
-                    Label(musicManager.songTitle.isEmpty ? "เล่นเพลง" : musicManager.songTitle, systemImage: "play.fill")
-                        .lineLimit(1)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.white.opacity(isHoveringPlay ? 1 : 0.75))
-                        .padding(.horizontal, 12).padding(.vertical, 5)
-                        .background(Capsule().fill(.white.opacity(isHoveringPlay ? 0.16 : 0)))
-                        .contentShape(Capsule())
+            if hasPausedSong {
+                playPill(title: musicManager.songTitle, isLauncher: false) {
+                    musicManager.togglePlay()
                 }
-                .buttonStyle(PressStyle())
-                .scaleEffect(isHoveringPlay ? 1.05 : 1)
-                .onHover { hovering in withAnimation(Motion.pop) { isHoveringPlay = hovering } }
+            } else if let appURL = youTubeMusicURL {
+                playPill(title: "YouTube Music", isLauncher: true) {
+                    musicManager.startYouTubeMusic(at: appURL)
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func playPill(title: String, isLauncher: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                ZStack {
+                    Circle()
+                        .fill(isLauncher ? Color(red: 1, green: 0.12, blue: 0.22) : .white.opacity(0.18))
+                        .frame(width: 18, height: 18)
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 8.5, weight: .bold))
+                        .foregroundStyle(.white)
+                        .offset(x: 0.7)
+                }
+                Text(title)
+                    .lineLimit(1)
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(isHoveringPlay ? 1 : 0.88))
+            }
+            .padding(.leading, 6)
+            .padding(.trailing, 13)
+            .padding(.vertical, 5)
+            .background {
+                Capsule()
+                    .fill(.white.opacity(isHoveringPlay ? 0.16 : 0.08))
+                    .overlay {
+                        Capsule()
+                            .strokeBorder(
+                                LinearGradient(
+                                    colors: [.white.opacity(isHoveringPlay ? 0.34 : 0.2), .white.opacity(0.05)],
+                                    startPoint: .top, endPoint: .bottom
+                                ),
+                                lineWidth: 0.75
+                            )
+                    }
+            }
+            .shadow(color: .black.opacity(isHoveringPlay ? 0.35 : 0.15), radius: 6, y: 2)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressStyle())
+        .scaleEffect(isHoveringPlay ? 1.04 : 1)
+        .padding(.top, 6)
+        .onHover { hovering in withAnimation(Motion.notchHover) { isHoveringPlay = hovering } }
     }
 
     private var time: some View {
