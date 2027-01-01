@@ -46,7 +46,7 @@ cp install.sh README.md "$out/"
 cp boring.notch/LICENSE "$out/licenses/boring.notch-LICENSE"
 cp boring.notch/THIRD_PARTY_LICENSES "$out/licenses/boring.notch-THIRD_PARTY_LICENSES"
 cp pear-desktop/license "$out/licenses/pear-desktop-LICENSE"
-echo "https://github.com/Micosz/notch-music/tree/$(git rev-parse HEAD)" > "$out/licenses/source.txt"
+echo "https://github.com/Micosz/selenotch/tree/$(git rev-parse HEAD)" > "$out/licenses/source.txt"
 
 # Google Drive tags files with its own ids; keep them out of the download
 xattr -cr "$out"
