@@ -39,31 +39,32 @@
 
 ### เครื่องไหนมีอะไร
 
-| | Mac รุ่นที่โหลดได้ (v1.2.0) | Mac จากโค้ดล่าสุด | Windows (รุ่นทดลอง) |
-|---|---|---|---|
-| เพลงที่เล่นอยู่ คิว ค้นหา ฟังอีกครั้ง ศิลปิน | มี | มี | มี |
-| ปรับความสว่างแยกแต่ละจอ | มี | มี | |
-| ฝากไฟล์ไว้ใน notch | มี | มี | |
-| หน้าเปิดแอป และ 6 แอปล่าสุด | | มี | มี |
-| เลือกหน้าต่างและแท็บของแอปที่เปิดอยู่ | | มี | มี |
-| ซับวิดีโอและเนื้อเพลง | | มี พร้อมคำแปลไทย | มี พร้อมคำแปลไทย |
-| แมวกับหมา | | มี | มี |
-| ให้ Mac สั่งเพลงที่คอม | | มี | มี |
-| โควตา AI | | มี | |
-| เสียงแยกแต่ละแอป | | | มี |
-
-ช่อง "โค้ดล่าสุด" ต้อง [build เอง](#แก้โค้ดและ-build-เอง) จนกว่าจะมีรุ่นใหม่ในหน้า Releases
+| | Mac (v1.3.0) | Windows (รุ่นทดลอง) |
+|---|---|---|
+| เพลงที่เล่นอยู่ คิว ค้นหา ฟังอีกครั้ง ศิลปิน | มี | มี |
+| หน้าเปิดแอป และ 6 แอปล่าสุด | มี | มี |
+| เลือกหน้าต่างและแท็บของแอปที่เปิดอยู่ | มี | มี |
+| ซับวิดีโอและเนื้อเพลง | มี พร้อมคำแปลไทย | มี พร้อมคำแปลไทย |
+| แมวกับหมา | มี | มี |
+| ให้ Mac สั่งเพลงที่คอม | มี | มี |
+| ปรับความสว่างแยกแต่ละจอ | มี | |
+| ฝากไฟล์ไว้ใน notch | มี | |
+| โควตา AI | มี | |
+| เสียงแยกแต่ละแอป | | มี |
 
 ## ติดตั้ง
 
-สำหรับ Mac ชิป Apple (M1 ขึ้นไป) และ macOS 14 ขึ้นไป โหลดครั้งเดียวได้สองแอปที่ทำงานคู่กัน คือ notch กับ YouTube Music ในรุ่น v1.2.0 แอป notch ยังใช้ชื่อเดิมว่า **Boring Notch** รุ่นถัดไปและตัวที่ build เองจะชื่อ **Selenotch**
+สำหรับ Mac ชิป Apple (M1 ขึ้นไป) และ macOS 14 ขึ้นไป โหลดครั้งเดียวได้สองแอปที่ทำงานคู่กัน คือ **Selenotch** กับ **YouTube Music**
 
-- **แบบ DMG (ตั้งแต่รุ่นถัดไป):** โหลด `selenotch-arm64.dmg` จากหน้า [Releases](https://github.com/Micosz/selenotch/releases/latest) เปิดไฟล์แล้วลากทั้ง **Selenotch** และ **YouTube Music** ลงโฟลเดอร์ **Applications** ได้เลย
+- **แบบ DMG:** โหลด `selenotch-arm64.dmg` จากหน้า [Releases](https://github.com/Micosz/selenotch/releases/latest) เปิดไฟล์แล้วลากทั้ง **Selenotch** และ **YouTube Music** ลงโฟลเดอร์ **Applications** ได้เลย
 - **แบบ zip:**
-  1. โหลดไฟล์ zip จากหน้า [Releases](https://github.com/Micosz/selenotch/releases/latest) แล้วแตกไฟล์
+  1. โหลด `selenotch-arm64.zip` จากหน้า [Releases](https://github.com/Micosz/selenotch/releases/latest) แล้วแตกไฟล์
   2. เปิด Terminal พิมพ์ `bash ` (เว้นวรรคท้าย) ลากไฟล์ `install.sh` มาวาง แล้วกด Return
 
-ถ้ามีสองแอปนี้อยู่แล้ว ตัวเดิมจะถูกย้ายไปถังขยะ ไม่ได้ลบทิ้ง (สำหรับแบบ zip)
+แบบ zip ถ้ามีสองแอปนี้อยู่แล้ว `install.sh` จะย้ายตัวเดิมไปถังขยะให้ ไม่ได้ลบทิ้ง
+
+> [!NOTE]
+> รุ่น v1.2.0 และเก่ากว่าใช้ชื่อ **Boring Notch** ถ้าอัปเดตด้วย DMG ให้ปิดแล้วลาก Boring Notch ตัวเดิมลงถังขยะเองก่อน เพราะ macOS มองว่าเป็นแอปเดียวกัน ส่วน `install.sh` ทำให้เอง
 
 ### เปิดครั้งแรก
 
@@ -72,9 +73,9 @@
 
 1. เปิด **YouTube Music** แล้วล็อกอิน
 2. ที่เมนู **Plugins → API Server** กดเปิดใช้ และตั้ง Hostname เป็น `127.0.0.1` เพื่อให้เข้าถึงได้เฉพาะจากเครื่องตัวเอง
-3. เปิด **Boring Notch** (หรือ **Selenotch**) เลื่อนเมาส์ไปที่ notch เมื่อ YouTube Music ถามว่าจะให้ชื่อที่ขึ้นต้นด้วย `boringNotch-` (หรือ `selenotch-`) ตามด้วยชื่อเครื่องเชื่อมต่อไหม ให้กดอนุญาต
+3. เปิด **Selenotch** เลื่อนเมาส์ไปที่ notch เมื่อ YouTube Music ถามว่าจะให้ชื่อที่ขึ้นต้นด้วย `selenotch-` ตามด้วยชื่อเครื่องเชื่อมต่อไหม ให้กดอนุญาต
 
-### ตั้งค่าเพิ่ม (โค้ดล่าสุดเท่านั้น)
+### ตั้งค่าเพิ่ม
 
 ข้ามข้อไหนไปก็ได้ จะหายไปเฉพาะความสามารถนั้น
 
@@ -94,7 +95,7 @@
 
 ### อัปเดต
 
-โหลดรุ่นใหม่จากหน้า [Releases](https://github.com/Micosz/selenotch/releases/latest) แล้วรัน `install.sh` ทับได้เลย อย่าโหลดตัวต้นฉบับมาทับ YouTube Music แจ้งตามรุ่นของต้นฉบับ จึงอาจแจ้งก่อนที่หน้านั้นจะมีรุ่นใหม่
+โหลดรุ่นใหม่จากหน้า [Releases](https://github.com/Micosz/selenotch/releases/latest) แล้วรัน `install.sh` ทับ หรือลากจาก DMG ไปแทนตัวเดิม สิทธิ์ Accessibility ต้องเปิดใหม่ทุกครั้งที่อัปเดต อย่าโหลดตัวต้นฉบับมาทับ YouTube Music แจ้งตามรุ่นของต้นฉบับ จึงอาจแจ้งก่อนที่หน้านั้นจะมีรุ่นใหม่
 
 ## Windows (รุ่นทดลอง)
 
@@ -198,7 +199,7 @@ selenotch
 │   ├── System     ส่วนที่คุยกับ Windows และไฟล์ที่จำค่าไว้
 │   └── checks     ตัวเช็ก
 ├── docs/images    รูปประกอบใน README
-├── build.sh       สคริปต์ build แอปฝั่ง Mac ทั้งคู่เป็นไฟล์ zip
+├── build.sh       สคริปต์ build แอปฝั่ง Mac ทั้งคู่เป็นไฟล์ zip และ DMG
 └── install.sh     สคริปต์ติดตั้งแอปฝั่ง Mac
 ```
 
@@ -219,7 +220,7 @@ bash ~/Library/Caches/notch-music/dist/selenotch/install.sh
 - `MediaRemoteAdapter.framework` เก็บเป็น zip เพราะ Google Drive ทำ symlink ข้างในพัง Xcode จะแตกไฟล์ให้เองตอน build
 - `main` คือตัวหลักที่ทุกเครื่องใช้ตรงกัน งานใหม่แยกเป็น branch แล้วรวมกลับผ่าน pull request ก่อนเริ่มงานให้ดึงของล่าสุดด้วย `git switch main` แล้ว `git pull --ff-only`
 - ส่งโค้ดข้ามเครื่องผ่าน GitHub เท่านั้น ไม่ก๊อปโฟลเดอร์ไปมา
-- ออกรุ่นใหม่: สร้าง tag รูปแบบ `v*` แล้ว push (เช่น `git tag v1.3.0 && git push origin v1.3.0`) GitHub Actions จะ build แอปและสร้าง **Draft Release** พร้อมไฟล์ zip และ SHA-256 ไว้ให้ตรวจและกด Publish เอง
+- ออกรุ่นใหม่: สร้าง tag รูปแบบ `v*` แล้ว push (เช่น `git tag v1.4.0 && git push origin v1.4.0`) GitHub Actions จะ build แอปและสร้าง **Draft Release** พร้อมไฟล์ zip, DMG และ SHA-256 ไว้ให้ตรวจและกด Publish เอง
 
 </details>
 
@@ -255,4 +256,4 @@ git subtree pull --squash --prefix=pear-desktop https://github.com/pear-devs/pea
 
 <img src="docs/images/nap.webp" width="100%" alt="แมวกับหมานอนหลับ">
 
-<sub>**English:** Selenotch (Selene, the Greek moon goddess, plus notch) puts the YouTube Music queue, search, synced lyrics, your open apps and browser tabs in the Mac notch, with an experimental version for Windows 11. It is built on modified versions of Boring Notch (GPL-3.0) and pear-desktop (MIT). On an Apple silicon Mac, download the zip from [Releases](https://github.com/Micosz/selenotch/releases/latest), unzip it and run `bash install.sh`. That release (v1.2.0) is older and still calls the notch app Boring Notch: lyrics, apps and tabs need a build from source for now. Unofficial, and not affiliated with Google or either original project.</sub>
+<sub>**English:** Selenotch (Selene, the Greek moon goddess, plus notch) puts the YouTube Music queue, search, synced lyrics, your open apps and browser tabs in the Mac notch, with an experimental version for Windows 11. It is built on modified versions of Boring Notch (GPL-3.0) and pear-desktop (MIT). On an Apple silicon Mac, download the DMG from [Releases](https://github.com/Micosz/selenotch/releases/latest), and drag both apps to Applications. They are not signed by Apple, so allow each one under System Settings → Privacy & Security the first time. Unofficial, and not affiliated with Google or either original project.</sub>
