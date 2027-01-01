@@ -76,6 +76,10 @@ FoundLyrics[] versions = [new(300, "[00:01.00] Live"), new(200, null), new(201.4
 Check(FoundLyrics.LinesIn(versions, 200).Single().Text == "Album" && FoundLyrics.LinesIn(versions, 250).Count == 0, "only the version as long as the song");
 var captions = Captions.Read("""{"videoId":"v1","languageCode":"en","lines":[{"start":1.5,"end":2,"text":"Hi"}]}"""u8.ToArray());
 Check(captions is { VideoId: "v1", Language: "en" } && captions.Lines.Single() == new TimedLine(1.5, 2, "Hi") && Captions.Read([]) == null, "the player's captions are read");
+Check(ThaiTranslator.IsMostlyThai([new(0, 1, "สวัสดีครับ"), new(1, 2, "รักเธอ")]) && !ThaiTranslator.IsMostlyThai([new(0, 1, "Hello world")]) && !ThaiTranslator.IsMostlyThai([]), "Thai lyrics are recognized so they are not translated again");
+var parsedThai = ThaiTranslator.Parse("""[[["สวัสดี\n","Hello\n"],["ลาก่อน","Bye"]],null,"en"]""", 2);
+Check(parsedThai != null && parsedThai.SequenceEqual(["สวัสดี", "ลาก่อน"]), "translated lines are read in order");
+Check(ThaiTranslator.Parse("""[[["สวัสดี","สวัสดี"]],null,"th"]""", 1) == null && ThaiTranslator.Parse("""[[["สวัสดี","Hello"]],null,"en"]""", 2) == null, "Thai sources and misaligned replies are skipped");
 
 var idFolder = Directory.CreateTempSubdirectory().FullName;
 var idFile = Path.Combine(idFolder, "new", "client-id");
