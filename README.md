@@ -217,6 +217,7 @@ bash ~/Library/Caches/notch-music/dist/selenotch/install.sh
 - `MediaRemoteAdapter.framework` เก็บเป็น zip เพราะ Google Drive ทำ symlink ข้างในพัง Xcode จะแตกไฟล์ให้เองตอน build
 - `main` คือตัวหลักที่ทุกเครื่องใช้ตรงกัน งานใหม่แยกเป็น branch แล้วรวมกลับผ่าน pull request ก่อนเริ่มงานให้ดึงของล่าสุดด้วย `git switch main` แล้ว `git pull --ff-only`
 - ส่งโค้ดข้ามเครื่องผ่าน GitHub เท่านั้น ไม่ก๊อปโฟลเดอร์ไปมา
+- ออกรุ่นใหม่: สร้าง tag รูปแบบ `v*` แล้ว push (เช่น `git tag v1.3.0 && git push origin v1.3.0`) GitHub Actions จะ build แอปและสร้าง **Draft Release** พร้อมไฟล์ zip และ SHA-256 ไว้ให้ตรวจและกด Publish เอง
 
 </details>
 
