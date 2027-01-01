@@ -119,6 +119,8 @@ class BoringViewCoordinator: ObservableObject {
         status: Bool,
         type: ExpandedContentType
     ) {
+        // The pixels would fill the wider notch, which then shrinks
+        if status && isAssembling { return }
         Task { @MainActor in
             withAnimation(.smooth) {
                 self.expandingView.show = status
