@@ -39,7 +39,7 @@ body:
     attributes:
       label: รุ่นของ Selenotch
       description: ดูจากหน้า Releases ที่โหลดมา ถ้า build เอง ให้ใส่เลข commit
-      placeholder: v1.2.0
+      placeholder: v1.3.0
     validations:
       required: true
   - type: input
